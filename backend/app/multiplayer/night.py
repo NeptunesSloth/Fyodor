@@ -139,10 +139,13 @@ class Night:
         return order, "d20", rounds
 
     @staticmethod
-    def preview(seats: list[str], winner: str | None, mode: TurnOrder) -> dict[str, Any]:
+    def preview(seats: list[str], winner: str | None, mode: TurnOrder, *, cedh: bool = False) -> dict[str, Any]:
         """-- seating -- what the next game's order will be, for the lobby (public: seats, and last game's winner, whose win
         everyone saw). ``seats``: the claimed seats as the host arranged them. Under the pod rule a d20 roll (game 1, after a
-        draw) can't be known before the start, so ``order`` is then just the seating."""
+        draw) can't be known before the start, so ``order`` is then just the seating. A cEDH match is always a d20 for the first
+        player (app/game/cedh.py), whatever ``mode`` says."""
+        if cedh:
+            return {"source": "d20_first", "order": list(seats), "previous_winner": None}
         if mode == "pod":
             if winner is not None and winner in seats:
                 return {"source": "winner_last", "order": winner_last(seats, winner), "previous_winner": winner}

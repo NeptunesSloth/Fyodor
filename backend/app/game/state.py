@@ -465,6 +465,7 @@ class GameSettings(BaseModel):
     planechase: bool = False
     planar_deck_size: int = Field(default=10, ge=2, le=60)
     planar_phenomena: bool = True  # False: planes only
+    cedh: bool = False  # a cEDH match (app/game/cedh.py): chosen in the lobby, fixed for the game
 
 
 class LogPart(BaseModel):

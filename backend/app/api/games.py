@@ -248,6 +248,7 @@ class CreateGameIn(BaseModel):
     planar_deck_size: int = Field(default=10, ge=2, le=60)
     planar_phenomena: bool = True
     clock: ClockSettings = Field(default_factory=lambda: ClockSettings.model_validate({}))  # -- turn clock (stage 3) -- a lobby's setting
+    cedh: bool = False  # a cEDH match (app/game/cedh.py): a lobby's setting
 
     @field_validator("name")
     @classmethod
@@ -335,7 +336,7 @@ def _create_lobby(services: Services, body: CreateGameIn) -> dict[str, Any]:
                              auto_untap=body.auto_untap, automation=body.automation, turn_order=body.turn_order,
                              card_permissions=body.card_permissions, planechase=body.planechase,
                              planar_deck_size=body.planar_deck_size, planar_phenomena=body.planar_phenomena,
-                             clock=body.clock)
+                             clock=body.clock, cedh=body.cedh)
     room = services.hub.create_lobby(settings, password=body.password)
     result: dict[str, Any] = {"game": room.summary(), "host_token": room.host_token}
     if body.host_seat:
@@ -829,6 +830,7 @@ class LobbySettingsIn(BaseModel):
     planar_deck_size: int | None = Field(default=None, ge=2, le=60)
     planar_phenomena: bool | None = None
     clock: ClockSettings | None = None  # -- turn clock (stage 3) -- (no Ready reset either)
+    cedh: bool | None = None  # a cEDH match (app/game/cedh.py): resets Ready, it changes the rules everyone agreed to
 
 
 class ArrangeIn(BaseModel):
@@ -1241,7 +1243,7 @@ async def lobby_settings(
     # Changing the rules of the game means everyone confirms again.
     if any(
         getattr(updated, k) != getattr(current, k)
-        for k in ("format", "starting_life", "mulligan_rule", "mulligan_policy", "deck_privacy")
+        for k in ("format", "starting_life", "mulligan_rule", "mulligan_policy", "deck_privacy", "cedh")
     ):
         for info in room.lobby_seats.values():
             info.ready = False
