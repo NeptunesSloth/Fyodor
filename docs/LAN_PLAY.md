@@ -283,7 +283,7 @@ sees a **cEDH** badge in the lobby and in the top bar; its hover text says what 
 - Restore from a snapshot or from a history step, taking a snapshot, saving the game by hand, and loading any save over a
   running cEDH table: the same words. Loading a save of a cEDH game at all, even after closing the table (its older autosaves too),
   is refused with them as well; a closed cEDH game can't be reopened from an autosave.
-- Restoring a backup while a cEDH table runs: *No take-backs: this is a cEDH match. Finish or close “<table>” before restoring a
+- Restoring a backup while a cEDH table runs: *No take-backs: this is a cEDH match. Go back to the lobby or close “<table>” before restoring a
   backup.* A backup restored at the next start also never brings a cEDH table back.
 - Turning the turn clock off, or changing its bank, grace per decision or At zero: *The turn clock is part of this cEDH match.*
 - Switching automation Off: *A cEDH match needs rules automation (Assisted or Full): the turn clock runs only with it.*

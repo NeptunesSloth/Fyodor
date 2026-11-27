@@ -115,7 +115,8 @@ def test_backup_restores_are_refused_while_a_cedh_table_runs(client) -> None:
     name = made.json()["name"]
     for res in (client.post("/api/backups/restore", content=b"irrelevant"), client.post(f"/api/backups/{name}/restore")):
         assert res.status_code == 409 and res.json()["detail"].startswith(cedh.NO_TAKE_BACKS), res.text
-    assert "Friday" in client.post(f"/api/backups/{name}/restore").json()["detail"]
+    detail = client.post(f"/api/backups/{name}/restore").json()["detail"]
+    assert detail == f"{cedh.NO_TAKE_BACKS} Go back to the lobby or close “Friday” before restoring a backup."
     client.app.state.services.hub.close(gid)
     assert client.post(f"/api/backups/{name}/restore").status_code == 200
 

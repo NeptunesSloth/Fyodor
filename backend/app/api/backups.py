@@ -87,10 +87,10 @@ def download_backup(name: str, request: Request, services: ServicesDep) -> FileR
 
 
 def cedh_block(services: Services) -> None:
-    """-- cEDH match -- a backup is a way back: none is restored while a match is running (finish or close it first)."""
+    """-- cEDH match -- a backup is a way back: none is restored while a match is at its table (go back to the lobby or close it first)."""
     for room in services.hub.rooms.values():
         if room.cedh_running:
-            raise HTTPException(409, f"{NO_TAKE_BACKS} Finish or close “{room.session.state.name}” before restoring a backup.")
+            raise HTTPException(409, f"{NO_TAKE_BACKS} Go back to the lobby or close “{room.session.state.name}” before restoring a backup.")
 
 
 @router.post("/backups/{name}/restore")
