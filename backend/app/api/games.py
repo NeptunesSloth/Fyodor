@@ -564,6 +564,8 @@ async def save_game(game_id: str, body: SaveIn, request: Request, services: Serv
                     x_seat_token: Annotated[str | None, Header()] = None) -> dict[str, Any]:
     room = _room(services, game_id)
     authorize(room, conn=request, token=x_seat_token, viewer=None, as_player=None)
+    if room.cedh_running:  # -- cEDH match -- no save to come back to (the autosaves crash recovery uses go on)
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     name = clean_text(body.name, 80) or f"{room.session.state.name} — turn {room.session.state.turn.number}"
     async with room.lock:
         summary = services.saves.save(room.session.state, room.session.history, name=name,
@@ -691,6 +693,10 @@ def load_save(save_id: str, body: LoadIn, request: Request, services: ServicesDe
     except SaveFormatError as exc:
         raise HTTPException(422, str(exc)) from exc
     existing = services.hub.get(state.id)
+    # -- cEDH match -- no way back: a save of a match is never loaded (crash recovery loads it itself), and nothing is loaded over a
+    # running match. Checked before anything is closed.
+    if state.settings.cedh or (existing is not None and existing.cedh_running):
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     if existing is not None:
         if existing.shared:  # -- invite over the internet -- the table it replaces stops being shared (and the tunnel, if unused)
             from_thread.run(services.stop_sharing, existing, CLOSED_TABLE)  # (a sync route: on a worker thread)
@@ -1587,6 +1593,8 @@ async def take_snapshot(game_id: str, body: SnapshotIn, request: Request, servic
     viewer, actor = _seated(room, request, x_seat_token)
     if actor is None:
         raise HTTPException(403, "Spectators can't take snapshots")
+    if room.cedh_running:  # -- cEDH match -- no snapshot to come back to
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     async with room.lock:
         st = room.session.state
         snap = {"id": secrets.token_hex(6), "name": clean_text(body.name, 80) or f"Turn {st.turn.number} · {st.turn.phase}",
