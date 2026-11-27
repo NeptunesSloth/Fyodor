@@ -46,7 +46,10 @@ import type { DeckSummary } from "../types/decks";
 import { SPECTATOR, type LobbySeat, type LobbySettings, type LobbyView } from "../types/game";
 import { TablePermissionsSetting } from "./TablePermissionsSetting";
 import { PlanechaseSetting } from "./PlanechaseSetting";
-import { TurnClockSetting } from "./TurnClockSetting";
+import { TurnClockSetting, clockPatch } from "./TurnClockSetting";
+import { CedhSetting } from "./CedhSetting";
+import { CedhChip } from "../game/CedhChip";
+import { CEDH_LOCK, CEDH_TITLE } from "../game/cedh";
 import { SANDBOX_HINT, SANDBOX_LOCK, TABLE_FORMATS, isSandbox, nightName } from "../game/tableFormat";
 import { ownDecks, type OwnDeck, type OwnDecks } from "./lanBits";
 import { CommanderArt } from "./CommanderArt";
@@ -164,6 +167,7 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
           </p>
         </div>
         <div className="lobby-door">
+          {s.cedh && <CedhChip />}
           {lobby.game.shared && <SharedChip />}
           {lobby.game.code && tunnel === false && <RoomCode code={lobby.game.code} />}
           {showInvitePopover(lobby.is_host, invite) && <InviteControl gameId={gameId} link={invite} code={lobby.game.code} />}
@@ -422,7 +426,7 @@ function NextGame({ lobby, busy, onRun, onSettings }: {
   const level = s.automation ?? "off";
   return (
     <section className="next-game" aria-labelledby="next-game-title" data-testid="seating-bar">
-      <MiniTable lobby={lobby} order={parts.order.length ? parts.order : seated} first={parts.first} d20={parts.source === "d20"} />
+      <MiniTable lobby={lobby} order={parts.order.length ? parts.order : seated} first={parts.first} d20={parts.source === "d20" || parts.source === "d20_first"} />
       <div className="nx-body">
         <h2 id="next-game-title">Next game</h2>
         <div className="nx-order" data-testid="turn-preview">
@@ -443,7 +447,15 @@ function NextGame({ lobby, busy, onRun, onSettings }: {
             <p className="nx-note">Waiting for players.</p>
           )}
         </div>
-        {lobby.is_host && (
+        {lobby.is_host && s.cedh ? (
+          <div className="nx-mode" role="group" aria-label="First player" data-testid="seating-mode">
+            <span className="nx-label">First player</span>
+            <span className="locked-value" data-testid="seating-mode-locked" aria-describedby="nx-cedh-why">
+              <Icon name="lock" size={14} label="Locked" />d20 (cEDH match)
+            </span>
+            <span className="nx-hint" id="nx-cedh-why">{CEDH_LOCK} Switch it off in Table settings.</span>
+          </div>
+        ) : lobby.is_host && (
           <div className="nx-mode" role="group" aria-label="First player" data-testid="seating-mode">
             <span className="nx-label">First player</span>
             <span className="nx-segs">
@@ -460,6 +472,7 @@ function NextGame({ lobby, busy, onRun, onSettings }: {
       </div>
       <div className="nx-foot">
       <dl className="house-rules">
+        {s.cedh && <div title={CEDH_TITLE}><dt>Match</dt><dd>cEDH</dd></div>}
         <div><dt>Life</dt><dd>{s.starting_life ?? 40}</dd></div>
         <div className={lobby.mulligan?.needs_definition ? "warn" : undefined}>
           <dt>Mulligan</dt>
@@ -1122,6 +1135,19 @@ function ChooseDeck({ gameId, brought, onClose, onDone }: {
   );
 }
 
+/** A setting the table's choice fixes (Sandbox's automation, a cEDH match's mulligan and turn order): the value with a padlock, and why. */
+function LockedField({ id, label, value, testId, why }: { id: string; label: string; value: string; testId: string; why: string }) {
+  return (
+    <div className="field locked-field">
+      <span id={`${id}-label`}>{label}</span>
+      <span className="locked-value" data-testid={testId} title={why} aria-labelledby={`${id}-label`} aria-describedby={`${id}-why`}>
+        <Icon name="lock" size={14} label="Locked" />{value}
+      </span>
+      <span className="hint" id={`${id}-why`}>{why}</span>
+    </div>
+  );
+}
+
 function SettingsDialog({ lobby, onClose, onSaved }: { lobby: LobbyView; onClose: () => void; onSaved: (l: LobbyView) => void }) {
   const [draft, setDraft] = useState<LobbySettings>(lobby.settings);
   const [busy, setBusy] = useState(false);
@@ -1158,7 +1184,7 @@ function SettingsDialog({ lobby, onClose, onSaved }: { lobby: LobbyView; onClose
             {TABLE_FORMATS.map((f) => (
               <label key={f.id} className={`fmt-opt ${draft.format === f.id ? "on" : ""}`}>
                 <input type="radio" name="lobby-format" value={f.id} checked={draft.format === f.id} data-testid={`lobby-format-${f.id}`}
-                  onChange={() => set(f.id === "sandbox" ? { format: f.id, automation: "off" }
+                  onChange={() => set(f.id === "sandbox" ? { format: f.id, automation: "off", cedh: false }
                     : { format: f.id, automation: isSandbox(draft.format) ? "full" : draft.automation })} />
                 <span className="fmt-icon"><Icon name={f.icon} size={20} /></span>
                 <span className="fmt-text"><b>{f.name}</b><span>{f.lines.map((l) => <span key={l} className="fmt-line">{l}</span>)}</span></span>
@@ -1166,6 +1192,11 @@ function SettingsDialog({ lobby, onClose, onSaved }: { lobby: LobbyView; onClose
             ))}
           </div>
         </fieldset>
+        {!isSandbox(draft.format) && (
+          <CedhSetting value={!!draft.cedh} onChange={(v) => set(v.cedh
+            ? { ...v, mulligan_rule: "commander_london", mulligan_policy: null, ...clockPatch(draft.clock, { on: true }) }
+            : v)} />
+        )}
         <label className="field">Table name<input value={draft.name} maxLength={80} onChange={(e) => set({ name: e.target.value })} /></label>
         <label className="field">Seats
           <select value={draft.seats} onChange={(e) => set({ seats: Number(e.target.value) })}>
@@ -1182,19 +1213,17 @@ function SettingsDialog({ lobby, onClose, onSaved }: { lobby: LobbyView; onClose
           </select>
           <span className="hint">{DECK_PRIVACY_HINT[draft.deck_privacy]}</span>
         </label>
-        <label className="field">Mulligan
-          <select value={draft.mulligan_rule} onChange={(e) => chooseRule(e.target.value)} data-testid="mulligan-rule">
-            {MULLIGAN_RULES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
-        </label>
+        {draft.cedh ? (
+          <LockedField id="lobby-mull" label="Mulligan" value="Commander London" testId="lobby-mulligan-locked" why={CEDH_LOCK} />
+        ) : (
+          <label className="field">Mulligan
+            <select value={draft.mulligan_rule} onChange={(e) => chooseRule(e.target.value)} data-testid="mulligan-rule">
+              {MULLIGAN_RULES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+          </label>
+        )}
         {isSandbox(draft.format) ? (
-          <div className="field locked-field">
-            <span id="lobby-auto-label">Automation</span>
-            <span className="locked-value" data-testid="lobby-automation-locked" aria-labelledby="lobby-auto-label" aria-describedby="lobby-auto-why">
-              <Icon name="lock" size={14} label="Locked" />Off
-            </span>
-            <span className="hint" id="lobby-auto-why">{SANDBOX_LOCK}</span>
-          </div>
+          <LockedField id="lobby-auto" label="Automation" value="Off" testId="lobby-automation-locked" why={SANDBOX_LOCK} />
         ) : (
           <label className="field">Automation
             <select data-testid="lobby-automation" value={draft.automation ?? "off"} onChange={(e) => set({ automation: e.target.value as LobbySettings["automation"] })}>
@@ -1203,12 +1232,16 @@ function SettingsDialog({ lobby, onClose, onSaved }: { lobby: LobbyView; onClose
             <span className="hint">{AUTOMATION_HINT[draft.automation ?? "off"]}</span>
           </label>
         )}
-        <label className="field">Turn order
-          <select data-testid="lobby-turn-order" value={draft.turn_order ?? "pod"} onChange={(e) => set({ turn_order: e.target.value as LobbySettings["turn_order"] })}>
-            {(["pod", "random", "seats"] as const).map((m) => <option key={m} value={m}>{MODE_NAME[m]}</option>)}
-          </select>
-          <span className="hint">{TURN_ORDER_HINT[draft.turn_order ?? "pod"]}</span>
-        </label>
+        {draft.cedh ? (
+          <LockedField id="lobby-order" label="Turn order" value="d20: highest goes first" testId="lobby-turn-order-locked" why={CEDH_LOCK} />
+        ) : (
+          <label className="field">Turn order
+            <select data-testid="lobby-turn-order" value={draft.turn_order ?? "pod"} onChange={(e) => set({ turn_order: e.target.value as LobbySettings["turn_order"] })}>
+              {(["pod", "random", "seats"] as const).map((m) => <option key={m} value={m}>{MODE_NAME[m]}</option>)}
+            </select>
+            <span className="hint">{TURN_ORDER_HINT[draft.turn_order ?? "pod"]}</span>
+          </label>
+        )}
         <label className="field">Response helper
           <select value={draft.priority_helper} onChange={(e) => set({ priority_helper: e.target.value as LobbySettings["priority_helper"] })}>
             <option value="simple">On</option>
@@ -1218,7 +1251,7 @@ function SettingsDialog({ lobby, onClose, onSaved }: { lobby: LobbyView; onClose
         </label>
         <TablePermissionsSetting value={draft.card_permissions} onChange={(v) => set({ card_permissions: v })} />
         <PlanechaseSetting value={draft} onChange={set} />
-        {!isSandbox(draft.format) && <TurnClockSetting value={draft.clock} onChange={set} />}
+        {!isSandbox(draft.format) && <TurnClockSetting value={draft.clock} onChange={set} locked={!!draft.cedh} />}
       </div>
       {configurable && draft.mulligan_policy && (
         <>

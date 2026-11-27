@@ -1,4 +1,6 @@
 import { CommitNumber } from "../components/CommitNumber";
+import { Icon } from "../components/Icon";
+import { CEDH_LOCK } from "../game/cedh";
 import type { ClockSettings, LobbySettings } from "../types/game";
 
 export const DEFAULT_CLOCK: ClockSettings = { on: false, bank_seconds: 1500, buffer_seconds: 30, at_zero: "act", grace_seconds: 120 };
@@ -12,17 +14,26 @@ export function clockPatch(current: ClockSettings | undefined, change: Partial<C
  * -- turn clock -- the lobby's optional turn clock (server-owned, Stage 3): off by default. Self-contained like PlanechaseSetting.
  * The fields keep the server's limits (bank 1-120 min, grace 5-300 s).
  */
-export function TurnClockSetting({ value, onChange }: { value: ClockSettings | undefined; onChange: (v: Pick<LobbySettings, "clock">) => void }) {
+export function TurnClockSetting({ value, onChange, locked }: {
+  value: ClockSettings | undefined;
+  onChange: (v: Pick<LobbySettings, "clock">) => void;
+  /** -- cEDH match -- the clock must stay on: only the On box is locked (the bank, grace and at-zero stay the host's to set). */
+  locked?: boolean;
+}) {
   const c = { ...DEFAULT_CLOCK, ...value };
   const change = (p: Partial<ClockSettings>) => onChange(clockPatch(value, p));
-  const hint = !c.on
+  const base = !c.on
     ? "Off: no clock."
     : c.at_zero === "show"
       ? "At zero the clock just reads 0:00; nothing happens."
       : "Each player has a bank of time for the whole game. Each decision first gets a short grace that isn't charged. At zero, Fyodor makes the safest choice for them (pass, decline, no attack); it never concedes for anyone. Runs while rules automation is on.";
+  const hint = locked ? `${base} ${CEDH_LOCK}` : base;
   return (
     <div className="field turn-clock-field" data-testid="lobby-turn-clock">
-      <label className="inline"><input type="checkbox" checked={c.on} onChange={(e) => change({ on: e.target.checked })} /> Turn clock</label>
+      <label className="inline">
+        <input type="checkbox" checked={c.on} disabled={locked} onChange={(e) => change({ on: e.target.checked })} /> Turn clock
+        {locked && <Icon name="lock" size={14} label="Locked" />}
+      </label>
       {c.on && (
         <span className="inline">
           <label>Bank{" "}

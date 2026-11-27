@@ -50,13 +50,14 @@ export function canNudge(order: string[], id: string, delta: -1 | 1): boolean {
 
 /**
  * The next game's order in parts, from the server's preview: the claimed seats in turn order (none while a d20 decides the
- * seating), the player known to go first, and the sentence that explains it.
+ * seating; a cEDH match's d20 only picks the first player, so the seating stays), the player known to go first, and the
+ * sentence that explains it.
  */
 export function previewParts(lobby: Pick<LobbyView, "turn_preview" | "seats" | "settings">): {
   order: string[];
   first: string | null;
   note: string;
-  source: "d20" | "winner_last" | "random" | "seats";
+  source: NonNullable<LobbyView["turn_preview"]>["source"];
 } {
   const p = lobby.turn_preview;
   const name = (id: string) => lobby.seats.find((s: LobbySeat) => s.id === id)?.name ?? `Seat ${id.slice(1)}`;
@@ -65,6 +66,7 @@ export function previewParts(lobby: Pick<LobbyView, "turn_preview" | "seats" | "
   const source = p?.source ?? (mode === "seats" ? "seats" : "random");
   if (order.length < 2) return { order: [], first: null, note: "", source };
   if (source === "d20") return { order: [], first: null, note: "Everyone rolls a d20 at the start: highest goes first, ties reroll. The rolls set the seating.", source };
+  if (source === "d20_first") return { order, first: null, note: "Everyone rolls a d20 at the start: highest goes first, then around the table as seated. Ties reroll.", source };
   if (source === "winner_last") return { order, first: order[0]!, note: `${name(p!.previous_winner!)} won last game and goes last.`, source };
   if (source === "seats") return { order, first: order[0]!, note: `${name(order[0]!)} goes first.`, source };
   return { order, first: null, note: "A random player goes first, then around the table.", source };
