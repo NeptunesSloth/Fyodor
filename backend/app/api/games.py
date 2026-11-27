@@ -27,6 +27,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     TypeAdapter,
     ValidationError,
     field_validator,
@@ -248,7 +249,7 @@ class CreateGameIn(BaseModel):
     planar_deck_size: int = Field(default=10, ge=2, le=60)
     planar_phenomena: bool = True
     clock: ClockSettings = Field(default_factory=lambda: ClockSettings.model_validate({}))  # -- turn clock (stage 3) -- a lobby's setting
-    cedh: bool = False  # a cEDH match (app/game/cedh.py): a lobby's setting
+    cedh: StrictBool = False  # a cEDH match (app/game/cedh.py): a lobby's setting (a JSON true or false, nothing loose)
 
     @field_validator("name")
     @classmethod
@@ -836,7 +837,7 @@ class LobbySettingsIn(BaseModel):
     planar_deck_size: int | None = Field(default=None, ge=2, le=60)
     planar_phenomena: bool | None = None
     clock: ClockSettings | None = None  # -- turn clock (stage 3) -- (no Ready reset either)
-    cedh: bool | None = None  # a cEDH match (app/game/cedh.py): resets Ready, it changes the rules everyone agreed to
+    cedh: StrictBool | None = None  # a cEDH match (app/game/cedh.py): resets Ready, it changes the rules everyone agreed to
 
 
 class ArrangeIn(BaseModel):
@@ -1639,6 +1640,8 @@ async def load_deck_at_table(game_id: str, body: LoadDeckIn, request: Request, s
         raise HTTPException(403, "Spectators can't load a deck")
     if room.mode == "lan" and seat != actor:
         raise HTTPException(403, "You can only load a deck into your own seat")
+    if room.cedh_running:  # -- cEDH match -- no new deck, fresh life and 7 mid-match (a do-over); checked before the import
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     try:
         deck = await run_in_threadpool(_import_for_lobby, services, body, local)
     except DeckTooLarge as exc:

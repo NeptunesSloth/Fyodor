@@ -12,7 +12,7 @@ from app.game.errors import ActionError
 from tests.conftest import connect_game
 from tests.test_cedh_start import cedh_table, room_of, seated
 from tests.test_game_night_postgame import replay_matches
-from tests.test_lobby import h
+from tests.test_lobby import BOB_DECK, h
 from tests.test_rules_wave110a_restart import _game as karn_game
 from tests.wave110a_kit import act as kit_act
 from tests.wave110a_kit import answer as kit_answer
@@ -149,6 +149,50 @@ def test_host_restart_is_refused_whatever_its_fields(client, extra) -> None:
     refused(act(client, gid, host, {"type": "restart_game", "draw": 7, **extra}))
     assert room.session.history.cursor == cursor
     assert room.session.state.players["p1"].life == 39
+
+
+RESET = {"type": "reset_deck", "player": "p2", "reset_life": True, "draw": 7}
+
+
+def _hit_bob(client, gid, host) -> None:
+    assert act(client, gid, host, {"type": "life", "player": "p2", "delta": -25}).status_code == 200
+
+
+@pytest.mark.parametrize("extra", [{}, {"reset_life": False, "draw": 0}])
+def test_reset_deck_is_refused_for_everyone(client, extra) -> None:
+    """A seat's do-over (life back to the start, a fresh 7) is a take-back: refused for the seat and the host, whatever its fields."""
+    gid, host, tokens = cedh_table(client)
+    room = room_of(client, gid)
+    _hit_bob(client, gid, host)
+    hand = list(room.session.state.zones.get("p2:hand", []))
+    cursor = room.session.history.cursor
+    refused(act(client, gid, tokens[1], {**RESET, **extra}))
+    refused(act(client, gid, host, {**RESET, **extra}))
+    assert room.session.state.players["p2"].life == 15
+    assert room.session.state.zones.get("p2:hand", []) == hand
+    assert room.session.history.cursor == cursor
+
+
+def test_load_deck_is_refused_for_everyone(client) -> None:
+    gid, host, tokens = cedh_table(client)
+    room = room_of(client, gid)
+    _hit_bob(client, gid, host)
+    refused(post(client, gid, "load-deck", tokens[1], {"text": BOB_DECK}))
+    refused(post(client, gid, "load-deck", host, {"text": BOB_DECK}))
+    assert room.session.state.players["p2"].life == 15
+
+
+def test_reset_and_load_deck_still_work_at_a_casual_table(client) -> None:
+    gid, host, tokens = seated(client, automation="full")
+    assert post(client, gid, "lobby/start", host, {"first_player": "random"}).status_code == 200
+    room = room_of(client, gid)
+    _hit_bob(client, gid, host)
+    assert act(client, gid, tokens[1], RESET).status_code == 200
+    assert room.session.state.players["p2"].life == 40
+    _hit_bob(client, gid, host)
+    res = post(client, gid, "load-deck", tokens[1], {"text": BOB_DECK})
+    assert res.status_code == 200, res.text
+    assert room.session.state.players["p2"].life == 40
 
 
 @pytest.fixture()

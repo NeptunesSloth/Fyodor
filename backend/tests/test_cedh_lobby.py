@@ -76,6 +76,16 @@ def test_only_the_host_sets_cedh(client) -> None:
     assert post(client, gid, bob, cedh=True).status_code == 403
 
 
+def test_cedh_is_a_strict_boolean(client) -> None:
+    gid, _, alice, _ = joined(client)
+    assert post(client, gid, alice, cedh="yes").status_code == 422
+    assert post(client, gid, alice, cedh=1).status_code == 422
+    assert room_of(client, gid).lobby.cedh is False
+    res = client.post("/api/games", json={"mode": "lan", "lobby": True, "name": "Friday", "seats": 4,
+                                          "players": [{"name": "Alice"}], "cedh": "yes"})
+    assert res.status_code == 422, res.text
+
+
 def test_the_lobby_view_and_preview_say_cedh(client) -> None:
     gid, _, alice, bob = joined(client)
     post(client, gid, alice, cedh=True)
