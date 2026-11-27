@@ -1361,11 +1361,13 @@ async def start_game(
         if not order:
             raise HTTPException(409, "Nobody has taken a seat")
         lobby = room.lobby or LobbySettings()
-        if lobby.cedh:  # (a cEDH match: the clock needs automation, and a d20 decides who goes first; no override)
+        if lobby.cedh:  # (a cEDH match: the clock needs automation, a d20 decides who goes first, the libraries are shuffled; no override)
             if lobby.automation == "off":
                 raise HTTPException(409, cedh.NEEDS_AUTOMATION)
             if isinstance(body.first_player, int):
                 raise HTTPException(409, cedh.D20_ONLY)
+            if not body.shuffle:
+                raise HTTPException(409, cedh.ALWAYS_SHUFFLES)
         if blockers and not body.force:
             raise HTTPException(409, "Not everyone is ready: " + "; ".join(blockers))
         night = room.night

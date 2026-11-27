@@ -88,6 +88,13 @@ def test_cedh_ignores_the_pod_rule_and_a_chosen_first_player(client, monkeypatch
     assert state.turn.active_player == "p2"
 
 
+def test_cedh_start_refuses_unshuffled_libraries(client) -> None:
+    gid, alice, _ = seated(client, automation="full", cedh=True)
+    res = client.post(f"/api/games/{gid}/lobby/start", json={"shuffle": False, "force": True}, headers=h(alice))
+    assert res.status_code == 409 and res.json()["detail"] == cedh.ALWAYS_SHUFFLES
+    assert not room_of(client, gid).started
+
+
 def test_cedh_start_refuses_automation_off_even_forced(client) -> None:
     gid, alice, _ = seated(client, automation="off", cedh=True)
     res = client.post(f"/api/games/{gid}/lobby/start", json={"force": True}, headers=h(alice))

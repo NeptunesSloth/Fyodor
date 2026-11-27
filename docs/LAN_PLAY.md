@@ -288,6 +288,7 @@ sees a **cEDH** badge in the lobby and in the top bar; its hover text says what 
 - Turning the turn clock off, or changing its bank, grace per decision or At zero: *The turn clock is part of this cEDH match.*
 - Switching automation Off: *A cEDH match needs rules automation (Assisted or Full): the turn clock runs only with it.*
 - Starting with a chosen first player: *A cEDH match's first player is decided by d20.*
+- Starting without shuffling the libraries: *A cEDH match always shuffles the libraries.*
 
 The cost is that a bug in the engine or a card at a cEDH table can't be rolled back: the table fixes it by hand with the manual
 tools, or the host ends the game.
