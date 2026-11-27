@@ -11,7 +11,7 @@ Branch `cedh-match-mode`, built on `main` at `a31411bf` (Stage 3 merged); not me
 **Tests:** `backend/tests/test_cedh_lobby.py`, `test_cedh_start.py`, `test_cedh_take_backs.py`, `test_cedh_restores.py`, `test_cedh_clock.py` (41 pass); frontend typecheck clean, 168 files / 1678 tests pass; ruff 10 and mypy 304, both equal to the base. Not done, one line each: **FULL SUITE: pending controller run**; **Independent review: pending (controller)**.
 
 **Owner decisions still open**
-- The **automation pause** stays available at a cEDH table (the clock stops while it is on): refuse it, or keep it?
+- The **automation pause** stays available at a cEDH table by a controller ruling (the host's escape hatch for an engine bug; the spec's Risks do not list it). While automation is paused the turn clock charges nobody. Owner: confirm the ruling, or refuse the pause at a cEDH table?
 - The deferred UI minors (ledger, Tasks 5-7): CSS dims fields during a clock change at casual tables too; the "An optional clock…" footer and the Table-section Undo hint read oddly at a cEDH table; the "no take-backs (cEDH)" hint lives in `TopBar.tsx`, not `cedh.ts`; no test of the `SettingsDialog` cEDH draft wiring; small accessibility, CSS-scope and wording points; one duplicate case in `test_cedh_clock.py`.
 - The importer's restart button (`TableImporter.tsx:194`) shows no reason under cEDH; the server refuses it.
 

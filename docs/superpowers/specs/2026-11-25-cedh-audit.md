@@ -97,8 +97,11 @@ the backup was taken is not revived by restoring it. What remains reachable: not
 local-only admin action (`require_local`); the saves its backup holds are still unloadable through the route.
 
 **Accepted, per the spec's Risks** (not rule changes; the table plays them by hand or the host may use them): the manual table
-tools (`load-deck`, `reset_deck`, "New opening hand", moving cards by hand), the **automation pause** (`configure
-automation_paused`; the clock stops while it is on; see the owner's open decisions below), end game, kick, close.
+tools (`load-deck`, `reset_deck`, "New opening hand", moving cards by hand), end game, kick, close.
+
+**Kept by a controller ruling, not by the spec:** the **automation pause** (`configure automation_paused`). The spec's Risks do not
+list it. The controller keeps it as the host's escape hatch for an engine bug. While automation is paused the turn clock charges
+nobody. The pause is logged ("automation paused"). The owner confirms or overrules this ruling (see "For the owner").
 
 ## Controller rulings, for the owner (ledger "Ruling:" lines; the owner may overrule)
 
@@ -174,8 +177,9 @@ controls off with the reason under cEDH.
 
 Open decisions (also in `docs/CURRENT_STATE.md`):
 
-- **The automation pause stays available** at a cEDH table (`configure automation_paused`): the clock does not run while it is on.
-  It is a host action, as the spec lists the pause among what is accepted; say if it should be refused or limited.
+- **The automation pause stays available** at a cEDH table (`configure automation_paused`), by a controller ruling: it is the
+  host's escape hatch for an engine bug. The spec's Risks do not list it. While automation is paused the turn clock charges
+  nobody. Confirm the ruling, or say if the pause should be refused at a cEDH table or should keep charging the active player.
 - **Deferred UI minors** (ledger, Task 7): CSS dims fields during a clock change at casual tables too; the "An optional clock…"
   footer and the Table-section Undo hint read oddly at a cEDH table; the clock-row test counts three locked controls without
   naming them; the "no take-backs (cEDH)" hint lives in `TopBar.tsx` rather than `cedh.ts`. Task 6's five minors
@@ -189,5 +193,5 @@ Open decisions (also in `docs/CURRENT_STATE.md`):
 2. **Independent review: pending (controller).**
 3. Look at the lobby toggle, the badge and the locked controls (Task 6's screenshots were taken with Playwright; the `impeccable`
    critique was not run: the tool is not installed).
-4. The owner overrules or accepts the rulings above, and decides the automation pause.
+4. The owner overrules or accepts the rulings above, including the controller's ruling that keeps the automation pause.
 5. Merge after Stage 3 (this branch is built on `main` with Stage 3 merged). Do not merge until the owner has read this file.

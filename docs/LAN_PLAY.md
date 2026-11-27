@@ -271,7 +271,8 @@ Because the clock runs only with rules automation, a cEDH match needs **Assisted
 automation Off, and the table can't switch automation Off.
 
 **What stays.** The host's clock tools: **+1:00** / **+5:00** (Add time) and **Give 2 more minutes to reconnect**, and the **Reconnect grace**
-setting (the grace per decision is locked); the **automation pause** (the clock stops while it is on); the manual table tools (moving cards by hand,
+setting (the grace per decision is locked); the **automation pause**, kept as the host's escape hatch for an engine bug (while
+automation is paused the turn clock charges nobody, and the pause is logged); the manual table tools (moving cards by hand,
 "New opening hand", load-deck and the rest), as at any table; ending the game, removing a player and closing the table; and
 **crash recovery**, which brings a table back as it was when Fyodor stopped (the latest state, not an earlier one). Everyone
 sees a **cEDH** badge in the lobby and in the top bar; its hover text says what the match fixes.
