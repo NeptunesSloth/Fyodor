@@ -125,14 +125,14 @@ nobody. The pause is logged ("automation paused"). The owner confirms or overrul
    not refused. Task 4's review showed it reachable; the ruling was replaced by "fix it": a restored backup drops the live-table
    journals of cEDH games (since the security fix, in the staged database before the swap, so the guard is durable). Cost if wrong: a
    cEDH game in progress when the backup was taken is not revived by a restore.
-6. **Security fix, `reset_deck` and `load-deck` refused at a cEDH table** for every actor, the host included (they had been accepted
-   as manual tools). Cost if wrong: a seat whose deck failed to load mid-match can't reload it; the host ends the game instead.
 4. **Task 3, every client `restart_game` is refused at a cEDH table**, whatever its fields; only the engine's 727 restart stays. The
    spec's "no way back at all" outranks the plan's field-based condition; the check is cEDH-scoped (in `resolve()`), casual tables
    unchanged. Cost if wrong: none for casual tables; a cEDH table can't use the test-table fresh restart (test tables are never cEDH).
 5. **Task 6, screenshots and `impeccable`:** only if a browser can be driven without new tools, else a human checklist. Playwright
    screenshots were taken; `impeccable` is not installed, so the critique was by hand against `fyodor-ui-design`, plus the reviewer's
    screenshot check. Cost if wrong: a visual defect caught at the owner's look.
+6. **Security fix, `reset_deck` and `load-deck` refused at a cEDH table** for every actor, the host included (they had been accepted
+   as manual tools). Cost if wrong: a seat whose deck failed to load mid-match can't reload it; the host ends the game instead.
 
 ## The 13-point review gate (those that apply)
 
@@ -157,7 +157,7 @@ File and line numbers are as of `17aabc91`.
 7. **Not applicable.** The branch adds no `innerHTML` and no raw HTML; the badge and reason lines are React text. The controller's
    final pass may confirm with `git diff 8a90344..HEAD -- frontend/src | grep -c "innerHTML\|dangerouslySetInnerHTML\|javascript:"`.
 8. **Met.** No new broad `except` and no `suppress`. The one new `try` (`backup.forget_cedh_tables`, around `decode` of one
-   checkpoint) catches `(ValueError, KeyError, TypeError, AttributeError)` (`SaveFormatError` is a `ValueError`), logs and
+   checkpoint) catches `(ValueError, LookupError, TypeError, AttributeError)` (`SaveFormatError` is a `ValueError`), logs and
    `continue`s, leaving `recover_rooms` to forget an unreadable table as before. Every
    refusal fails closed: `cedh_running`, `settings.cedh` and `take_back_refusal` are checked first, before anything changes, and a
    missing game or unstarted table is "not running", so the casual path is never reached by a cEDH table.

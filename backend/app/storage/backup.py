@@ -456,7 +456,7 @@ def forget_cedh_tables(db: Path) -> list[str]:
                 "SELECT l.game_id, s.payload FROM live_rooms l JOIN saves s ON s.id = l.checkpoint").fetchall():
             try:
                 cedh = _is_cedh_checkpoint(blob)
-            except (ValueError, KeyError, TypeError, AttributeError) as exc:  # (SaveFormatError is a ValueError)
+            except (ValueError, LookupError, TypeError, AttributeError) as exc:  # (SaveFormatError is a ValueError)
                 log.warning("Restore: live table %s has an unreadable checkpoint (%s); crash recovery will forget it", game_id, exc)
                 continue
             if cedh:
