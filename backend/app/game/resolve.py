@@ -13,7 +13,7 @@ import time
 from typing import TYPE_CHECKING, Any, Protocol
 
 from app.game import actions as A
-from app.game import placement
+from app.game import cedh, placement
 from app.game.errors import ActionError
 from app.game.handlers import response
 from app.game.state import STACK, BattlefieldRow, GameState, TokenDef, zone_key
@@ -79,6 +79,10 @@ def resolve(state: GameState, action: A.Action, *, actor: str, cards: CardInfo |
         raise ActionError("Response checks are opened by the server")
     if a.type in A.SERVER_ONLY_TYPES and not trusted:
         raise ActionError("Only the rules engine can do that")
+    if isinstance(a, A.RestartGame) and not trusted and state.settings.cedh:
+        # -- cEDH match -- no client restarts a cEDH game, whatever its fields (``first`` and ``fresh`` are the client's to send):
+        # only the rules engine's own 727 restart (Karn Liberated, app/rules/wave110a_restart.py) goes through
+        raise ActionError(cedh.NO_TAKE_BACKS)
     if a.type in ("phase", "next_turn") and not trusted and _out_of_the_game(state, actor):
         # 104.3a / 104.5 / 800.4a: a player who conceded or lost has left the game; the players still in it
         # move the turn on (their own intents are refused in compile_intent). Checked here, not in engine.apply,

@@ -13,6 +13,10 @@ from tests.conftest import connect_game
 from tests.test_cedh_start import cedh_table, room_of, seated
 from tests.test_game_night_postgame import replay_matches
 from tests.test_lobby import h
+from tests.test_rules_wave110a_restart import _game as karn_game
+from tests.wave110a_kit import act as kit_act
+from tests.wave110a_kit import answer as kit_answer
+from tests.wave110a_kit import open_repo
 
 LIFE = {"type": "life", "player": "p1", "delta": -1}
 
@@ -135,3 +139,30 @@ def test_casual_tables_are_unchanged(client) -> None:
     game = client.get(f"/api/games/{gid}/view", headers=h(tokens[1])).json()["game"]
     assert game["settings"]["cedh"] is False
     replay_matches(room.session)
+
+
+@pytest.mark.parametrize("extra", [{"fresh": True}, {"first": "p1"}, {"first": "p2", "keep": [], "fresh": False}])
+def test_host_restart_is_refused_whatever_its_fields(client, extra) -> None:
+    gid, host, _ = played(client)
+    room = room_of(client, gid)
+    cursor = room.session.history.cursor
+    refused(act(client, gid, host, {"type": "restart_game", "draw": 7, **extra}))
+    assert room.session.history.cursor == cursor
+    assert room.session.state.players["p1"].life == 39
+
+
+@pytest.fixture()
+def oracle(settings):
+    yield from open_repo(settings)
+
+
+def test_karn_still_restarts_a_cedh_game(oracle) -> None:
+    """727: the rules engine's own restart (Karn Liberated's -14) is not a take-back."""
+    s, karn, _ = karn_game(oracle)
+    s.state.settings.cedh = True  # (set on the live state only, so this table's history doesn't replay to it: no replay check here)
+    with pytest.raises(ActionError, match=re.escape(cedh.NO_TAKE_BACKS)):
+        s.perform("p1", {"type": "restart_game", "draw": 7, "first": "p1"}, host=True)  # a client's, with ``first``
+    kit_act(s, "p2", type="activate_ability", card_id=karn.id, ability=2)
+    kit_answer(s)
+    assert s.state.turn.number == 1 and s.state.turn.active_player == "p2"
+    assert all(s.state.players[pid].life == 40 for pid in ("p1", "p2", "p3")) and s.state.settings.cedh is True
