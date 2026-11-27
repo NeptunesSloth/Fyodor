@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.game import actions as A
-from app.game import ops
+from app.game import cedh, ops
 from app.game.errors import ActionError
 from app.game.handlers.zones import draw_cards, rekey_zone
 from app.game.ops import log, pname, text
@@ -80,6 +80,8 @@ def reset_deck(state: GameState, a: A.ResetDeck) -> None:
 
 
 def restart_game(state: GameState, a: A.RestartGame) -> None:
+    if state.settings.cedh and a.first is None and not a.fresh:
+        raise ActionError(cedh.NO_TAKE_BACKS)  # -- cEDH match -- a host's restart is a take-back (727 and a fresh test table stay)
     if a.r is None:
         raise ActionError("unresolved restart")
     if a.fresh:
