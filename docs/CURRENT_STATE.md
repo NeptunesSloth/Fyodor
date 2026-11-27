@@ -1,3 +1,22 @@
+## CEDH MATCH MODE: AN ENFORCED, LOCKED SET OF RULES FOR ONE TABLE (2026-11-27)
+
+Branch `cedh-match-mode`, built on `main` at `a31411bf` (Stage 3 merged); not merged, and the owner reads `docs/superpowers/specs/2026-11-25-cedh-audit.md` first. Spec `docs/superpowers/specs/2026-11-25-cedh-match-mode-design.md`, plan `docs/superpowers/plans/2026-11-25-cedh-match-mode.md`. Off by default, so a pod night is unchanged; offered at LAN Commander tables only (never Sandbox, hot-seat or practice). Card coverage and the rules engine are unchanged.
+
+**What shipped**
+- The host ticks **cEDH match** in the lobby; the table then plays with a d20 for the first player (at the start and every rematch, seating kept, rolls public), the Commander London mulligan, no take-backs, and the turn clock on; needs Assisted or Full automation. Saved as `GameSettings.cedh` / `LobbySettings.cedh` (old saves load casual). `app/game/cedh.py` holds the words and `take_back_refusal` / `clock_refusal`.
+- No way back, the host included: undo, redo, undo requests, undo back to here, snapshot and history restore, taking a snapshot, a hand save, loading any save over a running cEDH table, loading any cEDH save at all (owner 2026-11-26), restoring a backup while a cEDH table runs, and every client-sent `restart_game` (only the engine's own Karn restart stays). A backup restored at start-up drops the live-table journals of cEDH games, so none is rebuilt from a backup (closes the residual the plan left open). Taking backups, autosave and normal crash recovery are unchanged.
+- Locked once it starts: `configure` can't change the undo setting or switch automation off; the clock route can't switch the clock off or change bank, buffer or at-zero. **Add time**, **Give more time to reconnect** and the reconnect-grace setting stay; the grace per decision is locked. Between games the host can switch cEDH off.
+- Frontend: a **cEDH** badge in the lobby and top bar, the lobby toggle with the mulligan, turn order and clock fields locked, and undo / redo / history / snapshot / save / clock controls off with the reason.
+
+**Tests:** `backend/tests/test_cedh_lobby.py`, `test_cedh_start.py`, `test_cedh_take_backs.py`, `test_cedh_restores.py`, `test_cedh_clock.py` (41 pass); frontend typecheck clean, 168 files / 1678 tests pass; ruff 10 and mypy 304, both equal to the base. Not done, one line each: **FULL SUITE: pending controller run**; **Independent review: pending (controller)**.
+
+**Owner decisions still open**
+- The **automation pause** stays available at a cEDH table (the clock stops while it is on): refuse it, or keep it?
+- The deferred UI minors (ledger, Tasks 5-7): CSS dims fields during a clock change at casual tables too; the "An optional clock…" footer and the Table-section Undo hint read oddly at a cEDH table; the "no take-backs (cEDH)" hint lives in `TopBar.tsx`, not `cedh.ts`; no test of the `SettingsDialog` cEDH draft wiring; small accessibility, CSS-scope and wording points; one duplicate case in `test_cedh_clock.py`.
+- The importer's restart button (`TableImporter.tsx:194`) shows no reason under cEDH; the server refuses it.
+
+**Docs:** `docs/LAN_PLAY.md` "cEDH match"; `docs/superpowers/specs/2026-11-25-cedh-audit.md` (every route that puts an earlier state on a table, the 13-point gate, the rulings).
+
 ## INTERNET-PLAY STAGE 3: AN OPTIONAL, SERVER-OWNED TURN CLOCK (2026-11-25)
 
 Branch `internet-play-stage3`, built on Stage 2's final head `6b9dd82` (none of the three stages merged; merge Stage 1, then Stage 2, then this; the owner reads `docs/superpowers/specs/2026-11-25-stage3-audit.md` first). Plan `docs/superpowers/plans/2026-11-25-internet-play-stage3-turn-clock.md`. Off by default, so a pod night is unchanged; offered at LAN Commander tables only. Card coverage and the rules engine are unchanged.
