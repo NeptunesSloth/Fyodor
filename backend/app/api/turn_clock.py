@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.api.deps import get_services, room_host
 from app.api.games import authorize
+from app.game.cedh import clock_refusal
 from app.game.turn_clock import ClockSettings, TurnClock
 from app.multiplayer import turn_clock_driver as driver
 from app.services import Services
@@ -62,6 +63,8 @@ async def change_clock(
         if body.op == "settings":
             assert body.settings is not None
             old = session.clock
+            if (why := clock_refusal(session.state, old.settings if old else None, body.settings)) is not None:
+                raise HTTPException(409, why)
             was_on = old is not None and old.settings.on
             if old is None:
                 session.clock = TurnClock(settings=body.settings)
