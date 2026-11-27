@@ -62,6 +62,13 @@ def roll_order(keys: list[str], roll: Callable[[], int] = d20) -> tuple[list[str
     return settle(list(keys)), rounds
 
 
+def cedh_first(seats: list[str], roll: Callable[[], int] | None = None) -> tuple[str, list[dict[str, int]]]:
+    """A cEDH match's first player (app/game/cedh.py): everyone rolls a d20, the highest goes first (ties reroll among the tied
+    players), then around the table as seated. Returns the first seat and every round of rolls. ``d20`` is looked up at call time."""
+    order, rounds = roll_order(seats, roll or d20)
+    return order[0], rounds
+
+
 def winner_last(order: list[str], winner: str) -> list[str]:
     """The previous winner goes last; everyone else keeps their relative order."""
     if winner not in order:

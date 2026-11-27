@@ -57,7 +57,7 @@ from app.decks.models import DeckEntry, DeckImportRequest, DeckIn
 from app.decks.parser import DeckTextTooLarge, format_deck_text
 from app.decks.repository import DeckNotFound
 from app.game import actions as A
-from app.game import placement, turn_clock, undo_requests
+from app.game import cedh, placement, turn_clock, undo_requests
 from app.game.errors import ActionError
 from app.game.factory import STARTING_LIFE, DeckCard, PlayerSetup, new_game
 from app.game.handlers import planechase
@@ -87,7 +87,7 @@ from app.multiplayer.lobby import (
     TurnOrder,
     check_bounds,
 )
-from app.multiplayer.night import follow_rules
+from app.multiplayer.night import cedh_first, follow_rules
 from app.rules import commander as commander_rules
 from app.rules import coverage
 from app.services import CLOSED_TABLE, STOPPED_SHARING, Services
@@ -1354,12 +1354,20 @@ async def start_game(
         order = room.claimed_seats()  # -- seating -- as the host arranged them
         if not order:
             raise HTTPException(409, "Nobody has taken a seat")
+        lobby = room.lobby or LobbySettings()
+        if lobby.cedh:  # (a cEDH match: the clock needs automation, and a d20 decides who goes first; no override)
+            if lobby.automation == "off":
+                raise HTTPException(409, cedh.NEEDS_AUTOMATION)
+            if isinstance(body.first_player, int):
+                raise HTTPException(409, cedh.D20_ONLY)
         if blockers and not body.force:
             raise HTTPException(409, "Not everyone is ready: " + "; ".join(blockers))
-        lobby = room.lobby or LobbySettings()
         night = room.night
-        pod_rule = lobby.turn_order == "pod" and body.first_player == "random"
-        if pod_rule:
+        pod_rule = not lobby.cedh and lobby.turn_order == "pod" and body.first_player == "random"
+        if lobby.cedh:  # -- seating -- kept; the rolls are by lobby seat here (hub.start remaps them)
+            first_seat, night.rolls = cedh_first(order)
+            night.order_source, night.previous_winner = "d20", None
+        elif pod_rule:
             winner = room.last_winner_seat()
             order, night.order_source, night.rolls = night.plan(order, winner)
             night.previous_winner = winner
@@ -1382,7 +1390,9 @@ async def start_game(
                 )
             )
         first: int | None = None
-        if pod_rule:
+        if lobby.cedh:
+            first = order.index(first_seat)
+        elif pod_rule:
             first = 0  # the seats are already in turn order
         elif body.first_player == "random" and lobby.turn_order == "seats":
             first = 0  # -- seating -- the seats as the host arranged them, seat 1 first
@@ -1405,6 +1415,7 @@ async def start_game(
             planechase=lobby.planechase,  # -- planechase --
             planar_deck_size=lobby.planar_deck_size,
             planar_phenomena=lobby.planar_phenomena,
+            cedh=lobby.cedh,
         )
         state = new_game(
             setups,
@@ -1427,7 +1438,10 @@ async def start_game(
             session.clock = TurnClock(settings=lobby.clock)  # -- turn clock (stage 3) --
         session.begin_first_turn()  # -- first turn (S7) -- 502.4: no priority in the untap step
         session.notice(f"Game started. {state.players[state.turn.active_player].name} goes first.")
-        if night.order_source == "winner_last":
+        if lobby.cedh:
+            session.notice(cedh.NOTICE)
+            session.notice(cedh.ORDER_NOTICE)
+        elif night.order_source == "winner_last":
             session.notice(f"Turn order: {room.seat_name(night.previous_winner or '')} won the last game and goes last.")
         elif night.order_source == "d20":
             session.notice("Turn order: everyone rolled a d20, highest first.")
