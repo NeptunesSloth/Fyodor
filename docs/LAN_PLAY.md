@@ -273,7 +273,7 @@ automation Off, and the table can't switch automation Off.
 **What stays.** The host's clock tools: **+1:00** / **+5:00** (Add time) and **Give 2 more minutes to reconnect**, and the **Reconnect grace**
 setting (the grace per decision is locked); the **automation pause**, kept as the host's escape hatch for an engine bug (while
 automation is paused the turn clock charges nobody, and the pause is logged); the manual table tools (moving cards by hand,
-"New opening hand", load-deck and the rest), as at any table; ending the game, removing a player and closing the table; and
+"New opening hand" and the rest), as at any table; ending the game, removing a player and closing the table; and
 **crash recovery**, which brings a table back as it was when Fyodor stopped (the latest state, not an earlier one). Everyone
 sees a **cEDH** badge in the lobby and in the top bar; its hover text says what the match fixes.
 
@@ -284,8 +284,11 @@ sees a **cEDH** badge in the lobby and in the top bar; its hover text says what 
 - Restore from a snapshot or from a history step, taking a snapshot, saving the game by hand, and loading any save over a
   running cEDH table: the same words. Loading a save of a cEDH game at all, even after closing the table (its older autosaves too),
   is refused with them as well; a closed cEDH game can't be reopened from an autosave.
+- **Reset my deck…** (life back to the start, every card gathered, a fresh 7) and loading a new deck at the table, by any player
+  or the host: the same words. They are a player's own do-over.
 - Restoring a backup while a cEDH table runs: *No take-backs: this is a cEDH match. Go back to the lobby or close “<table>” before restoring a
-  backup.* A backup restored at the next start also never brings a cEDH table back.
+  backup.* A backup restored at the next start also never brings a cEDH table back: its cEDH tables are taken out of the backup's
+  database before it replaces yours, so even a start that fails halfway can't bring one back on the next.
 - Turning the turn clock off, or changing its bank, grace per decision or At zero: *The turn clock is part of this cEDH match.*
 - Switching automation Off: *A cEDH match needs rules automation (Assisted or Full): the turn clock runs only with it.*
 - Starting with a chosen first player: *A cEDH match's first player is decided by d20.*
