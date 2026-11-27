@@ -1,7 +1,9 @@
 import { createElement } from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import { ClockRow, clockRowButtons } from "./TurnClockHostSection";
+import { ClockRow, ClockSettingsRow, clockRowButtons } from "./TurnClockHostSection";
+import { CLOCK_LOCKED } from "./cedh";
+import { clockPatch } from "../pages/TurnClockSetting";
 import { CommitNumber, commitNumber } from "../components/CommitNumber";
 
 describe("host turn clock requests", () => {
@@ -22,6 +24,20 @@ describe("host turn clock requests", () => {
     const html = renderToStaticMarkup(createElement(ClockRow, { pid: "p2", name: "Bob", away: true, busy: true, go: () => undefined }));
     expect(html.match(/<button/g)?.length).toBe(3);
     expect(html.match(/disabled=""/g)?.length).toBe(3);
+  });
+});
+
+describe("ClockSettingsRow", () => {
+  const row = (cedh: boolean) =>
+    renderToStaticMarkup(createElement(ClockSettingsRow, { s: clockPatch({ on: true, bank_seconds: 1500, buffer_seconds: 30, at_zero: "act", grace_seconds: 120 }, {}).clock, busy: false, cedh, change: () => undefined }));
+  it("a cEDH match locks On, At zero and the grace per decision, and says why (reconnect grace stays the host's)", () => {
+    const html = row(true);
+    expect(html.match(/disabled=""/g)?.length).toBe(3);
+    expect(html).toContain(CLOCK_LOCKED);
+  });
+  it("a casual table locks nothing", () => {
+    expect(row(false)).not.toContain('disabled=""');
+    expect(row(false)).not.toContain(CLOCK_LOCKED);
   });
 });
 

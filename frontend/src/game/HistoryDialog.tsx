@@ -8,6 +8,7 @@ import { seatToken } from "../services/games";
 import { useGame } from "../state/gameStore";
 import { isVisible, PHASE_LABEL, type GameView, type LogPartView, type PhaseName } from "../types/game";
 import { useIsHost } from "./HostTools";
+import { NO_TAKE_BACKS } from "./cedh";
 
 interface Snapshot { id: string; name: string; seq: number; turn: number; created_at: number; by: string }
 export interface HistoryItem {
@@ -84,6 +85,8 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
   if (!view) return null;
   const cursor = items.reduce((n, it) => (it.undone ? n : Math.max(n, it.position)), 0);
   const heads = stepHeads(items);
+  // -- cEDH match -- no take-backs: nothing here puts an earlier state back (the server refuses it too); reading the history stays
+  const cedh = !!view.game.settings.cedh;
 
   const restore = async (path: string, what: string) => {
     if (!window.confirm(`Restore the table to ${what}? Everyone's table changes; Undo brings it back.`)) return;
@@ -103,20 +106,23 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
         <button className={`tt-tab ${tab === "snapshots" ? "on" : ""}`} onClick={() => setTab("snapshots")}>Snapshots</button>
         <button className={`tt-tab ${tab === "history" ? "on" : ""}`} onClick={() => setTab("history")}>History</button>
       </div>
+      {cedh && <p className="hint" data-testid="history-cedh">{NO_TAKE_BACKS}</p>}
       {tab === "snapshots" ? (
         <div className="snapshots" data-testid="snapshots">
-          <button className="tt-btn brass" data-testid="take-snapshot" onClick={async () => {
-            const name = await askText("Snapshot name", "Before board wipe");
-            if (name === null) return;
-            await api.post(`/games/${gameId}/snapshots`, { name }, headers()).then(() => refresh(), toastError);
-          }}>Save snapshot</button>
-          {snaps.length === 0 && <p className="hint">Save the whole table (hands, libraries, positions, counters, life…) to come back to it later.</p>}
+          {!cedh && (
+            <button className="tt-btn brass" data-testid="take-snapshot" onClick={async () => {
+              const name = await askText("Snapshot name", "Before board wipe");
+              if (name === null) return;
+              await api.post(`/games/${gameId}/snapshots`, { name }, headers()).then(() => refresh(), toastError);
+            }}>Save snapshot</button>
+          )}
+          {!cedh && snaps.length === 0 && <p className="hint">Save the whole table (hands, libraries, positions, counters, life…) to come back to it later.</p>}
           {snaps.map((s) => (
             <div key={s.id} className="host-row" data-testid="snapshot-row">
               <b>{s.name}</b>
               <span className="hint">turn {s.turn} · {new Date(s.created_at * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {s.by}</span>
               <span className="spacer" />
-              {isHost && <button className="tt-btn" data-testid="restore-snapshot" onClick={() => void restore(`/games/${gameId}/snapshots/${s.id}/restore`, `“${s.name}”`)}>Restore</button>}
+              {isHost && !cedh && <button className="tt-btn" data-testid="restore-snapshot" onClick={() => void restore(`/games/${gameId}/snapshots/${s.id}/restore`, `“${s.name}”`)}>Restore</button>}
               {isHost && <button className="tt-btn ghost danger" onClick={() => void api.del(`/games/${gameId}/snapshots/${s.id}`, headers()).then(refresh, toastError)}>Delete</button>}
             </div>
           ))}
@@ -129,7 +135,7 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
                 {heads.has(it.position) && (
                   <div className="history-head">
                     <span>{heads.get(it.position)!.label}</span>
-                    {heads.get(it.position)!.first <= cursor && (
+                    {!cedh && heads.get(it.position)!.first <= cursor && (
                       <button className="tt-btn ghost" data-testid="undo-step" title="Undo every action of this step"
                         onClick={() => void undoTo(heads.get(it.position)!.first - 1)}>Undo this step</button>
                     )}
@@ -157,10 +163,10 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
                     </div>
                   );
                 })}
-                {picked != null && picked < cursor && (
+                {!cedh && picked != null && picked < cursor && (
                   <button className="tt-btn brass" data-testid="undo-to-history" onClick={() => void undoTo(picked)}>Undo back to here</button>
                 )}
-                {isHost && picked != null && (
+                {isHost && !cedh && picked != null && (
                   <button className="tt-btn" data-testid="restore-history" onClick={() => void restore(`/games/${gameId}/history/${picked}/restore`, `step #${picked}`)}>Restore from here</button>
                 )}
               </>

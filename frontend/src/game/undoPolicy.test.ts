@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameView } from "../types/game";
-import { undoActor, undoRefusal } from "./undoPolicy";
+import { undoActor, undoMode, undoRefusal } from "./undoPolicy";
+import { NO_TAKE_BACKS } from "./cedh";
 
 const view = (game: Record<string, unknown> = {}, over: Record<string, unknown> = {}): GameView =>
   ({
@@ -64,5 +65,18 @@ describe("undoRefusal for a player who is out of the game (app/game/out_of_game.
     expect(undoRefusal(out({ undo_host: true }), "p2", "redo")).toBeNull();
     expect(undoRefusal(out({}, "p1"), "p1")).toBeNull();
     expect(undoRefusal(out({ mode: "local", undo_host: true }, "__omniscient__"), "p2")).toBeNull(); // a hot-seat table: everyone is at the host computer
+  });
+});
+
+describe("a cEDH match: no take-backs, for everyone (app/game/undo_rights.py)", () => {
+  const cedh = (over: Record<string, unknown> = {}) =>
+    view({ settings: { cedh: true, undo_policy: "everyone" }, can_undo: true, can_redo: true, undo_ask: "It showed a card from a library.", undo_host: true, ...over }, { viewer: "p1" });
+  it("refuses the host's undo outright, before asking the table, and the redo", () => {
+    expect(undoMode(cedh(), "p1")).toEqual({ kind: "refused", why: NO_TAKE_BACKS });
+    expect(undoRefusal(cedh(), "p1")).toBe(NO_TAKE_BACKS);
+    expect(undoRefusal(cedh(), "p1", "redo")).toBe(NO_TAKE_BACKS);
+  });
+  it("still tells a spectator that spectators can't undo", () => {
+    expect(undoRefusal(cedh(), null)).toBe("Spectators can't undo.");
   });
 });

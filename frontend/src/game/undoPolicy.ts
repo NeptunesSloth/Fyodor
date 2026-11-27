@@ -1,5 +1,6 @@
 import type { GameView, UndoPolicy } from "../types/game";
 import { outReason } from "./outOfGame";
+import { NO_TAKE_BACKS } from "./cedh";
 
 /**
  * The host's undo setting (server: app/game/undo_rights.py, which decides; this only dims the controls and explains).
@@ -29,6 +30,7 @@ export function undoActor(view: GameView, actingAs: string | null): string | nul
 export function undoRefusal(view: GameView, actor: string | null, op: UndoOp = "undo", by?: string | null): string | null {
   const g = view.game;
   if (!actor) return `Spectators can't ${op}.`;
+  if (g.settings.cedh) return NO_TAKE_BACKS; // -- cEDH match -- no take-backs for anyone, the host included (app/game/undo_rights.py)
   const out = historyOut(view, actor);
   if (out) return out;
   const policy = g.settings.undo_policy ?? "everyone";
@@ -68,6 +70,7 @@ export function undoMode(view: GameView, actor: string | null): UndoMode {
   if (pending) {
     return { kind: "waiting", why: pending.by === actor ? "Your undo request is waiting for the table." : `${pending.by_name}'s undo request is waiting for the table.` };
   }
+  if (g.settings.cedh) return { kind: "refused", why: undoRefusal(view, actor, "undo") ?? NO_TAKE_BACKS }; // -- cEDH match -- nothing to ask the table either
   const out = historyOut(view, actor);
   if (out) return { kind: "refused", why: out }; // (not "ask": a player who is out can't ask the table either)
   if (g.undo_ask) return { kind: "ask", why: g.undo_ask };
