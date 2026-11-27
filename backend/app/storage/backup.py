@@ -41,6 +41,7 @@ from typing import Any
 
 from app import __version__
 from app.cards.images import CARD_BACK_ID, IMAGE_SIZES, MAX_FACES, SYMBOL_INDEX, UUID_RE, ImageStore
+from app.game.state import GameSettings
 from app.storage.save_format import decode
 
 log = logging.getLogger(__name__)
@@ -438,7 +439,9 @@ def _is_cedh_checkpoint(blob: Any) -> bool:
     """A live table's checkpoint is a cEDH match: read from the save's own settings, with no history replay."""
     state = decode(blob).get("state")
     settings = state.get("settings") if isinstance(state, dict) else None
-    return isinstance(settings, dict) and settings.get("cedh") is True
+    # read as the game reads it (``GameSettings``, lax: a stored 1 or "true" is a cEDH match too); not valid settings: the game
+    # can't load the table either, and crash recovery forgets it
+    return isinstance(settings, dict) and GameSettings.model_validate(settings).cedh
 
 
 def forget_cedh_tables(db: Path) -> list[str]:

@@ -195,6 +195,56 @@ def test_reset_and_load_deck_still_work_at_a_casual_table(client) -> None:
     assert room.session.state.players["p2"].life == 40
 
 
+def _keep_all(client, gid, tokens) -> None:
+    for token in tokens:
+        assert act(client, gid, token, {"type": "mulligan_keep"}).status_code == 200
+    state = room_of(client, gid).session.state
+    assert state.pregame is not None and state.pregame.finished
+
+
+def test_a_mid_match_mulligan_is_refused(client) -> None:
+    """(security re-review) "New opening hand" after the opening hands are kept is a free redraw: refused, the host included."""
+    gid, host, tokens = cedh_table(client)
+    _keep_all(client, gid, tokens)
+    state = room_of(client, gid).session.state
+    hands = {pid: list(state.zones.get(f"{pid}:hand", [])) for pid in ("p1", "p2")}
+    refused(act(client, gid, tokens[1], {"type": "mulligan"}))
+    refused(act(client, gid, tokens[1], {"type": "mulligan", "draw": 20}))
+    refused(act(client, gid, host, {"type": "mulligan"}))
+    assert {pid: state.zones.get(f"{pid}:hand", []) for pid in ("p1", "p2")} == hands
+    assert state.players["p2"].mulligans == 0
+
+
+def test_another_seats_mulligan_is_refused_even_in_the_opening_hands(client) -> None:
+    gid, host, tokens = cedh_table(client)
+    state = room_of(client, gid).session.state
+    alice = list(state.zones.get("p1:hand", []))
+    refused(act(client, gid, tokens[1], {"type": "mulligan", "player": "p1", "draw": 0}))
+    refused(act(client, gid, host, {"type": "mulligan", "player": "p2", "draw": 0}))
+    assert state.zones.get("p1:hand", []) == alice
+    _keep_all(client, gid, tokens)
+    refused(act(client, gid, tokens[1], {"type": "mulligan", "player": "p1", "draw": 0}))
+    assert state.zones.get("p1:hand", []) == alice
+
+
+def test_the_london_mulligan_still_works_at_a_cedh_table(client) -> None:
+    gid, host, tokens = cedh_table(client)
+    state = room_of(client, gid).session.state
+    res = act(client, gid, tokens[1], {"type": "mulligan_take"})
+    assert res.status_code == 200, res.text
+    assert state.pregame is not None and state.pregame.seats["p2"].mulligans == 1
+    assert len(state.zones.get("p2:hand", [])) == 7
+
+
+def test_a_casual_mid_game_mulligan_still_works(client) -> None:
+    gid, host, tokens = seated(client, automation="full")
+    assert post(client, gid, "lobby/start", host, {"first_player": "random"}).status_code == 200
+    _keep_all(client, gid, tokens)
+    res = act(client, gid, tokens[1], {"type": "mulligan"})
+    assert res.status_code == 200, res.text
+    assert room_of(client, gid).session.state.players["p2"].mulligans == 1
+
+
 @pytest.fixture()
 def oracle(settings):
     yield from open_repo(settings)

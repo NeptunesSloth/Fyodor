@@ -87,6 +87,11 @@ def resolve(state: GameState, action: A.Action, *, actor: str, cards: CardInfo |
         # -- cEDH match -- a player's own do-over (life back to the start, every card gathered, a fresh 7) is a take-back too:
         # refused for every seat, the host included, whatever its fields (the /load-deck route refuses before its import)
         raise ActionError(cedh.NO_TAKE_BACKS)
+    if (isinstance(a, A.Mulligan) and not trusted and state.settings.cedh
+            and (a.player not in (None, actor) or state.pregame is None or state.pregame.finished)):
+        # -- cEDH match -- the plain mulligan ("New opening hand") is a free redraw once the opening hands are kept, and never
+        # anyone's to take for another seat's hand; the London mulligan of the opening hands (mulligan_take …) is not this action
+        raise ActionError(cedh.NO_TAKE_BACKS)
     if a.type in ("phase", "next_turn") and not trusted and _out_of_the_game(state, actor):
         # 104.3a / 104.5 / 800.4a: a player who conceded or lost has left the game; the players still in it
         # move the turn on (their own intents are refused in compile_intent). Checked here, not in engine.apply,

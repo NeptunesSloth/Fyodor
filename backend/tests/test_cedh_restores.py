@@ -263,3 +263,21 @@ def test_an_unreadable_cedh_checkpoint_in_a_restored_backup_is_not_rebuilt(setti
     with TestClient(create_app(settings)) as second:
         _no_cedh_table(second, gid)
         assert second.app.state.services.hub.get(good) is not None
+
+
+def test_a_loose_cedh_flag_in_a_restored_backup_is_still_a_cedh_table(settings, card_db) -> None:
+    """(security re-review) the guard reads the flag as the game does: a checkpoint saying ``"cedh": 1`` loads as a cEDH match, so it
+    is not rebuilt either."""
+    def loose(svc, gid, bad, good) -> None:
+        def change(blob: bytes) -> bytes:
+            payload = decode(blob)
+            payload["state"]["settings"]["cedh"] = 1
+            return encode(payload)
+
+        _rewrite_checkpoint(svc, gid, change)
+
+    gid, bad, good = _restore_a_backup_with(settings, loose)
+    with TestClient(create_app(settings)) as second:
+        _no_cedh_table(second, gid)
+        assert second.app.state.services.hub.get(good) is not None
+        assert second.app.state.services.hub.get(bad) is not None

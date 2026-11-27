@@ -72,6 +72,7 @@ the socket it is `{"type": "error", "status": "REJECTED", "message": …}`. The 
 | `POST /saves/{id}/load` | 409 for any save whose state is cEDH, and for any save loaded over a running cEDH table; checked before anything is closed (`games.py:698`) | `::test_loading_over_a_running_cedh_table_is_refused` (a cEDH save, and a casual save of the same game over the running match); `::test_an_older_cedh_autosave_cannot_be_loaded_after_closing` (every older autosave after closing, and an imported package's save) |
 | `POST /backups/{name}/restore` and `POST /backups/restore` | 409 while any cEDH table runs (`backups.py:89`, `cedh_block`), naming the table: "… Go back to the lobby or close “Friday” before restoring a backup." | `::test_backup_restores_are_refused_while_a_cedh_table_runs` (both routes; allowed again once the table is closed) |
 | `reset_deck` (any fields: `reset_life`, `draw`), by any seat or the host, through `/actions` or the socket | refused in `resolve()` while `state.settings.cedh` (`resolve.py:86`), trusted or not | `test_cedh_take_backs.py::test_reset_deck_is_refused_for_everyone` (parametrised over the fields; life, hand and history unchanged) |
+| a client `mulligan` ("New opening hand": the hand shuffled away and a new one drawn) | refused in `resolve()` at a cEDH table (`resolve.py:90`) once the opening hands are done (`state.pregame` missing or `finished`), and always when it names another seat's hand (`player` not the sender). The opening hands' London mulligan (`mulligan_take`, `mulligan_keep`, `mulligan_bottom`) is a different action and is untouched | `test_cedh_take_backs.py::test_a_mid_match_mulligan_is_refused` (the seat and the host; hands unchanged), `::test_another_seats_mulligan_is_refused_even_in_the_opening_hands`, `::test_the_london_mulligan_still_works_at_a_cedh_table`, `::test_a_casual_mid_game_mulligan_still_works` |
 | `POST /games/{id}/load-deck` (a new deck, fresh life and 7) | 409 while `room.cedh_running`, before the deck is imported (`games.py:1643`); `load_deck` is also refused in `resolve()` | `::test_load_deck_is_refused_for_everyone` (the seat and the host); both still work at a casual table: `::test_reset_and_load_deck_still_work_at_a_casual_table` |
 | the host's `restart_game` (and every client's) | refused in `resolve()` for any client-sent `restart_game` at a cEDH table, whatever `first` / `fresh` / `draw` | `test_cedh_take_backs.py::test_host_restart_is_refused`, `::test_host_restart_is_refused_whatever_its_fields` (parametrised over the fields) |
 
@@ -94,8 +95,9 @@ effect, not a way back. `::test_karn_still_restarts_a_cedh_game`.
 **The backup residual is closed** (it was the one "Residual, for the owner" in the brief). The path the reviewer showed was
 reachable with ordinary host actions: take a backup mid-match, finish or close the table, restore the backup, restart Fyodor; at
 start-up `recover_rooms` rebuilt the live table from the backup's journal, an earlier state of the match. Now, **before** the staged
-database is swapped in, `apply_pending_restore` calls `backup.forget_cedh_tables` (`backup.py:444`, called at `:490`): it reads each
-live table's checkpoint with `decode` only (`state.settings.cedh`, no history replay) and deletes the cEDH games' `live_rooms`,
+database is swapped in, `apply_pending_restore` calls `backup.forget_cedh_tables` (`backup.py:447`, called at `:493`): it reads each
+live table's checkpoint with `decode` only (its `settings` read through `GameSettings`, as the game reads them, so a loose `1` is
+cEDH too; no history replay) and deletes the cEDH games' `live_rooms`,
 `room_journal` and `client_actions` rows from the staged `app.sqlite`. The guard is durable: it is part of the file that is moved
 in, so a start that fails after the swap (the security pass's M1: the old in-memory guard crashed on a checkpoint whose history no
 longer replayed, and the next, plain start rebuilt the match) leaves nothing to rebuild the match from; a start that dies before the
@@ -105,13 +107,15 @@ tables in the same backup still come back. Tests in `test_cedh_restores.py`: `::
 (a cEDH and a casual table in one backup, the restore applied at a second start: the casual table comes back, no cEDH table runs);
 `::test_an_unreadable_table_in_a_restored_backup_never_brings_a_cedh_table_back` (the reviewer's reproduction: start-up succeeds,
 no cEDH table on this start or the next, the readable casual table back); `::test_a_start_that_fails_after_the_restore_still_never_brings_a_cedh_table_back`
-(the start dies after the swap, the next start has no cEDH table); `::test_an_unreadable_cedh_checkpoint_in_a_restored_backup_is_not_rebuilt`. Cost if wrong: a cEDH game in progress when
+(the start dies after the swap, the next start has no cEDH table); `::test_an_unreadable_cedh_checkpoint_in_a_restored_backup_is_not_rebuilt`; `::test_a_loose_cedh_flag_in_a_restored_backup_is_still_a_cedh_table`
+(the security re-review: `"cedh": 1` in the checkpoint). Cost if wrong: a cEDH game in progress when
 the backup was taken is not revived by restoring it. What remains reachable: nothing found. The restore itself is still a
 local-only admin action (`require_local`); the saves its backup holds are still unloadable through the route.
 
 **Accepted, per the spec's Risks** (not rule changes; the table plays them by hand or the host may use them): the manual table
-tools ("New opening hand", moving cards by hand), end game, kick, close. (`load-deck` and `reset_deck` were listed here; the security
-pass showed them as a one-click do-over for any seat, so they are now refused, above.)
+tools (moving cards by hand), end game, kick, close. (`load-deck`, `reset_deck` and "New opening hand" were listed here; the security
+pass and its re-review showed them as a one-click do-over, and a mulligan could even empty another seat's hand, so they are now
+refused, above. "New opening hand" still works during the opening hands, for one's own hand only.)
 
 **Kept by a controller ruling, not by the spec:** the **automation pause** (`configure automation_paused`). The spec's Risks do not
 list it. The controller keeps it as the host's escape hatch for an engine bug. While automation is paused the turn clock charges
@@ -221,6 +225,10 @@ Open decisions (also in `docs/CURRENT_STATE.md`):
     flag with `decode` only); listed as parked by the pass, nothing left to do.
   - **L6** a cEDH table that comes back without a clock (an older or damaged crash record) gets no lock on its first clock
     setting: the host could set any bank or buffer once. Restore the clock from `GameSettings`, or refuse non-default values?
+- **Casual tables: any seat can still mulligan another seat's hand** (pre-existing, not changed). `mulligan` is exempt from the card
+  permissions (`table_rights.py:82`) and its handler (`handlers/zones.py:346`) takes any `player`, so at a casual table a seat can
+  send `{"type": "mulligan", "player": "p1", "draw": 0}` and empty Alice's hand. Only cEDH tables refuse it now. Refuse it
+  everywhere (own hand only)?
 
 ## Before merging
 
