@@ -58,7 +58,8 @@ from app.storage.backup import (
 )
 from app.storage.journal import RoomJournal
 from app.storage.macros import MacroRepository
-from app.storage.saves import SaveRepository
+from app.storage.save_format import SaveFormatError
+from app.storage.saves import SaveNotFound, SaveRepository
 from app.storage.taught import TaughtRepository
 from app.tunnel.manager import WENT_DOWN, TunnelManager
 
@@ -137,10 +138,26 @@ class Services:
         self.assistant: RulesAssistant | None = (
             OllamaAssistant(settings.assistant_url, settings.assistant_model) if settings.assistant_url else None
         )
+        if self.backup_restored:
+            self._forget_restored_cedh_tables()
         self.recovered: list[dict[str, Any]] = self.recover_rooms()
         self.autobackups = AutoBackups(
             data_dir=settings.data_dir, interval_minutes=settings.auto_backup_minutes, copy_dir=settings.backup_copy_dir,
             make=lambda reason: self.backup(reason=reason), changes=lambda: self.app_db.total_changes + self.browser_decks_saved, has_data=self._has_data)
+
+    def _forget_restored_cedh_tables(self) -> None:
+        """-- cEDH match -- no way back: a restored backup holds the live tables of when it was taken, and a cEDH match among them is
+        not rebuilt from it (casual tables are). Crash recovery without a restore is untouched."""
+        for live in self.journal.live():
+            if live.checkpoint is None:
+                continue  # (recover_rooms forgets it)
+            try:
+                state, _ = self.saves.load(live.checkpoint, history_limit=self.settings.history_limit)
+            except (SaveNotFound, SaveFormatError):
+                continue  # (recover_rooms deals with a table it can't read)
+            if state.settings.cedh:
+                log.info("Not recovering cEDH table %s from a restored backup", live.game_id)
+                self.journal.forget(live.game_id)
 
     def recover_rooms(self) -> list[dict[str, Any]]:
         """Bring back every table that was live when Fyodor stopped (crash or restart)."""
@@ -174,7 +191,8 @@ class Services:
     def _open_app_db(self) -> sqlite3.Connection:
         """Open app.sqlite: apply a staged restore, back up before migrating, recover if damaged."""
         path = self.settings.app_db_path
-        if apply_pending_restore(self.settings.data_dir, path, self.settings.assets_dir, self.settings.images_dir):
+        self.backup_restored = apply_pending_restore(self.settings.data_dir, path, self.settings.assets_dir, self.settings.images_dir)
+        if self.backup_restored:
             log.warning("A backup was restored at start-up")
         pre_migration_backup(path, len(APP_MIGRATIONS))
         try:

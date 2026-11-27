@@ -151,3 +151,24 @@ def test_a_casual_table_still_restores_and_saves(client) -> None:
     made = client.post("/api/backups")
     assert made.status_code == 201, made.text
     assert client.post(f"/api/backups/{made.json()['name']}/restore").status_code == 200
+
+
+def test_a_restored_backup_never_brings_a_cedh_table_back(settings, card_db) -> None:
+    """A backup taken during a match holds its live-table journal: once the backup is restored, the match is not rebuilt from it
+    (a casual table in the same backup is)."""
+    with TestClient(create_app(settings)) as first:
+        claim_host(first)
+        gid, host, _ = cedh_table(first)
+        act(first, gid, host)
+        casual, alice, _ = casual_table(first)
+        act(first, casual, alice)
+        made = first.post("/api/backups")
+        assert made.status_code == 201, made.text
+        first.app.state.services.hub.close(gid)
+        assert first.post(f"/api/backups/{made.json()['name']}/restore").status_code == 200
+
+    with TestClient(create_app(settings)) as second:  # the restore is applied at this start
+        hub = second.app.state.services.hub
+        assert hub.get(gid) is None
+        assert hub.get(casual) is not None
+        assert not any(room.cedh_running for room in hub.rooms.values())
