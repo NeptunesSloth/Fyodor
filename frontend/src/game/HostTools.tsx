@@ -11,7 +11,7 @@ import { seatLinks } from "../pages/lanBits";
 import { send } from "./actions";
 import { InternetInvite } from "./InternetInvite";
 import { UNDO_POLICIES } from "./undoPolicy";
-import { NO_TAKE_BACKS } from "./cedh";
+import { NO_TAKE_BACKS, deletedHint } from "./cedh";
 import { CARD_PERMISSIONS } from "./cardPermissions";
 import { TurnClockHostSection } from "./TurnClockHostSection";
 
@@ -118,7 +118,7 @@ export function HostToolsDialog({ onClose }: { onClose: () => void }) {
               Restore lost objects{lost.length ? ` (${lost.length})` : ""}
             </button>
           </div>
-          <p className="hint">Undo (Ctrl+Z) restores anything deleted by mistake. Dice objects arrive with the tabletop toys.</p>
+          <p className="hint">{deletedHint(!!view.game.settings.cedh)}</p>
         </section>
         <UndoSetting />
         {lan && <InternetInvite gameId={gameId} />}

@@ -6,7 +6,7 @@ import { clockPatch } from "../pages/TurnClockSetting";
 import { CommitNumber } from "../components/CommitNumber";
 import type { ClockBody } from "../services/games";
 import type { ClockSettings } from "../types/game";
-import { CLOCK_LOCKED } from "./cedh";
+import { CLOCK_LOCKED, clockHint } from "./cedh";
 
 /** The grace extension the host button gives, in seconds (the route takes seconds). */
 export const GRACE_EXTENSION_SECONDS = 120;
@@ -96,7 +96,7 @@ export function TurnClockHostSection() {
         const p = view.players.find((x) => x.id === pid);
         return <ClockRow key={pid} pid={pid} name={p?.name ?? pid} away={!!clock?.players?.[pid]?.away} busy={busy} go={(b, ok) => void go(b, ok)} />;
       })}
-      <p className="hint">An optional clock for the whole game: each player has a bank, and each decision first gets a short grace that isn't charged. At zero Fyodor makes the safest choice for them, or only shows 0:00. It never concedes for anyone.</p>
+      <p className="hint">{clockHint(!!view.game.settings.cedh)}</p>
     </section>
   );
 }

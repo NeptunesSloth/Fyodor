@@ -12,7 +12,7 @@ Branch `cedh-match-mode`, built on `main` at `a31411bf` (Stage 3 merged); not me
 
 **Owner decisions still open**
 - The **automation pause** stays available at a cEDH table by a controller ruling (the host's escape hatch for an engine bug; the spec's Risks do not list it). While automation is paused the turn clock charges nobody. Owner: confirm the ruling, or refuse the pause at a cEDH table?
-- The deferred UI minors (ledger, Tasks 5-7): CSS dims fields during a clock change at casual tables too; the "An optional clock…" footer and the Table-section Undo hint read oddly at a cEDH table; the "no take-backs (cEDH)" hint lives in `TopBar.tsx`, not `cedh.ts`; no test of the `SettingsDialog` cEDH draft wiring; small accessibility, CSS-scope and wording points; one duplicate case in `test_cedh_clock.py`.
+- The deferred UI minors (ledger, Tasks 5-7): CSS dims fields during a clock change at casual tables too; the "An optional clock…" footer and the Table-section Undo hint now have cEDH wording (final review I3, with the graveyard confirm and the extras bag note); the "no take-backs (cEDH)" hint lives in `TopBar.tsx`, not `cedh.ts`; no test of the `SettingsDialog` cEDH draft wiring; small accessibility, CSS-scope and wording points; one duplicate case in `test_cedh_clock.py`.
 - The importer's restart button (`TableImporter.tsx:194`) shows no reason under cEDH; the server refuses it.
 
 **Docs:** `docs/LAN_PLAY.md` "cEDH match"; `docs/superpowers/specs/2026-11-25-cedh-audit.md` (every route that puts an earlier state on a table, the 13-point gate, the rulings).

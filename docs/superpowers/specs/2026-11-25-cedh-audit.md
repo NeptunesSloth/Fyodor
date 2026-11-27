@@ -181,7 +181,7 @@ Open decisions (also in `docs/CURRENT_STATE.md`):
   host's escape hatch for an engine bug. The spec's Risks do not list it. While automation is paused the turn clock charges
   nobody. Confirm the ruling, or say if the pause should be refused at a cEDH table or should keep charging the active player.
 - **Deferred UI minors** (ledger, Task 7): CSS dims fields during a clock change at casual tables too; the "An optional clock…"
-  footer and the Table-section Undo hint read oddly at a cEDH table; the clock-row test counts three locked controls without
+  footer and the Table-section Undo hint now have cEDH wording (final review I3); the clock-row test counts three locked controls without
   naming them; the "no take-backs (cEDH)" hint lives in `TopBar.tsx` rather than `cedh.ts`. Task 6's five minors
   (`task-6-review.md`): no test for the `SettingsDialog` cEDH draft wiring (`LobbyScreen.tsx` ~311-315), small accessibility, CSS-scope and wording points.
   Task 5's: `test_cedh_clock.py:92` duplicates the `on=False` case in the loop at `:88`. Task 2's four Minor (`task-2-review.md`).
