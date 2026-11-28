@@ -46,7 +46,7 @@ afterwards (`git worktree list` no longer shows it).
 | cEDH backend tests | `python -m pytest tests/test_cedh_lobby.py tests/test_cedh_start.py tests/test_cedh_take_backs.py tests/test_cedh_restores.py tests/test_cedh_clock.py -n 2` | `41 passed in 13.47s` | | Pass. |
 | Frontend typecheck | `npm run typecheck` in `frontend/` | exit 0 | | Pass. |
 | Frontend tests | `npm test` in `frontend/` | `Test Files 168 passed (168)`, `Tests 1678 passed (1678)` | (Stage 3: 166 / 1669) | Pass. |
-| Full backend suite | `python -m pytest -n 2` (controller) | **FULL SUITE: PASSED at 55d367fd (2026-11-27, -n 2, exit 0, about 42,800 tests, 0 failed); re-checked after the security fixes by the touched test files** | | Pass. The security fixes (`80538537`) were re-run with `tests/test_cedh_*.py`, `test_backups.py`, `test_autobackup.py`, `test_recovery.py`, `test_lobby.py` and the `reset_deck` / `load-deck` test files: 243 passed. |
+| Full backend suite | `python -m pytest -n 2` (controller) | **FULL SUITE: PASSED at 8c407503, the final head (2026-11-27, -n 3, exit 0, about 42,800 tests, 0 failed); also passed at 55d367fd before the security fixes** | | Pass. The security fixes (`80538537`) were re-run with `tests/test_cedh_*.py`, `test_backups.py`, `test_autobackup.py`, `test_recovery.py`, `test_lobby.py` and the `reset_deck` / `load-deck` test files: 243 passed. |
 
 Independent review: done (8 task reviews, final whole-branch review, one fix wave and a scoped re-review, a security pass: 0 High, 2 Medium and 1 Low fixed, 5 Low parked for the owner).
 The security pass is `.superpowers/sdd/2026-11-25-cedh-match-mode/security-review-report.md`; its fixes are in
@@ -232,7 +232,7 @@ Open decisions (also in `docs/CURRENT_STATE.md`):
 
 ## Before merging
 
-1. **FULL SUITE: PASSED at 55d367fd (2026-11-27, -n 2, exit 0, about 42,800 tests, 0 failed); re-checked after the security fixes by the touched test files.**
+1. **FULL SUITE: PASSED at 8c407503, the final head (2026-11-27, -n 3, exit 0, about 42,800 tests, 0 failed); also passed at 55d367fd before the security fixes.**
 2. **Independent review: done (8 task reviews, final whole-branch review, one fix wave and a scoped re-review, a security pass: 0 High, 2 Medium and 1 Low fixed, 5 Low parked for the owner).**
 3. Look at the lobby toggle, the badge and the locked controls (Task 6's screenshots were taken with Playwright; the `impeccable`
    critique was not run: the tool is not installed).
