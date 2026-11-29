@@ -102,7 +102,7 @@ def replay(scenario: dict[str, Any], info: CardInfo) -> list[str]:
     state = GameState.model_validate(scenario["state"])
     problems: list[str] = []
     for i, payload in enumerate(scenario["actions"]):
-        recorded = A.parse_action(payload)
+        recorded = A.parse_recorded(payload)  # (-- engine-sized recorded fields -- read back as a save reads it)
         expected = state.model_copy(deep=True)
         engine.apply(expected, recorded)
         if recorded.type in A.INTENT_TYPES or recorded.type == "configure":
