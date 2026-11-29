@@ -17,6 +17,7 @@ import pytest
 from app.cards.importer import build_database
 from app.game import bot, clock_defaults, dummy
 from app.game.actions import MAX_OPTION_IDS
+from app.game.errors import ActionError
 from app.game.factory import PlayerSetup, new_game
 from app.game.history import History
 from app.game.session import GameSession
@@ -80,7 +81,8 @@ def order_decision(s):
 @pytest.mark.parametrize("identical_auto", [True, False])
 def test_262_triggers_are_ordered_as_blocks_of_identical_ones(cards, identical_auto):
     """With AUTO ORDER IDENTICAL TRIGGERS off it is also the end-to-end check of more than 249 separate blocks (249 one-trigger options and
-    a merged last one): answered after a reload, remembered, resolved, replayed and reloaded."""
+    a merged last one): answered after a reload, resolved, replayed and reloaded. An order with a merged last block is not one the player
+    chose for every trigger (603.3b), so "Always use this order" is neither offered nor accepted for it."""
     s = flood(cards, identical_auto=identical_auto)
     life = s.state.players["p1"].life
     started = time.perf_counter()
@@ -94,6 +96,7 @@ def test_262_triggers_are_ordered_as_blocks_of_identical_ones(cards, identical_a
         essence = next(o.id for o in d.options if o.label.startswith("Essence Warden"))
         soul = next(o.id for o in d.options if o.label.startswith("Soul Warden"))
         answer = [essence, soul]  # Essence Warden's first on the stack: they resolve last
+        assert d.display["rememberable"] is True  # (two blocks, no merged one: the player orders them all)
     else:
         # AUTO ORDER IDENTICAL TRIGGERS off: nothing is interchangeable, so each trigger is its own option while they fit (249), and only
         # the last option stands for the rest, in the order they triggered: its row, its label and the prompt say so
@@ -108,11 +111,17 @@ def test_262_triggers_are_ordered_as_blocks_of_identical_ones(cards, identical_a
         s = reloaded(s)
         answer = [o.id for o in reversed(d.options)]  # the merged block first (it resolves last), then the others in reverse
         expected = [t for c in answer for t in blocks[c]]
-    act(s, "p1", type="choose", decision_id=d.id, option_ids=answer, **({} if identical_auto else {"remember": "always_order"}))
+        assert d.display["rememberable"] is False
+        with pytest.raises(ActionError, match="can't be remembered"):
+            act(s, "p1", type="choose", decision_id=d.id, option_ids=answer, remember="always_order")
+        assert s.state.rules.decision.id == d.id and not s.state.rules.prefs_for("p1").trigger_orders  # (refused: nothing changed)
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=answer, **({"remember": "always_order"} if identical_auto else {}))
     assert s.state.rules.decision is None and s.state.zones["stack"]  # answered: on the stack (some may already have resolved)
     if not identical_auto:
         assert triggers.chosen_triggers(d, answer) == expected  # (the blocks expanded in their place)
-        assert s.state.rules.prefs_for("p1").trigger_orders[-1] == list(dict.fromkeys(d.resume["keys"][t] for t in expected))
+        assert not s.state.rules.prefs_for("p1").trigger_orders  # (nothing remembered)
+    else:
+        assert s.state.rules.prefs_for("p1").trigger_orders[-1] == [d.resume["keys"][t] for t in (essence, soul)]
     took = time.perf_counter() - started
     started = time.perf_counter()
     for _ in range(4 * BEARS):

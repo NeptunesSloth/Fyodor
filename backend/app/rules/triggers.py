@@ -3158,7 +3158,8 @@ def interchangeable_groups(plan: Plan, player: str, mine: list[PendingTrigger]) 
                 same.setdefault((t.source_object, t.event.model_dump_json() if t.event is not None else "",
                                  json.dumps(t.ability, sort_keys=True, default=str)), []).append(t)
             out += list(same.values())
-    return sorted(out, key=lambda g: mine.index(g[0]))
+    first = {t.id: i for i, t in enumerate(mine)}  # (where each trigger is in the order they triggered)
+    return sorted(out, key=lambda g: first[g[0].id])
 
 
 def ask_order(plan: Plan, player: str, mine: list[PendingTrigger]) -> bool:
@@ -3210,8 +3211,9 @@ def ask_order(plan: Plan, player: str, mine: list[PendingTrigger]) -> bool:
     decide(plan, player=player, kind="order", prompt=prompt,
            options=options, min_choices=len(options), max_choices=len(options),
            resume={"step": "order_triggers", "keys": {t.id: t.key or t.id for t in mine},
-                   **({"blocks": {g[0].id: [t.id for t in g] for g in groups}} if blocks else {})},
-           display={"triggers": rows, "rememberable": len(groups) > 1})
+                   **({"blocks": {g[0].id: [t.id for t in g] for g in groups}} if blocks else {}), **({"tail": True} if tail else {})},
+           # (a merged last block: its order isn't the player's, so it can't be remembered as theirs, 603.3b)
+           display={"triggers": rows, "rememberable": len(groups) > 1 and not tail})
     return True
 
 
@@ -3240,8 +3242,8 @@ def remember_order(plan: Plan, d: Any, chosen: list[str]) -> None:
     from app.game.errors import ActionError
 
     keys_of = (d.resume or {}).get("keys") or {}
-    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers" or not keys_of:
-        raise ActionError("This answer can't be remembered")
+    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers" or not keys_of or (d.resume or {}).get("tail"):
+        raise ActionError("This answer can't be remembered")  # (-- answerable trigger order -- "tail": a merged last block, see ask_order)
     order = list(dict.fromkeys(keys_of[c] for c in chosen_triggers(d, chosen) if c in keys_of))
     if len(order) < 2:
         return
