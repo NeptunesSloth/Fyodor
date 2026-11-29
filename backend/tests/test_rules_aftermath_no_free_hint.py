@@ -80,6 +80,10 @@ def test_aftermath_with_a_genuine_free_permission_is_still_offered_free(cards):
     c = put(s, "Dusk // Dawn", "graveyard")
     hints = view.hints(s.state, "p1", cards)
     assert c.id in hints["free_castable"] and elf.zone == "p1:graveyard"
+    act(s, "p1", type="cast_spell", card_id=c.id, face=1, targets=[elf.id], free=True)  # (and the cast is free: no mana in the pool)
+    assert s.state.players["p1"].mana == {}
+    answer(s)
+    assert find(s, "Dusk // Dawn").zone == "p1:exile" and find(s, "Aftermath Test Elf").zone == "p1:hand"
     check(s)
 
 

@@ -2920,7 +2920,10 @@ def cast_grant(state: GameState, player: str, card: CardInstance, ch: Characteri
     if "aftermath" in ch.keywords:  # -- static_other sweep (wave 16B) -- 702.127a: "can't be cast from any zone other than a graveyard"
         if free and not any(g.free and (g.zone_ok or how is not None) for g in found):
             return None  # 118.9: aftermath is a permission to cast by paying; only a real free permission makes the cast free
-        return permissions.Grant("flashback", flash=flash) if how == "flashback" else None
+        if not free or how != "flashback":
+            return permissions.Grant("flashback", flash=flash) if how == "flashback" else None
+        # (a real free permission, from the graveyard aftermath allows: the free grant is chosen below, as for any free cast, 118.9 — the
+        # Grant above would charge the mana cost the hint said wasn't paid)
     from app.rules import paid_effect_costs
 
     if not free and paid_effect_costs.active(state, player, card.id):
