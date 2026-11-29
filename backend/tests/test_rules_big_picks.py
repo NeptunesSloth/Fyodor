@@ -108,3 +108,32 @@ def test_the_whole_answer_is_checked_as_one_answer_is(cards, monkeypatch):
         d = s.state.rules.decision
         act(s, "p1", type="choose", decision_id=d.id, option_ids=[o.id for o in d.options][: d.min_choices])
     assert (DAMAGE, DAMAGE) in seen  # (the whole answer: 300 chosen of a question of 300)
+
+
+@pytest.mark.parametrize("mode", ["pick", "order"])
+def test_a_long_prompt_keeps_its_page_text_and_whole_card_names(cards, mode):
+    """A page's own words ("choose 250 now, the rest next", "(250 of 300 so far)") are never cut off a long prompt, and a card named
+    in it (a ‹granter#…› reference, shown as the card's name) is never cut in half."""
+    from app.game.rules_state import DecisionOption
+    from app.rules import answer_pages
+    from app.rules.plan import Plan
+    from tests.test_rules_wave9b_exile_permission import build as table
+
+    s = table(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    forest = next(c for c in s.state.cards.values() if c.name == "Forest")
+    prompt = "x" * 290 + f" ‹granter#{forest.id}.1› and more words after it"
+    options = [DecisionOption(id=f"o{i}", label=f"Card {i}") for i in range(300)]
+    if mode == "pick":
+        answer_pages.pick(plan, player="p1", prompt=prompt, options=options, n=300, resume={"step": "put_back"})
+        words = ": choose 250 now, the rest next"
+    else:
+        answer_pages.order(plan, player="p1", prompt=prompt, options=options, resume={"step": "order_library"})
+        words = ": choose the next 250 in the order, you order them next"
+    d = plan.rules.decision
+    assert words in d.prompt and "‹" not in d.prompt and "granter" not in d.prompt
+    request = d.resume["request"]
+    request["done"] = [f"o{i}" for i in range(250)]
+    answer_pages._ask(plan, request, None)
+    d = plan.rules.decision
+    assert "(250 of 300 so far)" in d.prompt and "‹" not in d.prompt and len(d.prompt) <= 300

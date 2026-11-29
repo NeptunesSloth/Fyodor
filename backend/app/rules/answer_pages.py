@@ -46,9 +46,18 @@ def pick(plan: Plan, *, player: str, prompt: str, options: list[DecisionOption],
     _ask(plan, _request(plan, "pick", player, prompt, options, n, resume, kind), resume.get("ctx"))
 
 
+# The most of the question's own prompt a page keeps: its page words ("choose 250 now, the rest next", "(250 of 300 so far)") fit after it
+# within a prompt's 300 characters, so they are never cut off.
+PROMPT_KEPT = 200
+
+
 def _request(plan: Plan, mode: str, player: str, prompt: str, options: list[DecisionOption], n: int, resume: dict[str, Any],
              kind: str = "order") -> dict[str, Any]:
-    return {"mode": mode, "kind": kind, "player": player, "prompt": prompt[:300], "n": n, "done": [],
+    from app.game.ops import shown
+
+    # (the card names a ‹granter#…› reference stands for are put in first, as the one question would show them, and only then is it cut:
+    # never a reference cut in half)
+    return {"mode": mode, "kind": kind, "player": player, "prompt": shown(plan.state, prompt)[:PROMPT_KEPT], "n": n, "done": [],
             "options": [o.model_dump(mode="json") for o in options], "final": {k: v for k, v in resume.items() if k != "ctx"}}
 
 
