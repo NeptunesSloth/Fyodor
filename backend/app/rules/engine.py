@@ -1230,12 +1230,25 @@ def cleanup_step(plan: Plan) -> None:
 
     limit = hand_size.maximum(plan, ap, warn_legacy=True)  # -- static statics (wave 10B) -- (changed by statics; None: no maximum)
     excess = 0 if limit is None else len(hand) - limit
+    options = [DecisionOption(id=cid, label=plan.state.cards[cid].name or "Card", card_id=cid) for cid in hand]
+    if limit is not None and excess > A.MAX_OPTION_IDS:
+        # -- huge hand -- an answer names at most MAX_OPTION_IDS options: past that, "discard N" could never be answered and the turn
+        # could never end. Choosing the ``limit`` cards to keep is the same choice (514.1: the rest are discarded) and stays answerable.
+        if limit == 0:  # (nothing to choose: the whole hand is discarded)
+            plan.do({"type": "move", "card_ids": list(hand), "to": {"zone": "graveyard"}}, actor=ap)
+            finish_cleanup(plan)
+            return
+        decide(
+            plan, player=ap, kind="choose_cards",
+            prompt=f"Keep {limit} card{'s' if limit != 1 else ''} (your maximum hand size) and discard the other {excess}",
+            options=options, min_choices=limit, max_choices=limit, resume={"step": "cleanup_discard", "keep": True},
+        )
+        return
     if excess > 0:
         decide(
             plan, player=ap, kind="choose_cards",
             prompt=f"Discard {excess} card{'s' if excess != 1 else ''} down to your maximum hand size ({limit})",
-            options=[DecisionOption(id=cid, label=plan.state.cards[cid].name or "Card", card_id=cid) for cid in hand],
-            min_choices=excess, max_choices=excess, resume={"step": "cleanup_discard"},
+            options=options, min_choices=excess, max_choices=excess, resume={"step": "cleanup_discard"},
         )
         return
     finish_cleanup(plan)
@@ -1937,6 +1950,10 @@ def _resume_manual_done(plan: Plan, d: Decision, _: list[str]) -> None:
 
 
 def _resume_cleanup_discard(plan: Plan, d: Decision, chosen: list[str]) -> None:
+    if (d.resume or {}).get("keep"):  # (-- huge hand -- the cards chosen are kept: every other offered card still in hand is discarded)
+        kept = set(chosen)
+        hand = set(plan.state.zones.get(zone_key(d.player, "hand"), []))
+        chosen = [o.id for o in d.options if o.id not in kept and o.id in hand]
     plan.do({"type": "move", "card_ids": chosen, "to": {"zone": "graveyard"}}, actor=d.player)
     finish_cleanup(plan)
 
