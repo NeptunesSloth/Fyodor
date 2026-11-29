@@ -1,5 +1,6 @@
 """Aftermath (702.127a) is a permission to cast the half from a graveyard by paying its cost, never a free cast (118.9):
-the player's view must not hint "free_castable" for it, while it stays castable for its aftermath cost."""
+the player's view must not hint "free_castable" for it, while it stays castable for its aftermath cost. Dusk // Dawn; Grind // Dust and Never // Return (their Oracle
+text and card data as the card database has them: an "Aftermath" keyword, each half a plain Sorcery) after their first half was cast from the hand and resolved."""
 
 from __future__ import annotations
 
@@ -20,6 +21,22 @@ EXTRA = [
              {"object": "card_face", "name": "Dawn", "mana_cost": "{3}{W}{W}", "type_line": "Sorcery — Aftermath", "colors": ["W"],
               "oracle_text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\n"
                              "Return target creature card from your graveyard to your hand."}]),
+    card("Grind // Dust", set_code="tst", number="ZA3", layout="split", mana_cost="{1}{B} // {3}{W}", cmc=6.0, type_line="Sorcery // Sorcery",
+         colors=["B", "W"], color_identity=["B", "W"], keywords=["Aftermath"], image_uris=None,
+         card_faces=[
+             {"object": "card_face", "name": "Grind", "mana_cost": "{1}{B}", "type_line": "Sorcery",
+              "oracle_text": "Put a -1/-1 counter on each of up to two target creatures."},
+             {"object": "card_face", "name": "Dust", "mana_cost": "{3}{W}", "type_line": "Sorcery",
+              "oracle_text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\n"
+                             "Exile any number of target creatures that have -1/-1 counters on them."}]),
+    card("Never // Return", set_code="tst", number="ZA4", layout="split", mana_cost="{1}{B}{B} // {3}{B}", cmc=7.0, type_line="Sorcery // Sorcery",
+         colors=["B"], color_identity=["B"], keywords=["Aftermath"], image_uris=None,
+         card_faces=[
+             {"object": "card_face", "name": "Never", "mana_cost": "{1}{B}{B}", "type_line": "Sorcery",
+              "oracle_text": "Destroy target creature or planeswalker."},
+             {"object": "card_face", "name": "Return", "mana_cost": "{3}{B}", "type_line": "Sorcery",
+              "oracle_text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\n"
+                             "Exile target card from a graveyard. Create a 2/2 black Zombie creature token."}]),
     card("Aftermath Test Elf", set_code="tst", number="ZA2", mana_cost="{G}", cmc=1.0, type_line="Creature — Elf", power="2",
          toughness="2", colors=["G"], color_identity=["G"], oracle_text=""),
 ]
@@ -44,3 +61,43 @@ def test_aftermath_in_graveyard_is_castable_but_not_hinted_free(cards):
     assert c.id not in hints["free_castable"]  # 118.9: aftermath is paid for, never free
     act(s, "p1", type="cast_spell", card_id=c.id, face=1, targets=[elf.id])  # still castable for its aftermath cost
     assert find(s, "Dusk // Dawn").zone != "p1:graveyard"  # cast (aftermath then exiles it, 702.127a)
+
+
+def _cast_front_then_check(s, cards, c, front_targets, back_targets):
+    from tests.test_rules_wave9b_exile_permission import answer
+
+    act(s, "p1", type="cast_spell", card_id=c.id, face=0, targets=front_targets)
+    answer(s)
+    assert find(s, c.name).zone == "p1:graveyard"  # (the first half resolved: the card is in the graveyard)
+    hints = view.hints(s.state, "p1", cards)
+    assert c.id in hints["castable"]
+    assert c.id not in hints["free_castable"]  # 118.9: aftermath is paid for, never free
+    act(s, "p1", type="cast_spell", card_id=c.id, face=1, targets=back_targets)  # castable for its aftermath cost
+    answer(s)
+    assert find(s, c.name).zone == "p1:exile"  # 702.127a: then exiled
+
+
+def test_grind_dust_is_castable_from_the_graveyard_but_not_hinted_free(cards):
+    from tests.wave9c_kit import check
+
+    s = build(cards, p1=("Grind // Dust", "Aftermath Test Elf"))
+    elf = put(s, "Aftermath Test Elf", "battlefield")
+    c = put(s, "Grind // Dust", "hand")
+    mana(s, B=1, C=1)
+    mana(s, W=1, C=3)
+    _cast_front_then_check(s, cards, c, [elf.id], [elf.id])
+    assert find(s, "Aftermath Test Elf").zone == "p1:exile"  # (Dust exiled the Elf with its -1/-1 counter)
+    check(s)
+
+
+def test_never_return_is_castable_from_the_graveyard_but_not_hinted_free(cards):
+    from tests.wave9c_kit import check
+
+    s = build(cards, p1=("Never // Return", "Aftermath Test Elf"))
+    elf = put(s, "Aftermath Test Elf", "battlefield")
+    c = put(s, "Never // Return", "hand")
+    mana(s, B=3, C=1)
+    mana(s, B=1, C=3)
+    _cast_front_then_check(s, cards, c, [elf.id], [elf.id])
+    assert find(s, "Aftermath Test Elf").zone == "p1:exile"  # (Never destroyed it; Return exiled the card from the graveyard)
+    check(s)
