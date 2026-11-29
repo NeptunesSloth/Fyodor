@@ -64,6 +64,23 @@ def client_cap(limit: int) -> BeforeValidator:
     return BeforeValidator(check)
 
 
+# -- engine-sized recorded fields -- an action read back from a save or a journal (``parse_recorded``): what the client sent is checked
+# as it was when sent (client limits), and only the server-filled resolution (``r`` of cascade, reveal until, fetch, discard at random:
+# resolve() wipes whatever a client put there, so a recorded one is always the server's own) is engine-sized.
+RECORDED: dict[str, bool] = {"recorded": True}
+
+
+def server_filled(model: str) -> BeforeValidator:
+    """A server-filled field holding a ``model``: engine-sized when a recorded action is read back (RECORDED), client-sized otherwise."""
+
+    def check(value: Any, info: ValidationInfo) -> Any:
+        if isinstance(value, dict) and (info.context or {}).get("recorded"):
+            return globals()[model].model_validate(value, context=ENGINE)
+        return value
+
+    return BeforeValidator(check)
+
+
 IdList = Annotated[list[Id], Field(min_length=1), client_cap(250)]
 Ids250 = Annotated[list[Id], client_cap(250)]
 ZoneName = Literal[
@@ -300,7 +317,7 @@ class RevealUntil(Base):
     type: Literal["reveal_until"] = "reveal_until"
     player: Id | None = None
     card_type: Annotated[str, Field(min_length=1, max_length=40)]
-    r: DigData | None = None
+    r: Annotated[DigData | None, server_filled("DigData")] = None
 
 
 class Cascade(Base):
@@ -310,7 +327,7 @@ class Cascade(Base):
     type: Literal["cascade"] = "cascade"
     player: Id | None = None
     below: int = Field(ge=1, le=30)
-    r: DigData | None = None
+    r: Annotated[DigData | None, server_filled("DigData")] = None
 
 
 class FetchData(BaseModel):
@@ -326,7 +343,7 @@ class FetchCard(Base):
     player: Id | None = None
     name: Annotated[str, Field(min_length=1, max_length=80)]
     to: Literal["hand", "battlefield"] = "hand"
-    r: FetchData | None = None
+    r: Annotated[FetchData | None, server_filled("FetchData")] = None
 
 
 class DiscardRandom(Base):
@@ -335,7 +352,7 @@ class DiscardRandom(Base):
     type: Literal["discard_random"] = "discard_random"
     player: Id | None = None
     count: int = Field(default=1, ge=1, le=20)
-    r: Move | None = None
+    r: Annotated[Move | None, server_filled("Move")] = None
 
 
 class SearchStart(Base):
@@ -1941,3 +1958,9 @@ def parse_action(data: object, *, engine: bool = False) -> Action:
     """Validate an untrusted action payload. Raises ``pydantic.ValidationError``. ``engine``: a step the rules engine built itself (or its
     recorded replay), not bound by the client's list limits (``client_cap``)."""
     return ACTION_ADAPTER.validate_python(data, context=ENGINE if engine else None)
+
+
+def parse_recorded(data: object) -> Action:
+    """An action read back from a save's history or a journal: client limits for what the client sent, engine-sized for the resolution
+    the server filled in (``server_filled``). Raises ``pydantic.ValidationError``."""
+    return ACTION_ADAPTER.validate_python(data, context=RECORDED)

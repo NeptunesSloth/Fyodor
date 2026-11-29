@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.game import engine
-from app.game.actions import ACTION_ADAPTER, Action
+from app.game.actions import Action, parse_recorded
 from app.game.errors import ActionError
 from app.game.state import GameState
 
@@ -132,7 +132,7 @@ class History:
     def from_dict(cls, data: dict[str, Any], *, limit: int = 500) -> History:
         base = GameState.model_validate(data["base"])
         history = cls(base, limit=limit)
-        history.actions = [ACTION_ADAPTER.validate_python(a) for a in data.get("actions", [])]
+        history.actions = [parse_recorded(a) for a in data.get("actions", [])]  # (-- engine-sized recorded fields --)
         history.cursor = max(0, min(int(data.get("cursor", len(history.actions))), len(history.actions)))
         # Rebuild snapshots lazily by replaying once.
         state = GameState.model_validate(history.base)
