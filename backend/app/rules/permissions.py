@@ -1425,6 +1425,15 @@ def _all_table_statics(state: GameState, info: CardInfo) -> list[tuple[CardInsta
     return out
 
 
+def graveyard_only(ch: Characteristics) -> bool:
+    """-- cant restrictions (wave 50G) -- Haakon, Stromgald Scourge's "You may cast this card from your graveyard, but not from anywhere else" (101.2; 2006-07-15
+    ruling): its graveyard permission's ``only``. Other definitions carry an ``only`` of their own (a mana trigger's watched mana, Forsaken Monument's "for {C}";
+    a spend restriction, Snowfall's): those are no cast restriction."""
+    from app.rules import scripts
+
+    return any(d.get("kind") == "static" and d.get("static") == "permission" and d.get("only") is True for d in scripts.definitions(ch).values())
+
+
 def gy_aliased(state: GameState, player: str, card: CardInstance) -> bool:
     """-- wave 110I -- Shaman's Trance (ruling 2004-10-04: flashback works): this turn another player's graveyard card is "in your graveyard" for what ``player`` may cast or play."""
     r = state.rules
