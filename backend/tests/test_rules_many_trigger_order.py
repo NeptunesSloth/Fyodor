@@ -65,6 +65,12 @@ def resolve_death(s):
         act(s, s.state.rules.priority, type="pass_priority")
 
 
+def check_round_trip(s):
+    replay_matches(s)
+    assert reloaded(s).state.model_dump(mode="json") == s.state.model_dump(mode="json")
+    assert History.from_dict(s.history.to_dict()).rebuild().model_dump(mode="json") == s.state.model_dump(mode="json")
+
+
 def order_decision(s):
     d = s.state.rules.decision
     assert d is not None and d.kind == "order", d
@@ -73,6 +79,8 @@ def order_decision(s):
 
 @pytest.mark.parametrize("identical_auto", [True, False])
 def test_262_triggers_are_ordered_as_blocks_of_identical_ones(cards, identical_auto):
+    """With AUTO ORDER IDENTICAL TRIGGERS off it is also the end-to-end check of more than 249 separate blocks (249 one-trigger options and
+    a merged last one): answered after a reload, remembered, resolved, replayed and reloaded."""
     s = flood(cards, identical_auto=identical_auto)
     life = s.state.players["p1"].life
     started = time.perf_counter()
@@ -80,14 +88,31 @@ def test_262_triggers_are_ordered_as_blocks_of_identical_ones(cards, identical_a
     d = order_decision(s)
     asked = time.perf_counter() - started
     assert d.min_choices <= MAX_OPTION_IDS and d.max_choices <= MAX_OPTION_IDS and len(d.options) <= MAX_OPTION_IDS
-    assert len(d.options) == 2  # Soul Warden's 131, Essence Warden's 131
-    assert sorted(row["count"] for row in d.display["triggers"]) == [BEARS + 1, BEARS + 1]
-    if not identical_auto:  # (AUTO ORDER IDENTICAL TRIGGERS off: 262 one by one can't be answered, so they are blocks all the same)
-        return
-    essence = next(o.id for o in d.options if o.label.startswith("Essence Warden"))
-    soul = next(o.id for o in d.options if o.label.startswith("Soul Warden"))
-    act(s, "p1", type="choose", decision_id=d.id, option_ids=[essence, soul])  # Essence Warden's first on the stack: they resolve last
+    if identical_auto:
+        assert len(d.options) == 2  # Soul Warden's 131, Essence Warden's 131
+        assert sorted(row["count"] for row in d.display["triggers"]) == [BEARS + 1, BEARS + 1]
+        essence = next(o.id for o in d.options if o.label.startswith("Essence Warden"))
+        soul = next(o.id for o in d.options if o.label.startswith("Soul Warden"))
+        answer = [essence, soul]  # Essence Warden's first on the stack: they resolve last
+    else:
+        # AUTO ORDER IDENTICAL TRIGGERS off: nothing is interchangeable, so each trigger is its own option while they fit (249), and only
+        # the last option stands for the rest, in the order they triggered: its row, its label and the prompt say so
+        tail = 2 * (BEARS + 1) - (MAX_OPTION_IDS - 1)
+        assert len(d.options) == MAX_OPTION_IDS
+        assert [row["count"] for row in d.display["triggers"]] == [1] * (MAX_OPTION_IDS - 1) + [tail]
+        assert d.display["triggers"][-1]["name"] == d.options[-1].label == f"{tail} more triggered abilities, in the order they triggered"
+        assert f"the last {tail} go on the stack in the order they triggered" in d.prompt
+        blocks = d.resume["blocks"]
+        assert len(blocks[d.options[-1].id]) == tail and all(len(blocks[o.id]) == 1 for o in d.options[:-1])
+        check_round_trip(s)  # (a save with the question open)
+        s = reloaded(s)
+        answer = [o.id for o in reversed(d.options)]  # the merged block first (it resolves last), then the others in reverse
+        expected = [t for c in answer for t in blocks[c]]
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=answer, **({} if identical_auto else {"remember": "always_order"}))
     assert s.state.rules.decision is None and s.state.zones["stack"]  # answered: on the stack (some may already have resolved)
+    if not identical_auto:
+        assert triggers.chosen_triggers(d, answer) == expected  # (the blocks expanded in their place)
+        assert s.state.rules.prefs_for("p1").trigger_orders[-1] == list(dict.fromkeys(d.resume["keys"][t] for t in expected))
     took = time.perf_counter() - started
     started = time.perf_counter()
     for _ in range(4 * BEARS):
@@ -97,9 +122,7 @@ def test_262_triggers_are_ordered_as_blocks_of_identical_ones(cards, identical_a
     assert s.state.players["p1"].life == life + 2 * (BEARS + 1)  # every one of them resolved
     resolved = time.perf_counter() - started
     started = time.perf_counter()
-    replay_matches(s)
-    assert reloaded(s).state.model_dump(mode="json") == s.state.model_dump(mode="json")
-    assert History.from_dict(s.history.to_dict()).rebuild().model_dump(mode="json") == s.state.model_dump(mode="json")
+    check_round_trip(s)
     print(f"\nLiving Death to the order question {asked:.2f}s, + the answer {took - asked:.2f}s, resolving the triggers {resolved:.2f}s, "
           f"replay + reloads {time.perf_counter() - started:.2f}s")
 
@@ -142,3 +165,36 @@ def test_no_decision_ever_needs_more_picks_than_an_answer_names(cards):
     assert str(MAX_OPTION_IDS + 1) in str(refused.value)
     decide(plan, player="p1", kind="choose_cards", prompt="Choose up to 250", options=many, min_choices=0, max_choices=MAX_OPTION_IDS,
            resume={"step": "order_library"})  # (an "up to" choice among more is answerable)
+
+
+def pending(n, *, objects, key="Watcher:0", target=True):
+    from app.game.rules_state import PendingTrigger
+
+    ability = {"effects": [{"do": "gain_life", "n": 1}], **({"target": "creature"} if target else {})}
+    return [PendingTrigger(id=f"t{i}", controller="p1", source_card=f"src{i % objects}", source_object=f"src{i % objects}.1", name="Watcher",
+                           ability=ability, key=key) for i in range(n)]
+
+
+def test_same_key_targeted_triggers_of_different_objects_stay_the_players_to_order(cards):
+    """-- answerable trigger order -- past 250 triggers, blocks merge only what the engine treats as interchangeable (``_identical``: a
+    targeted ability of one object on one event): the same ability of two objects is two blocks, for the player to order (603.3b)."""
+    from app.rules.plan import Plan
+
+    s = build(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    mine = pending(300, objects=2)
+    assert triggers.ask_order(plan, "p1", mine)
+    d = plan.rules.decision
+    assert len(d.options) == 2 and sorted(len(b) for b in d.resume["blocks"].values()) == [150, 150]
+    assert all(len({int(t[1:]) % 2 for t in b}) == 1 for b in d.resume["blocks"].values())  # (each block: one object's)
+
+
+def test_one_block_of_interchangeable_triggers_asks_nothing(cards):
+    """-- answerable trigger order -- 300 interchangeable triggers are one block: no one-option question, they go in the order they
+    triggered."""
+    from app.rules.plan import Plan
+
+    s = build(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    assert triggers.ask_order(plan, "p1", pending(300, objects=1, target=False)) is False
+    assert plan.rules.decision is None
