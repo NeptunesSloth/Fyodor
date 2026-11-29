@@ -71,6 +71,8 @@ MAX_AMOUNT = 2**31 - 1  # an amount to divide (damage, counters): a power can do
 # carries every group's targets: up to MAX_TARGETS for each of its MAX_GROUPS groups ("Target creature you control … each of X target
 # creatures": X + 1 in all)
 MAX_TARGETS = 250
+# -- answerable decisions -- the most options one answer names (Choose.option_ids): a decision never needs more picks (rules.plan.decide)
+MAX_OPTION_IDS = 250
 MAX_GROUPS = 10
 TargetCounts = Annotated[list[Annotated[int, Field(ge=0, le=MAX_TARGETS)]], Field(max_length=MAX_GROUPS)]
 Division = Annotated[list[Annotated[int, Field(ge=1, le=MAX_AMOUNT)]], Field(max_length=MAX_TARGETS * MAX_GROUPS)]
@@ -1545,7 +1547,7 @@ class Choose(_Intent):
 
     type: Literal["choose"] = "choose"
     decision_id: Id
-    option_ids: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=250)
+    option_ids: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=MAX_OPTION_IDS)
     # A "divide" decision (601.2d): the amount for each option, in the options' order. -- playtest (nov 18) -- as large as a power
     # can get (a Mossborn Hydra with 262144 counters tramples over: 10000 refused its damage assignment)
     amounts: list[Annotated[int, Field(ge=0, le=MAX_AMOUNT)]] = Field(default_factory=list, max_length=MAX_TARGETS)

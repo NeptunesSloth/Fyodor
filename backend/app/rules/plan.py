@@ -564,6 +564,9 @@ def decide(plan: Plan, *, player: str, kind: str, prompt: str, options: list[Dec
            blind: bool = False) -> None:
     from app.game.ops import shown  # (review 18F: a granter is read as its name)
 
+    if min_choices > A.MAX_OPTION_IDS:  # -- answerable decisions -- an answer names at most this many options: no answer could ever be accepted
+        raise ActionError(f"{shown(plan.state, prompt)[:120]}: that needs {min_choices} picks, more than one answer can name "
+                          f"({A.MAX_OPTION_IDS}). Pause automation and do it by hand with the table tools.")
     if source is None and isinstance(ctx := resume.get("ctx"), dict) and isinstance(sid := ctx.get("stack_id"), str):
         # -- second pass S5 -- a choice made while a spell or ability resolves (Delirium Skeins: "Discard three cards") is about that object,
         # still on the stack (608.2): the decision names it, so the prompt can show its card (display only)

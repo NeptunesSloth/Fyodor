@@ -3130,28 +3130,62 @@ def trigger_groups(plan: Plan, player: str, mine: list[PendingTrigger]) -> list[
     return list(groups.values())
 
 
+def order_blocks(groups: list[list[Any]], most: int) -> list[list[Any]]:
+    """-- answerable trigger order -- at most ``most`` blocks: the groups as they are, the ones past what fits one last block (in order)."""
+    if len(groups) <= most:
+        return groups
+    return [*groups[:most - 1], [x for g in groups[most - 1:] for x in g]]
+
+
 def ask_order(plan: Plan, player: str, mine: list[PendingTrigger]) -> None:
     """The order prompt: one option per trigger (its id; the answer lists them all, as before), and for the chooser's table the groups of
-    identical ones ("Scute Swarm ×3", ordered as a block) with each ability's words and its source (by id only while it is public)."""
+    identical ones ("Scute Swarm ×3", ordered as a block) with each ability's words and its source (by id only while it is public).
+
+    -- answerable trigger order -- an answer names at most MAX_OPTION_IDS options, so when more triggers wait than that (Second Harvest under
+    Parallel Lives with constellation creatures out: 316), the options are blocks: the identical ones together (one key, even with AUTO
+    ORDER IDENTICAL TRIGGERS off: ordering 316 one by one is no choice anyone can make), each in the order they triggered (603.3b: any
+    order the controller picks is legal, and among identical triggers it makes no difference); blocks past what fits are one last block
+    ("… and N more, in the order they triggered"). A block's option id is its first trigger's id (``resume["blocks"]``)."""
+    from app.game.actions import MAX_OPTION_IDS
     from app.game.visibility import publicly_visible
 
     rows: list[dict[str, Any]] = []
     labels: dict[str, str] = {}
     groups = trigger_groups(plan, player, mine)
-    for group in groups:
+    if len(mine) > MAX_OPTION_IDS:
+        by_key: dict[str, list[PendingTrigger]] = {}
+        for t in mine:
+            by_key.setdefault(t.key or t.id, []).append(t)
+        groups = order_blocks(list(by_key.values()) if len(groups) > MAX_OPTION_IDS else groups, MAX_OPTION_IDS)
+    blocks = len(mine) > MAX_OPTION_IDS
+    for i, group in enumerate(groups):
         rep = group[0]
         full, short = ability_words(plan, rep)
         for t in group:
             labels[t.id] = _order_label(t.name, short)
+        name = rep.name
+        if blocks:  # (the table's row shows one option: its name says how many it stands for)
+            mixed = len({t.key or t.id for t in group}) > 1
+            name = f"{len(group)} more triggered abilities, in the order they triggered" if mixed else f"{rep.name} (×{len(group)})"
+            full, short = ("", "") if mixed else (full, short)
+            labels[rep.id] = name[:200] if mixed else _order_label(name, short)
         card = plan.state.cards.get(rep.source_card)
-        rows.append({"key": rep.key or rep.id, "ids": [t.id for t in group], "name": rep.name, "text": full[:600], "short": short,
-                     "count": len(group), "source": card.id if card is not None and publicly_visible(plan.state, card) else None})
+        rows.append({"key": rep.key or rep.id if not blocks else f"{rep.key or rep.id}#{i}", "ids": [rep.id] if blocks else [t.id for t in group],
+                     "name": name, "text": full[:600], "short": short, "count": len(group),
+                     "source": card.id if card is not None and publicly_visible(plan.state, card) else None})
+    options = [DecisionOption(id=g[0].id, label=labels[g[0].id]) for g in groups] if blocks else [DecisionOption(id=t.id, label=labels[t.id]) for t in mine]
     decide(plan, player=player, kind="order",
            prompt="Order your triggered abilities (the first you pick goes on the stack first and resolves last)",
-           options=[DecisionOption(id=t.id, label=labels[t.id]) for t in mine],
-           min_choices=len(mine), max_choices=len(mine),
-           resume={"step": "order_triggers", "keys": {t.id: t.key or t.id for t in mine}},
+           options=options, min_choices=len(options), max_choices=len(options),
+           resume={"step": "order_triggers", "keys": {t.id: t.key or t.id for t in mine},
+                   **({"blocks": {g[0].id: [t.id for t in g] for g in groups}} if blocks else {})},
            display={"triggers": rows, "rememberable": len(groups) > 1})
+
+
+def chosen_triggers(d: Any, chosen: list[str]) -> list[str]:
+    """-- answerable trigger order -- the trigger ids an order answer names: each block's triggers in its place."""
+    blocks = (d.resume or {}).get("blocks")
+    return [t for c in chosen for t in blocks.get(c, [])] if blocks else chosen
 
 
 TRIGGER_ORDERS_KEPT = 20
@@ -3175,7 +3209,7 @@ def remember_order(plan: Plan, d: Any, chosen: list[str]) -> None:
     keys_of = (d.resume or {}).get("keys") or {}
     if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers" or not keys_of:
         raise ActionError("This answer can't be remembered")
-    order = list(dict.fromkeys(keys_of[c] for c in chosen if c in keys_of))
+    order = list(dict.fromkeys(keys_of[c] for c in chosen_triggers(d, chosen) if c in keys_of))
     if len(order) < 2:
         return
     prefs = plan.prefs(d.player)  # (the triggers' controller's, where remembered_order reads it, whoever makes the choice for them: 723.5)
@@ -3583,7 +3617,7 @@ def cast_x(plan: Plan, t: PendingTrigger) -> int | None:
 def resume_order(plan: Plan, d: Any, chosen: list[str]) -> None:
     r = plan.rules
     mine = {t.id: t for t in r.pending_triggers if t.controller == d.player}
-    ordered = [mine[c] for c in chosen if c in mine]
+    ordered = [mine[c] for c in chosen_triggers(d, chosen) if c in mine]  # (-- answerable trigger order -- blocks: their triggers)
     for t in ordered:
         t.ordered = True
     rest = [t for t in r.pending_triggers if t.controller != d.player]
