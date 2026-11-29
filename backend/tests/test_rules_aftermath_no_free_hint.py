@@ -10,7 +10,8 @@ from app.rules import view
 from tests.fixtures.cards import card, fixture_cards
 from tests.game_helpers import act
 from tests.test_rules_effects import mana
-from tests.test_rules_wave9b_exile_permission import build, find, put
+from tests.test_rules_wave9b_exile_permission import answer, build, find, put
+from tests.wave9c_kit import check
 
 EXTRA = [
     card("Dusk // Dawn", set_code="tst", number="ZA1", layout="split", mana_cost="{2}{W}{W} // {3}{W}{W}", cmc=9.0,
@@ -37,6 +38,10 @@ EXTRA = [
              {"object": "card_face", "name": "Return", "mana_cost": "{3}{B}", "type_line": "Sorcery",
               "oracle_text": "Aftermath (Cast this spell only from your graveyard. Then exile it.)\n"
                              "Exile target card from a graveyard. Create a 2/2 black Zombie creature token."}]),
+    # (Dracogenesis's wording, "You may cast Dragon spells without paying their mana costs.", for sorceries: a free permission with no zone of
+    # its own, which covers the zones a card can be cast from anyway, aftermath's graveyard included)
+    card("Aftermath Test Freedom", set_code="tst", number="ZA5", mana_cost="{6}{R}{R}", cmc=8.0, type_line="Enchantment", colors=["R"],
+         color_identity=["R"], oracle_text="You may cast sorcery spells without paying their mana costs."),
     card("Aftermath Test Elf", set_code="tst", number="ZA2", mana_cost="{G}", cmc=1.0, type_line="Creature — Elf", power="2",
          toughness="2", colors=["G"], color_identity=["G"], oracle_text=""),
 ]
@@ -61,6 +66,21 @@ def test_aftermath_in_graveyard_is_castable_but_not_hinted_free(cards):
     assert c.id not in hints["free_castable"]  # 118.9: aftermath is paid for, never free
     act(s, "p1", type="cast_spell", card_id=c.id, face=1, targets=[elf.id])  # still castable for its aftermath cost
     assert find(s, "Dusk // Dawn").zone != "p1:graveyard"  # cast (aftermath then exiles it, 702.127a)
+    answer(s)
+    assert find(s, "Dusk // Dawn").zone == "p1:exile" and find(s, "Aftermath Test Elf").zone == "p1:hand"  # (Dawn returned the Elf)
+    check(s)
+
+
+def test_aftermath_with_a_genuine_free_permission_is_still_offered_free(cards):
+    """118.9: a permission that really lets a sorcery be cast without paying its mana cost makes Dawn free from the graveyard too
+    (aftermath only says where it may be cast from, 702.127a)."""
+    s = build(cards, p1=("Dusk // Dawn", "Aftermath Test Elf", "Aftermath Test Freedom"))
+    put(s, "Aftermath Test Freedom", "battlefield")
+    elf = put(s, "Aftermath Test Elf", "graveyard")
+    c = put(s, "Dusk // Dawn", "graveyard")
+    hints = view.hints(s.state, "p1", cards)
+    assert c.id in hints["free_castable"] and elf.zone == "p1:graveyard"
+    check(s)
 
 
 def _cast_front_then_check(s, cards, c, front_targets, back_targets):

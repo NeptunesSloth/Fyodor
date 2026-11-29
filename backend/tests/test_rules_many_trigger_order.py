@@ -136,7 +136,7 @@ def test_the_turn_clock_and_the_test_opponent_answer_it(cards):
         assert answers and all(len(a["option_ids"]) <= MAX_OPTION_IDS for a in answers)
     act(s, "p1", **clock_defaults.answers(s.state, "p1", s.cards)[0])
     assert s.state.rules.decision is None and s.state.zones["stack"]
-    replay_matches(s)
+    check_round_trip(s)  # (replay, a reload and the history rebuilt from a save)
 
 
 def test_blocks_past_the_limit_are_one_last_block():

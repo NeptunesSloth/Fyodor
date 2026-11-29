@@ -88,11 +88,20 @@ def test_ripple_casts_each_revealed_copy(cards):
 
 def test_ripple_with_some_copies_declined_puts_them_on_the_bottom(cards):
     s, hares = hares_on_top(cards)
+    first_four = s.state.zones["p1:library"][:4]  # (ripple 4: the two Hares on top, then two Forests)
+    later = s.state.zones["p1:library"][4:12]  # (what the two cast copies' own ripples can reveal next, 702.60b)
     act(s, "p1", type="cast_spell", card_id=hares[0])
     declined = hares[1]
     asked = run(s, cast=lambda cid: cid != declined)
     assert set(asked) >= set(hares[1:])
-    assert s.state.cards[declined].zone == "p1:library" and s.state.zones["p1:library"].index(declined) > 0  # put on the bottom with the rest
+    assert s.state.cards[declined].zone == "p1:library"
+    # put on the bottom with the rest of the first reveal (702.60a): those three are one block, and only cards the later ripples revealed
+    # (put on the bottom after them) are below it
+    library = s.state.zones["p1:library"]
+    rest = [c for c in first_four if c != hares[2]]
+    at = sorted(library.index(c) for c in rest)
+    assert declined in rest and at == list(range(at[0], at[0] + len(rest)))
+    assert set(library[at[-1] + 1:]) <= set(later) and not set(library[:at[0]]) & set(first_four)
     assert s.state.cards[hares[2]].zone == "p1:battlefield" and s.state.cards[hares[0]].zone == "p1:battlefield"
     assert not s.state.rules.free_casts and s.state.rules.free_cast_then is None
     check(s)
