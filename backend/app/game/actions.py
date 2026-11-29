@@ -42,15 +42,23 @@ Id = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9:_\-
 # (handlers.rules.replay_steps) validate with ENGINE as the context and aren't bound by it: the engine's own move of 317 face-down cards
 # (Doomsday Excruciator at a four-player table, then one renumber step: 406.3, 708.5) must never fail its own size check.
 ENGINE: dict[str, bool] = {"engine": True}
+# -- engine-sized steps -- an engine step has no client limit, but it still has a ceiling: a save or a package from outside replays its
+# recorded steps with ENGINE, and a crafted one must not run lists of any length (a step over it fails to validate, and a save drops its
+# undo history and loads the table from its saved state, app/storage/saves.py). 20,000 is far past any real table: the most the server
+# seats (6, app/game/handlers/dummy.py MAX_SEATS) with the biggest deck a lobby takes (600 cards, app/multiplayer/lobby.py) is 3,600
+# cards, and tokens past a few hundred are made as one stack each (app/rules/token_stacks.py INDIVIDUAL_LIMIT), so no step the engine
+# builds for a playable table names more objects. (Every client cap is below it: 5,000 at most.)
+ENGINE_CAP = 20_000
 
 
 def client_cap(limit: int) -> BeforeValidator:
-    """At most ``limit`` items in what a client sends (checked before the items are validated); none in a step the engine built."""
+    """At most ``limit`` items in what a client sends (checked before the items are validated); ENGINE_CAP in a step the engine built."""
 
     def check(value: Any, info: ValidationInfo) -> Any:
-        if isinstance(value, (list, tuple)) and len(value) > limit and not (info.context or {}).get("engine"):
+        most = max(limit, ENGINE_CAP) if (info.context or {}).get("engine") else limit
+        if isinstance(value, (list, tuple)) and len(value) > most:
             raise PydanticCustomError("too_long", "List should have at most {max_length} items, not {actual_length}",
-                                      {"field_type": "List", "max_length": limit, "actual_length": len(value)})
+                                      {"field_type": "List", "max_length": most, "actual_length": len(value)})
         return value
 
     return BeforeValidator(check)

@@ -366,6 +366,7 @@ def renumber(state: GameState, ids: Iterable[str]) -> dict[str, str]:
     The new ids come from the game's secret salt and the old id: unpredictable to players, the same on replay (the compile and the
     apply). A renamed card goes to the end of the table's card order, like any new object (no position to match it by)."""
     mapping: dict[str, str] = {}
+    used: set[str] = set()  # (the new ids given so far: a set, so N cards take linear time, not quadratic)
     key = state.hidden_salt.encode()[:64] or b"fyodor"
     for old in dict.fromkeys(ids):
         if old not in state.cards:
@@ -373,10 +374,11 @@ def renumber(state: GameState, ids: Iterable[str]) -> dict[str, str]:
         n = 0
         while True:
             new = hashlib.blake2b(f"{old}:{n}".encode(), key=key, digest_size=6).hexdigest()
-            if new not in state.cards and new not in mapping.values():
+            if new not in state.cards and new not in used:
                 break
             n += 1
         mapping[old] = new
+        used.add(new)
     if not mapping:
         return mapping
     for old in mapping:
