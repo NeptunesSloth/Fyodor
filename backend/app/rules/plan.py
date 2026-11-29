@@ -226,7 +226,7 @@ class Plan:
 
         payload = stickers101.prepare_move(self, payload)
         payment_card_facts.freeze_departures(self, payload)
-        action = A.parse_action(payload)
+        action = A.parse_action(payload, engine=True)  # (-- engine-sized steps -- the engine built it: no client list limit)
         resolved = resolve(self.state, action, actor=actor or self.actor, cards=self.info, rng=self.rng, trusted=True, shuffle_retained=self.shuffle_retained)
         leaving = self._battlefield_lki(payload)
         # -- last cards (wave 110J) -- Titania's Song: the set its effect continues for

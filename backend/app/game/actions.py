@@ -11,7 +11,17 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 
 from app.game.macros import MacroDef
 from app.game.rules_state import EntryCharacteristics, ObjectSnapshot
@@ -28,7 +38,26 @@ from app.game.state import (
 from app.textutil import clean_text
 
 Id = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9:_\-]+$")]
-IdList = Annotated[list[Id], Field(min_length=1, max_length=250)]
+# -- engine-sized steps -- a list limit that bounds what a client may send. A step the rules engine builds itself (Plan.do) and its replay
+# (handlers.rules.replay_steps) validate with ENGINE as the context and aren't bound by it: the engine's own move of 317 face-down cards
+# (Doomsday Excruciator at a four-player table, then one renumber step: 406.3, 708.5) must never fail its own size check.
+ENGINE: dict[str, bool] = {"engine": True}
+
+
+def client_cap(limit: int) -> BeforeValidator:
+    """At most ``limit`` items in what a client sends (checked before the items are validated); none in a step the engine built."""
+
+    def check(value: Any, info: ValidationInfo) -> Any:
+        if isinstance(value, (list, tuple)) and len(value) > limit and not (info.context or {}).get("engine"):
+            raise PydanticCustomError("too_long", "List should have at most {max_length} items, not {actual_length}",
+                                      {"field_type": "List", "max_length": limit, "actual_length": len(value)})
+        return value
+
+    return BeforeValidator(check)
+
+
+IdList = Annotated[list[Id], Field(min_length=1), client_cap(250)]
+Ids250 = Annotated[list[Id], client_cap(250)]
 ZoneName = Literal[
     "library", "hand", "battlefield", "graveyard", "exile", "command", "sideboard", "companion", "foretell", "setaside", "phased",
     "attractions", "stack",
@@ -113,25 +142,25 @@ class Move(Base):
     # differ: the ones among them that enter tapped, and whose battlefield each enters (default: ``to``)
     # Prepared simultaneous zone changes whose individual destinations differ.
     routes: dict[Id, ZoneRef] | None = None
-    tapped_ids: list[Id] | None = Field(default=None, max_length=250)
+    tapped_ids: Ids250 | None = None
     controllers: dict[Id, Id] | None = None
     entry_characteristics: dict[Id, EntryCharacteristics] | None = None
     # -- transform (wave 11A) -- 712.14a: the double-faced cards among them that enter the battlefield transformed (back face up)
-    back_ids: list[Id] | None = Field(default=None, max_length=250)
-    flipped_ids: list[Id] | None = Field(default=None, max_length=250)  # -- flip (wave 110I) -- 710: the flip cards among them that enter the battlefield flipped
+    back_ids: Ids250 | None = None
+    flipped_ids: Ids250 | None = None  # -- flip (wave 110I) -- 710: the flip cards among them that enter the battlefield flipped
     # -- merged permanents (wave 18D) -- 903.9c: a merged or melded commander put into the command zone instead of its owner's hand or
     # library: the zone ("hand" / "library") every card of it that isn't a commander goes to
     rest_zone: Literal["hand", "library"] | None = None
     # -- counters (wave 51E) -- the cards among them whose counters stay on as they move (Skullbriar: server-built by the rules engine, 122.2)
-    keep_counters: list[Id] | None = Field(default=None, max_length=250)
+    keep_counters: Ids250 | None = None
     r: MoveData | None = None
     keep_ids: bool = False  # server-built: the rules engine renumbers the face-down cards when its intent is complete (Renumber)
-    died: list[Id] | None = Field(default=None, max_length=250)  # server-built by the rules engine: the creatures among them (the log says "dies", 700.4)
+    died: Ids250 | None = None  # server-built by the rules engine: the creatures among them (the log says "dies", 700.4)
 
 
 class SetPosition(Base):
     type: Literal["set_position"] = "set_position"
-    moves: list[tuple[Id, Coord, Coord]] = Field(min_length=1, max_length=250)
+    moves: Annotated[list[tuple[Id, Coord, Coord]], Field(min_length=1), client_cap(250)]
     with_attachments: bool = True  # attached cards follow their host (hold a modifier to move only the host)
     # -- saved rows -- server-filled: card name -> the row its owner just moved it into (None: back to its type's row)
     learned_rows: dict[str, BattlefieldRow | None] | None = None
@@ -142,7 +171,7 @@ class Shuffle(Base):
     player: Id | None = None
     zone: Literal["library", "hand", "graveyard", "exile"] = "library"
     # -- review (sys 18A) -- only these cards of the zone (a face-down pile, 406.3): they swap places among themselves, re-keyed
-    card_ids: list[Id] | None = Field(default=None, max_length=250)
+    card_ids: Ids250 | None = None
     r: ShuffleData | None = None
 
 
@@ -329,7 +358,7 @@ class Tap(Base):
 class UntapAll(Base):
     type: Literal["untap_all"] = "untap_all"
     player: Id | None = None
-    keep_tapped: list[Id] = Field(default_factory=list, max_length=5000)  # see NextTurn
+    keep_tapped: Annotated[list[Id], client_cap(5000)] = Field(default_factory=list)  # see NextTurn
 
 
 class PhaseShift(Base):
@@ -618,7 +647,7 @@ class Cleanup(Base):
 
     type: Literal["cleanup"] = "cleanup"
     what: Annotated[list[CleanupWhat], Field(min_length=1, max_length=8)]
-    card_ids: list[Id] | None = Field(default=None, max_length=250)  # limit to these cards (effects/damage)
+    card_ids: Ids250 | None = None  # limit to these cards (effects/damage)
 
 
 class SetAppearance(Base):
@@ -1070,7 +1099,7 @@ class NextTurn(Base):
     player: Id | None = None  # explicit next active player (default: next in seat order)
     force: bool = False
     # Permanents that don't untap in this untap step (502.3: "doesn't untap during …"; set by the rules engine).
-    keep_tapped: list[Id] = Field(default_factory=list, max_length=5000)  # (wave 29C: all of them; 250 was cut silently by the engine)
+    keep_tapped: Annotated[list[Id], client_cap(5000)] = Field(default_factory=list)  # (wave 29C: all of them; 250 was cut silently by the engine)
 
 
 class Attack(Base):
@@ -1186,7 +1215,7 @@ class Detach(Base):
 
 class Group(Base):
     type: Literal["group"] = "group"
-    card_ids: Annotated[list[Id], Field(min_length=2, max_length=250)]
+    card_ids: Annotated[list[Id], Field(min_length=2), client_cap(250)]
     r: NewIds | None = None
 
 
@@ -1222,7 +1251,7 @@ class MergeTokens(Base):
     """Collapse identical tokens into one logical stack (explicit; never automatic)."""
 
     type: Literal["merge_tokens"] = "merge_tokens"
-    card_ids: Annotated[list[Id], Field(min_length=2, max_length=250)]
+    card_ids: Annotated[list[Id], Field(min_length=2), client_cap(250)]
 
 
 class AddMana(Base):
@@ -1646,8 +1675,8 @@ class RulesMana(Base):
 
     type: Literal["rules_mana"] = "rules_mana"
     player: Id
-    tap: list[Id] = Field(default_factory=list, max_length=100)
-    sacrifice: list[Id] = Field(default_factory=list, max_length=100)
+    tap: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
+    sacrifice: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
     delta: dict[Literal["W", "U", "B", "R", "G", "C"], Annotated[int, Field(ge=-1000, le=1000)]] = Field(default_factory=dict)
     life: int = Field(default=0, ge=0, le=1000)
     empty_all: bool = False
@@ -1707,7 +1736,7 @@ class RulesDamage(Base):
     poison_by: dict[str, dict[str, Annotated[int, Field(ge=0, le=10 ** 15)]]] = Field(default_factory=dict)
     first_strike: bool = False
     combat: bool = True  # False: damage from a spell or ability
-    dealt: list[DamageDealt] = Field(default_factory=list, max_length=500)  # who dealt what to whom (events)
+    dealt: Annotated[list[DamageDealt], client_cap(500)] = Field(default_factory=list)  # who dealt what to whom (events)
 
 
 class DamageDealt(BaseModel):
@@ -1898,6 +1927,7 @@ Action = Annotated[
 ACTION_ADAPTER: TypeAdapter[Action] = TypeAdapter(Action)
 
 
-def parse_action(data: object) -> Action:
-    """Validate an untrusted action payload. Raises ``pydantic.ValidationError``."""
-    return ACTION_ADAPTER.validate_python(data)
+def parse_action(data: object, *, engine: bool = False) -> Action:
+    """Validate an untrusted action payload. Raises ``pydantic.ValidationError``. ``engine``: a step the rules engine built itself (or its
+    recorded replay), not bound by the client's list limits (``client_cap``)."""
+    return ACTION_ADAPTER.validate_python(data, context=ENGINE if engine else None)
