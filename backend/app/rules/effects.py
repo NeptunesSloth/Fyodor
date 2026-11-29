@@ -1787,30 +1787,34 @@ def cascade_end(plan: Plan, ctx: Context, mv: int, missed: list[str], hit: str |
 
 def ripple_split(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """-- static_other sweep (wave 17C) -- 702.60a: of the revealed cards, those with the spell's name may be cast; the others go on the
-    bottom. Two or more copies revealed (a game with several of one card) is a choice this does not carry out: all stay on top."""
+    bottom. -- ripple copies -- two or more copies revealed (Thrumming Stone, a deck of Hare Apparent): each may be cast ("any of the revealed
+    cards"), one "cast it?" after the other (ripple_cast)."""
     from app.rules import characteristics as chars
 
     looked = ctx.get("looked") or []
     # -- granted casts (wave 29B) -- 201.2a: the same name is one name in common (a split card has two, 709.4a; a nameless face-down spell has none)
     spell_names = {n for n in e["name"].split(" // ") if n}
     same = [c for c in looked if spell_names & set(chars.of(plan.state.cards[c], plan.info).name.split(" // "))]
-    if len(same) > 1:
-        plan.note(f"Ripple: several cards named {e['name']} were revealed; cast them by hand and put the others on the bottom")
-        ctx["looked"] = []
-        return True
     ctx["ripple_same"] = same  # (-- free-cast cleanup (wave 30A) -- it stays among the looked cards: "all revealed cards not cast this way")
     return True
 
 
 def ripple_cast(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """702.60a: the revealed card with the spell's name may be cast without paying its mana cost. -- free-cast cleanup (wave 30A) -- A card not cast
-    (declined, can't be cast, cast cancelled) stays among the revealed cards, which ``rest_looked`` then puts on the bottom in the player's order."""
-    same = ctx.pop("ripple_same", None) or []
+    (declined, can't be cast, cast cancelled) stays among the revealed cards, which ``rest_looked`` then puts on the bottom in the player's order.
+    -- ripple copies -- "any of the revealed cards": with several, one is asked about now and this instruction comes again next for the others
+    (each its own cast as the ability resolves, 608.2g; each spell cast this way has ripple too and triggers as it is cast, 702.60b). A copy no
+    longer among the revealed cards (it left the library meanwhile) isn't asked about."""
+    pid = ctx["controller"]
+    same = [c for c in ctx.pop("ripple_same", None) or [] if c in plan.state.cards and plan.state.cards[c].zone == zone_key(pid, "library")]
     if not same:
         return True
+    if same[1:]:
+        ctx["ripple_same"] = same[1:]
+        ctx["effects"] = [*ctx["effects"][:ctx["next"]], e, *ctx["effects"][ctx["next"]:]]  # (as effects.repeat: the next instruction is this again)
     from app.rules import granted_casts  # -- granted casts (wave 29B) --
 
-    return granted_casts.ask(plan, ctx, player=ctx["controller"], cid=same[0], head="Ripple", no="Put it on the bottom", decline="ripple")
+    return granted_casts.ask(plan, ctx, player=pid, cid=same[0], head="Ripple", no="Put it on the bottom", decline="ripple")
 
 
 def unearth(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
