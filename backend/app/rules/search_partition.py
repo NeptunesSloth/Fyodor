@@ -128,9 +128,12 @@ def advance(plan: Plan, frame: dict[str, Any]) -> None:
             _assign(frame, stage, pool)
             frame['stages'].pop(0)
             continue
-        decide(plan, player=frame['pid'], kind='choose_cards', prompt=f"Choose {n} land{'s' if n != 1 else ''} to enter tapped under {plan.name(stage['player'])}'s control",
+        # -- answer pages -- past what one answer names, a page at a time
+        from app.rules import answer_pages
+
+        answer_pages.pick(plan, player=frame['pid'], prompt=f"Choose {n} land{'s' if n != 1 else ''} to enter tapped under {plan.name(stage['player'])}'s control",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or 'Card', card_id=c) for c in pool],
-               min_choices=n, max_choices=n, resume={'step': 'search_partition_cards', 'frame': frame})
+               n=n, resume={'step': 'search_partition_cards', 'frame': frame})
         return
     if frame['e'].get('partition_rest'):
         for cid in frame['found']:

@@ -68,9 +68,11 @@ def _next(plan: Plan, r: dict[str, Any]) -> bool:
             if len(pile) < 2:
                 r['ordered'][key] = [p['id'] for p in pile]
                 continue
-            decide(plan, player=owner, kind='order', prompt=f'Order the cards for the {place} of your library (first chosen ends up ' + ('on top)' if place == 'top' else 'at the very bottom)'),
+            from app.rules import answer_pages  # (-- answer pages --)
+
+            answer_pages.order(plan, player=owner, prompt=f'Order the cards for the {place} of your library (first chosen ends up ' + ('on top)' if place == 'top' else 'at the very bottom)'),
                    options=[DecisionOption(id=p['id'], label=p['name'] or 'Card', card_id=p['id'] if p['id'] in plan.state.cards else None) for p in pile],
-                   min_choices=len(pile), max_choices=len(pile), resume={'step': 'library_placements', 'stage': 'order', 'request': r, 'key': key})
+                   resume={'step': 'library_placements', 'stage': 'order', 'request': r, 'key': key})
             return False
     positions = {p['id']: p['place'] for p in parts}
     positions.update({x['id']: r['places'][x['id']] for x in roots})

@@ -172,15 +172,17 @@ def face_down_looked(plan: Any, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     learn which), manifested / cloaked one at a time (701.40e, 701.58b: facedown.put_face_down)."""
     from app.game.rules_state import DecisionOption
     from app.rules import effects
-    from app.rules.plan import decide
 
     owner, cards = effects._looked(plan, ctx)
     n = min(int(e["n"]), len(cards))
     if n == len(cards):
         _face_down(plan, ctx, e, owner, cards)
         return True
-    decide(plan, player=owner, kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose {n} to {e['kind']} (put onto the battlefield face down)",
-           options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards], min_choices=n, max_choices=n,
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=owner, prompt=f"{ctx.get('name') or 'It'}: choose {n} to {e['kind']} (put onto the battlefield face down)",
+           options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards], n=n,
            resume={"step": "face_down_looked100g", "ctx": ctx, "e": e})
     return False
 

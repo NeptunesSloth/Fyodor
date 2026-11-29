@@ -1580,7 +1580,6 @@ def resume_damnations_lose(plan: Any, d: Any, chosen: list[str]) -> None:
     """Step 3: life lost, or the player keeps the number of permanents they chose (the rest are sacrificed together, 701.21a)."""
     from app.game.rules_state import DecisionOption
     from app.rules import effects
-    from app.rules.plan import decide
 
     ctx, opp, n = d.resume["ctx"], d.resume["opp"], d.resume["n"]
     if chosen and chosen[0] == "yes":
@@ -1589,9 +1588,12 @@ def resume_damnations_lose(plan: Any, d: Any, chosen: list[str]) -> None:
         return
     perms = [c.id for c in plan.state.cards.values() if c.zone == f"{opp}:battlefield" and c.controller == opp and plan.in_game(c)]
     if len(perms) > n > 0:
-        decide(plan, player=opp, kind="choose_cards", prompt=f"{ctx.get('name', '')}: choose {n} permanents to keep; sacrifice the rest",
+        # -- answer pages -- past what one answer names, a page at a time
+        from app.rules import answer_pages
+
+        answer_pages.pick(plan, player=opp, prompt=f"{ctx.get('name', '')}: choose {n} permanents to keep; sacrifice the rest",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Permanent", card_id=c) for c in perms],
-               min_choices=n, max_choices=n, resume={"step": "damnations110m_keep", "ctx": ctx, "opp": opp, "perms": perms})
+               n=n, resume={"step": "damnations110m_keep", "ctx": ctx, "opp": opp, "perms": perms})
         return
     effects._sacrifice_cards(plan, perms if n == 0 else [], opp, ctx, None)
     effects.continue_effects(plan, ctx)

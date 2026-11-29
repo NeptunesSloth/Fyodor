@@ -1546,9 +1546,12 @@ def return_yours(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if n == len(pool):
         _return_yours_to_hands(plan, ctx, e, pool, pid)
         return True
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Return {n} {e['what']}{'s' if n != 1 else ''} you control to hand",
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=pid, prompt=f"Return {n} {e['what']}{'s' if n != 1 else ''} you control to hand",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool],
-           min_choices=n, max_choices=n, resume={"step": "return_yours", "ctx": ctx, "e": e})
+           n=n, resume={"step": "return_yours", "ctx": ctx, "e": e})
     return False
 
 
@@ -3215,9 +3218,10 @@ def resume_order_library(plan: Plan, d: Any, chosen: list[str]) -> None:
             and plan.oid(plan.state.cards[c]) == r['looked_objects'].get(c) for c in chosen)
     if r.get("then_bottom"):
         bottom = r["then_bottom"]
-        decide(plan, player=pid, kind="order", prompt="Order the cards for the bottom of your library (first chosen ends up at the very bottom)",
+        from app.rules import answer_pages  # (-- answer pages --)
+
+        answer_pages.order(plan, player=pid, prompt="Order the cards for the bottom of your library (first chosen ends up at the very bottom)",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in bottom],
-               min_choices=len(bottom), max_choices=len(bottom),
                resume={"step": "order_library", "place": "bottom", "then_bottom": [], "ctx": r["ctx"]})
         return
     ctx = r["ctx"]
@@ -3578,9 +3582,10 @@ def rest_looked(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
 def _ask_order(plan: Plan, ctx: Context, chooser: str, owner: str, cards: list[str], place: str) -> None:
     whose = "your library" if owner == chooser else f"{plan.name(owner)}'s library"
     end = "on top" if place == "top" else "at the very bottom"
-    decide(plan, player=chooser, kind="order", prompt=f"Order the cards for the {place} of {whose} (first chosen ends up {end})",
+    from app.rules import answer_pages  # (-- answer pages -- past what one answer names, a page at a time)
+
+    answer_pages.order(plan, player=chooser, prompt=f"Order the cards for the {place} of {whose} (first chosen ends up {end})",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards],
-           min_choices=len(cards), max_choices=len(cards),
            resume={"step": "order_library", "place": place, "then_bottom": [], "owner": owner, "ctx": ctx,
                    **({"looked_objects": {c: plan.oid(plan.state.cards[c]) for c in cards}}
                       if ctx.get("looked_objects") is not None else {})})
@@ -5904,10 +5909,11 @@ def _finish_look45(plan: Plan, r: dict[str, Any], pid: str) -> None:
     if len(rest) > 1 or len(chosen) > 1 and r["where"] == "bottom":
         ordering = rest if len(rest) > 1 else chosen
         place = "top" if len(rest) > 1 else "bottom"
-        decide(plan, player=pid, kind="order",
+        from app.rules import answer_pages  # (-- answer pages --)
+
+        answer_pages.order(plan, player=pid,
                prompt=f"Order the cards for the {place} of your library (first chosen ends up on {'top' if place == 'top' else 'the bottom'})",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in ordering],
-               min_choices=len(ordering), max_choices=len(ordering),
                resume={"step": "order_library", "place": place, "then_bottom": chosen if place == "top" and len(chosen) > 1 else [],
                        "ctx": r["ctx"],
                        **({'as_kept': r['as_kept'], 'looked_objects': r['looked_objects']} if r.get('as_kept') and place == 'top' else {})})

@@ -66,7 +66,7 @@ def reveal_some(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     revealed cards the next instructions work on ("you choose one of them" is a choice among them, "that player discards that card"). With no more
     cards than the number, they are all revealed and nothing is asked (the hand size is public, 402.3)."""
     from app.rules import values
-    from app.rules.effects import _players, decide
+    from app.rules.effects import _players
 
     pids = _players(plan, ctx, e["who"])
     ctx["revealed"] = []
@@ -77,9 +77,12 @@ def reveal_some(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     for pid in pids:
         hand = list(plan.state.zones.get(f"{pid}:hand", []))
         if len(hand) > n:
-            decide(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: reveal {n} card{'s' if n != 1 else ''} from your hand",
+            # -- answer pages -- past what one answer names, a page at a time
+            from app.rules import answer_pages
+
+            answer_pages.pick(plan, player=pid, prompt=f"{ctx.get('name') or 'It'}: reveal {n} card{'s' if n != 1 else ''} from your hand",
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand],
-                   min_choices=n, max_choices=n, resume={"step": "reveal_some", "ctx": ctx, "e": e})
+                   n=n, resume={"step": "reveal_some", "ctx": ctx, "e": e})
             return False
         _show(plan, ctx, pid, hand)
     return True

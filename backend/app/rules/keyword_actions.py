@@ -219,9 +219,12 @@ def _connive_after_draw(plan: Plan, ctx: Context, cid: str | None, oid: str | No
     hand = list(plan.state.zones.get(zone_key(pid, "hand"), []))
     if n >= len(hand):  # no choice: the whole hand (or nothing) is discarded
         return _connive_discard(plan, ctx, cid, oid, pid, hand, n, queue)
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Connive: discard {n} card{'s' if n != 1 else ''}",
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=pid, prompt=f"Connive: discard {n} card{'s' if n != 1 else ''}",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand],
-           min_choices=n, max_choices=n,
+           n=n,
            resume={"step": "connive_discard", "ctx": ctx, "card": cid, "object": oid, "player": pid, "n": n,
                    "queue": [list(q) for q in queue]})
     return False

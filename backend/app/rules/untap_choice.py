@@ -113,10 +113,12 @@ def _limits(plan: Plan, r: dict[str, Any]) -> None:
         r = {**r, "groups": r["groups"][1:]}
         live = [c for c in cands if c in plan.state.cards and c not in r["denied"]]
         if len(live) > n:
-            decide(plan, player=plan.active, kind="choose_cards",
-                   prompt=f"Untap step: choose {n} of these to untap (the others stay tapped)",
+            # -- answer pages -- past what one answer names, a page at a time
+            from app.rules import answer_pages
+
+            answer_pages.pick(plan, player=plan.active, prompt=f"Untap step: choose {n} of these to untap (the others stay tapped)",
                    options=[DecisionOption(id=c, label=f"Untap {plan.state.cards[c].name or 'permanent'}", card_id=c) for c in live],
-                   min_choices=n, max_choices=n, resume={**r, "step": "untap_limit", "live": live})
+                   n=n, resume={**r, "step": "untap_limit", "live": live})
             return
     free = [c for c in r["held"] if c in plan.state.cards and c not in r["denied"]]
     stuck = effects.keyword_actions.stunned(plan, free)

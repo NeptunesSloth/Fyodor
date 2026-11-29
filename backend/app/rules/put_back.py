@@ -16,7 +16,6 @@ from typing import TYPE_CHECKING, Any
 
 from app.game.rules_state import DecisionOption
 from app.game.state import zone_key
-from app.rules.plan import decide
 
 if TYPE_CHECKING:
     from app.rules.plan import Plan
@@ -43,10 +42,12 @@ def _next(plan: Plan, ctx: Context, want: int, order: list[str], place: str = "t
                 return False  # (several cards: their order is asked first; one card each otherwise)
             continue
         where = "on top" if place == "top" else "on the bottom"
-        decide(plan, player=pid, kind="choose_cards",
-               prompt=f"Choose {n} card{'s' if n != 1 else ''} from your hand to put {where} of your library",
+        # -- answer pages -- past what one answer names, a page at a time
+        from app.rules import answer_pages
+
+        answer_pages.pick(plan, player=pid, prompt=f"Choose {n} card{'s' if n != 1 else ''} from your hand to put {where} of your library",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand],
-               min_choices=n, max_choices=n, resume={"step": "put_back", "ctx": ctx, "want": want, "rest": order[i + 1:], "place": place})
+               n=n, resume={"step": "put_back", "ctx": ctx, "want": want, "rest": order[i + 1:], "place": place})
         return False
     return True
 

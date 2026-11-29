@@ -792,8 +792,11 @@ def _equipoise_step(plan: Any, ctx: dict[str, Any], who: str, i: int) -> bool:
         if n > 0 and n == len(theirs):
             _phase(plan, me, theirs)
         elif n > 0:
-            effects.decide(plan, player=me, kind="choose_cards", prompt=f"Choose {n} {_EQUIPOISE[i].lower()}(s) {plan.name(other)} controls to phase out",
-                           min_choices=n, max_choices=n, options=[effects.DecisionOption(id=c, label=plan.state.cards[c].name or "Permanent", card_id=c) for c in theirs],
+            # -- answer pages -- past what one answer names, a page at a time
+            from app.rules import answer_pages
+
+            answer_pages.pick(plan, player=me, prompt=f"Choose {n} {_EQUIPOISE[i].lower()}(s) {plan.name(other)} controls to phase out",
+                           n=n, options=[effects.DecisionOption(id=c, label=plan.state.cards[c].name or "Permanent", card_id=c) for c in theirs],
                            resume={"step": "equipoise110g", "ctx": ctx, "who": who, "i": i, "cands": theirs})
             return False
         i += 1
