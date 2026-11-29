@@ -2918,6 +2918,8 @@ def cast_grant(state: GameState, player: str, card: CardInstance, ch: Characteri
             and _foretell_offers(state, player, card, ch, info):
         how = "foretell"  # -- hidden exile (wave 18A) -- 702.143a: cast from the foretell exile for the foretell cost (only that way)
     if "aftermath" in ch.keywords:  # -- static_other sweep (wave 16B) -- 702.127a: "can't be cast from any zone other than a graveyard"
+        if free and not any(g.free and (g.zone_ok or how is not None) for g in found):
+            return None  # 118.9: aftermath is a permission to cast by paying; only a real free permission makes the cast free
         return permissions.Grant("flashback", flash=flash) if how == "flashback" else None
     from app.rules import paid_effect_costs
 
