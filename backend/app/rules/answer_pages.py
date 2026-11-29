@@ -63,7 +63,7 @@ def _ask(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
             _finish(plan, request, ctx)
             return
         page = min(MAX_OPTION_IDS, left)
-        decide(plan, player=request["player"], kind=request["kind"], prompt=f"{request['prompt']}: choose {page} now, the rest next{so_far}",
+        decide(plan, player=request["player"], kind=request["kind"], prompt=f"{request['prompt']}: choose {page}{' now, the rest next' if left > page else ''}{so_far}",
                options=remaining, min_choices=page, max_choices=page, resume={**base, "stage": "pick"})
         return
     if len(remaining) <= 1:

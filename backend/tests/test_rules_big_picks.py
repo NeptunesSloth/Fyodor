@@ -62,6 +62,7 @@ def test_300_of_310_graveyard_cards_are_chosen_in_two_pages(cards):
     act(s, "p1", type="choose", decision_id=d.id, option_ids=first)
     d = s.state.rules.decision
     assert d.min_choices == d.max_choices == DAMAGE - MAX_OPTION_IDS
+    assert "the rest next" not in d.prompt  # (the last page)
     assert {o.id for o in d.options} == set(yard) - set(first)  # (among the cards not chosen yet)
     assert all(c in s.state.zones["p1:graveyard"] for c in yard)  # (nothing is exiled until every card is chosen)
     check(s)  # (a save between the pages)
