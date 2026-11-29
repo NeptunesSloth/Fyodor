@@ -134,8 +134,11 @@ def test_no_decision_ever_needs_more_picks_than_an_answer_names(cards):
     s = build(cards)
     plan = Plan(s.state, "p1", s.cards, None)
     many = [DecisionOption(id=f"o{i}", label=f"Card {i}") for i in range(MAX_OPTION_IDS + 1)]
-    with pytest.raises(ActionError, match="more than one answer can name"):
-        decide(plan, player="p1", kind="order", prompt="Order the cards", options=many, min_choices=len(many), max_choices=len(many),
-               resume={"step": "order_library"})
+    with pytest.raises(ActionError, match="more than one answer can name") as refused:
+        decide(plan, player="p2", kind="order", prompt="Order the cards: Secret Tutor", options=many, min_choices=len(many),
+               max_choices=len(many), resume={"step": "order_library"})
+    # the refusal reaches whoever acted, who may not be the decision's player: no prompt text (a generic message and the count only)
+    assert "Secret" not in str(refused.value) and "Order the cards" not in str(refused.value)
+    assert str(MAX_OPTION_IDS + 1) in str(refused.value)
     decide(plan, player="p1", kind="choose_cards", prompt="Choose up to 250", options=many, min_choices=0, max_choices=MAX_OPTION_IDS,
            resume={"step": "order_library"})  # (an "up to" choice among more is answerable)
