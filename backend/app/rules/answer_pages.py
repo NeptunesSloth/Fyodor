@@ -19,13 +19,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from app.game.actions import MAX_OPTION_IDS
-from app.game.rules_state import Decision, DecisionOption
+from app.game.rules_state import PAGES_STEP, DecisionOption, paged_question
 from app.rules.plan import decide
 
 if TYPE_CHECKING:
     from app.rules.plan import Plan
 
-STEP = "answer_pages"
+STEP = PAGES_STEP
 
 
 def order(plan: Plan, *, player: str, prompt: str, options: list[DecisionOption], resume: dict[str, Any]) -> None:
@@ -86,14 +86,14 @@ def _order(plan: Plan, request: dict[str, Any], ctx: Any, options: list[Decision
 
 
 def _finish(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
-    """Every page answered: the original step runs with the whole answer, as if it had been one."""
+    """Every page answered: the original step runs with the whole answer, as if it had been one (the whole answer checked as one answer
+    is, effects.check_total_power: each page was checked only on its own)."""
+    from app.rules import effects
     from app.rules.engine import RESUME
 
-    final = {**request["final"], **({"ctx": ctx} if ctx is not None else {})}
-    whole = Decision(id=STEP, player=request["player"],
-                     kind=request["kind"], prompt=request["prompt"], options=[DecisionOption.model_validate(o) for o in request["options"]],
-                     min_choices=request["n"], max_choices=request["n"], resume=final)
-    RESUME[str(final["step"])](plan, whole, list(request["done"]))
+    whole = paged_question(request, ctx)
+    effects.check_total_power(plan, whole, list(request["done"]))
+    RESUME[str((whole.resume or {})["step"])](plan, whole, list(request["done"]))
 
 
 def resume(plan: Plan, d: Any, chosen: list[str]) -> None:

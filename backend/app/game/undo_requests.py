@@ -55,6 +55,7 @@ from app.game.actions import Action
 from app.game.control import is_controlled
 from app.game.errors import ActionError
 from app.game.history import History
+from app.game.rules_state import whole_decision
 from app.game.state import GameState
 from app.game.visibility import can_see, publicly_visible
 
@@ -194,7 +195,7 @@ def by_change(was: Before, state: GameState) -> Shown | None:
     """After an action: did a library card nobody was shown before come to be seen, or did a search or a look begin?"""
     found: set[Shown] = set()
     decision = state.rules.decision if state.rules is not None else None
-    if decision is not None and decision.id != was.decision and (kind := DECISION_KINDS.get((decision.resume or {}).get("step"))):
+    if decision is not None and decision.id != was.decision and (kind := DECISION_KINDS.get((whole_decision(decision).resume or {}).get("step"))):
         found.add(kind)
     seen = _seen_in_libraries(state)
     for cid in was.unseen:

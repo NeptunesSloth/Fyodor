@@ -82,6 +82,28 @@ class Decision(BaseModel):
     blind: bool = False
 
 
+# -- answer pages -- (app/rules/answer_pages.py) a question asked a page at a time: the pages' own step, and the question they stand for
+PAGES_STEP = "answer_pages"
+
+
+def paged_question(request: dict[str, Any], ctx: Any, *, id: str = PAGES_STEP, decider: str | None = None, blind: bool = False) -> Decision:
+    """The one question a paged ``request`` stands for: its own step and resume (with the pages' ``ctx``), every option, min = max = n."""
+    return Decision(id=id, player=request["player"], kind=request["kind"], prompt=request["prompt"],
+                    options=[DecisionOption.model_validate(o) for o in request["options"]], min_choices=request["n"],
+                    max_choices=request["n"], resume={**request["final"], **({"ctx": ctx} if ctx is not None else {})},
+                    decider=decider, blind=blind)
+
+
+def whole_decision(d: Any) -> Any:
+    """What a pending decision is a question of: for a page of answer pages, the question it stands for (``paged_question``), so code
+    that reads the pending step (a player leaving, the turn clock, undo approval) sees the step it would see had one answer been
+    enough; any other decision as it is."""
+    resume = getattr(d, "resume", None) or {}
+    if resume.get("step") != PAGES_STEP or not isinstance(resume.get("request"), dict):
+        return d
+    return paged_question(resume["request"], resume.get("ctx"), id=d.id, decider=d.decider, blind=d.blind)
+
+
 class PlayerControl(BaseModel):
     """-- controlling another player (wave 18H) -- 723.1: "You control target player during that player's next turn"
     (app/rules/player_control.py). "pending" until the controlled player's next turn begins, then "active" for that turn."""

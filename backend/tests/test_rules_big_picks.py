@@ -93,3 +93,18 @@ def test_the_turn_clock_answers_every_page(cards):
     assert s.state.rules.decision is None or s.state.rules.decision.kind != "choose_cards"
     assert len([c for c in s.state.cards.values() if c.zone == "p1:exile"]) == DAMAGE
     check(s)
+
+
+def test_the_whole_answer_is_checked_as_one_answer_is(cards, monkeypatch):
+    """The one whole-answer check engine.choose makes besides the count (effects.check_total_power: "total power 4 or less", a party, distinct
+    names) runs on each page and, once every page is answered, on the whole answer, as it would on one answer."""
+    from app.rules import effects
+
+    seen = []
+    real = effects.check_total_power
+    monkeypatch.setattr(effects, "check_total_power", lambda plan, d, chosen: (seen.append((d.min_choices, len(chosen))), real(plan, d, chosen)))
+    s = lich_takes_300(cards)
+    for _ in range(2):
+        d = s.state.rules.decision
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[o.id for o in d.options][: d.min_choices])
+    assert (DAMAGE, DAMAGE) in seen  # (the whole answer: 300 chosen of a question of 300)

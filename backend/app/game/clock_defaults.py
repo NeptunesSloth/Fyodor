@@ -15,7 +15,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from app.game import dummy
-from app.game.rules_state import Decision, cancelable
+from app.game.rules_state import Decision, cancelable, whole_decision
 from app.game.state import CardInstance, GameState
 from app.game.turn_clock import waiting_on
 
@@ -61,8 +61,9 @@ def answers(state: GameState, pid: str, info: CardInfo | None) -> list[dict[str,
     if key.startswith("p:"):
         return [{"type": "pass_priority"}]  # 117.3d: a player who takes no action passes (this priority only: no "until")
     d = state.rules.decision if state.rules is not None else None
-    step = (d.resume or {}).get("step") if d is not None else None
-    if d is None or d.kind in TABLE_ONLY or step in TABLE_STEPS or _could_eliminate(d):
+    whole = whole_decision(d)  # (-- answer pages -- a page is read as the question it stands for: its step, its resume)
+    step = (whole.resume or {}).get("step") if d is not None else None
+    if d is None or d.kind in TABLE_ONLY or step in TABLE_STEPS or _could_eliminate(whole):
         return []
 
     def choose(ids: list[str]) -> dict[str, Any]:
@@ -91,7 +92,7 @@ def answers(state: GameState, pid: str, info: CardInfo | None) -> list[dict[str,
         for mode in ("chump", "all"):
             out += [b for b in dummy.answers(d, state=state, info=info, blocks=mode) if b.get("blocks")]
         return _tidy(out)
-    if _decline_harms(d):
+    if _decline_harms(whole):
         return []  # declining (not paying) would harm the player: the clock doesn't choose, the table does
     if d.kind == "confirm" and step in RULES_CONFIRMS:
         # 704.3 (state-based actions are performed), 510.2 (assigned combat damage is dealt), 603.3 (a triggered ability is put on the
