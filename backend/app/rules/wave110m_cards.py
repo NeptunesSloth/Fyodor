@@ -471,9 +471,10 @@ def stack_scan(plan: Any) -> bool:
     r.stack_seen110m = stack
     if not new:
         return False
-    with plan.reading():
+    with plan.reading():  # (triggered abilities only: a static's ``cond`` may be a word, Fierce Guardianship's "commander" on an instant mis-dragged onto the battlefield)
         grips = [(src, i, d) for src in plan.state.cards.values() if src.zone.endswith(":battlefield") and plan.in_game(src) and not plan.manual(src)
-                 for i, d in scripts.definitions(plan.ch(src)).items() if (d.get("cond") or {}).get("hooked110m") and d.get("effects") == [{"do": "grip110m"}]]
+                 for i, d in scripts.definitions(plan.ch(src)).items()
+                 if d.get("kind") == "triggered" and (d.get("cond") or {}).get("hooked110m") and d.get("effects") == [{"do": "grip110m"}]]
     added = False
     for sid in new:
         entry = target_entry(plan, sid)
