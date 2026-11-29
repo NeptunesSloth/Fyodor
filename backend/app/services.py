@@ -76,7 +76,7 @@ def replay_journal(session: GameSession, entries: list[dict[str, Any]]) -> int:
         kind = entry.get("k")
         try:
             if kind == "do":
-                action = parse_recorded(entry["a"])  # (-- engine-sized recorded fields --)
+                action = parse_recorded(entry["a"], objects=len(session.state.cards))  # (-- engine-sized recorded fields --)
                 engine.apply(session.state, action)  # resolved actions replay exactly (randomness included)
                 session.history.record(action, session.state)
             elif kind == "undo":

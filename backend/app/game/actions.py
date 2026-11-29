@@ -42,20 +42,30 @@ Id = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9:_\-
 # (handlers.rules.replay_steps) validate with ENGINE as the context and aren't bound by it: the engine's own move of 317 face-down cards
 # (Doomsday Excruciator at a four-player table, then one renumber step: 406.3, 708.5) must never fail its own size check.
 ENGINE: dict[str, bool] = {"engine": True}
-# -- engine-sized steps -- an engine step has no client limit, but it still has a ceiling: a save or a package from outside replays its
-# recorded steps with ENGINE, and a crafted one must not run lists of any length (a step over it fails to validate, and a save drops its
-# undo history and loads the table from its saved state, app/storage/saves.py). 20,000 is far past any real table: the most the server
-# seats (6, app/game/handlers/dummy.py MAX_SEATS) with the biggest deck a lobby takes (600 cards, app/multiplayer/lobby.py) is 3,600
-# cards, and tokens past a few hundred are made as one stack each (app/rules/token_stacks.py INDIVIDUAL_LIMIT), so no step the engine
-# builds for a playable table names more objects. (Every client cap is below it: 5,000 at most.)
+# -- engine-sized steps -- an engine step has no client limit, but it is bounded by the table it names: at most the larger of ENGINE_CAP
+# and the number of objects on the table (``objects``: the cards and tokens there, ``engine_context``). A step the engine builds lists
+# the table's own objects, so a live table is never refused, however many tokens it made (many creations of up to 256 separate tokens
+# each, then one wipe); a save or a package from outside replays its recorded steps against the table they rebuild, so a crafted step
+# can't run a list longer than the table it is replayed on (it fails to validate, and a save drops its undo history and loads the table
+# from its saved state, app/storage/saves.py). 20,000 is far past any table's seated cards (6 seats, app/game/handlers/dummy.py
+# MAX_SEATS, of 600-card decks, app/multiplayer/lobby.py: 3,600), so a small table is never near the bound. (Every client cap is
+# below it: 5,000 at most.)
 ENGINE_CAP = 20_000
 
 
+def engine_context(objects: int = 0) -> dict[str, Any]:
+    """The validation context of an engine step (``ENGINE``) on a table of ``objects`` objects: its lists may name up to the larger of
+    ENGINE_CAP and ``objects`` items."""
+    return {**ENGINE, "objects": objects}
+
+
 def client_cap(limit: int) -> BeforeValidator:
-    """At most ``limit`` items in what a client sends (checked before the items are validated); ENGINE_CAP in a step the engine built."""
+    """At most ``limit`` items in what a client sends (checked before the items are validated); in a step the engine built, the larger of
+    that, ENGINE_CAP and the table's objects (``engine_context``)."""
 
     def check(value: Any, info: ValidationInfo) -> Any:
-        most = max(limit, ENGINE_CAP) if (info.context or {}).get("engine") else limit
+        context = info.context or {}
+        most = max(limit, ENGINE_CAP, int(context.get("objects") or 0)) if context.get("engine") else limit
         if isinstance(value, (list, tuple)) and len(value) > most:
             raise PydanticCustomError("too_long", "List should have at most {max_length} items, not {actual_length}",
                                       {"field_type": "List", "max_length": most, "actual_length": len(value)})
@@ -75,7 +85,7 @@ def server_filled(model: str) -> BeforeValidator:
 
     def check(value: Any, info: ValidationInfo) -> Any:
         if isinstance(value, dict) and (info.context or {}).get("recorded"):
-            return globals()[model].model_validate(value, context=ENGINE)
+            return globals()[model].model_validate(value, context=engine_context(int((info.context or {}).get("objects") or 0)))
         return value
 
     return BeforeValidator(check)
@@ -1954,13 +1964,15 @@ Action = Annotated[
 ACTION_ADAPTER: TypeAdapter[Action] = TypeAdapter(Action)
 
 
-def parse_action(data: object, *, engine: bool = False) -> Action:
+def parse_action(data: object, *, engine: bool = False, objects: int = 0) -> Action:
     """Validate an untrusted action payload. Raises ``pydantic.ValidationError``. ``engine``: a step the rules engine built itself (or its
-    recorded replay), not bound by the client's list limits (``client_cap``)."""
-    return ACTION_ADAPTER.validate_python(data, context=ENGINE if engine else None)
+    recorded replay), not bound by the client's list limits (``client_cap``) but by the table's: ``objects``, the objects on the table it
+    is built for or replayed on (``engine_context``)."""
+    return ACTION_ADAPTER.validate_python(data, context=engine_context(objects) if engine else None)
 
 
-def parse_recorded(data: object) -> Action:
+def parse_recorded(data: object, *, objects: int = 0) -> Action:
     """An action read back from a save's history or a journal: client limits for what the client sent, engine-sized for the resolution
-    the server filled in (``server_filled``). Raises ``pydantic.ValidationError``."""
-    return ACTION_ADAPTER.validate_python(data, context=RECORDED)
+    the server filled in (``server_filled``; ``objects``: the objects on the loaded table, see ``engine_context``). Raises
+    ``pydantic.ValidationError``."""
+    return ACTION_ADAPTER.validate_python(data, context={**RECORDED, "objects": objects})

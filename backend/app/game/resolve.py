@@ -319,7 +319,7 @@ def _dig(state: GameState, a: A.RevealUntil | A.Cascade, actor: str, info: CardI
     if isinstance(a, A.Cascade):
         # (-- engine-sized steps -- the server's own move: a library of more than 250 cards with no hit is exiled whole, 702.85a)
         move = A.Move.model_validate({"card_ids": list(lib[:count]), "to": {"zone": "exile", "player": pid}, "actor": actor, "ts": a.ts},
-                                     context=A.ENGINE)
+                                     context=A.engine_context(len(state.cards)))
         move.r = _resolve_move(state, move, actor, info)
     return A.DigData(count=count, hit=hit, move=move)
 

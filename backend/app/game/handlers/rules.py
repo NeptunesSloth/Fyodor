@@ -32,7 +32,8 @@ def replay_steps(state: GameState, steps: list[dict[str, Any]]) -> None:
     from app.game.engine import HANDLERS  # the engine imports this module
 
     for payload in steps:
-        step = A.parse_action(payload, engine=True)  # (-- engine-sized steps -- recorded engine steps: no client list limit)
+        # (-- engine-sized steps -- recorded engine steps: bounded by the table they are replayed on, as when they were built)
+        step = A.parse_action(payload, engine=True, objects=len(state.cards))
         if step.type in _NOT_A_STEP or step.type == "configure":
             raise ActionError("Invalid rules step")
         before = capture(state) if step.type != "renumber" else None  # (a renumbered card is no zone change)

@@ -129,10 +129,13 @@ class History:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any], *, limit: int = 500) -> History:
+    def from_dict(cls, data: dict[str, Any], *, limit: int = 500, objects: int = 0) -> History:
+        """``objects``: the objects on the table this history leads to (a save's own table), which with the base table's bounds what the
+        server filled into a recorded action (``parse_recorded``)."""
         base = GameState.model_validate(data["base"])
         history = cls(base, limit=limit)
-        history.actions = [parse_recorded(a) for a in data.get("actions", [])]  # (-- engine-sized recorded fields --)
+        objects = max(objects, len(base.cards))
+        history.actions = [parse_recorded(a, objects=objects) for a in data.get("actions", [])]  # (-- engine-sized recorded fields --)
         history.cursor = max(0, min(int(data.get("cursor", len(history.actions))), len(history.actions)))
         # Rebuild snapshots lazily by replaying once.
         state = GameState.model_validate(history.base)

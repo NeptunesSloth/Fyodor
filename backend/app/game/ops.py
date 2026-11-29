@@ -392,14 +392,30 @@ def renumber(state: GameState, ids: Iterable[str]) -> dict[str, str]:
     return mapping
 
 
+_WORD = re.compile(r"[0-9A-Za-z_]+")  # (a run of the word characters an id is never found inside of: see rewrite)
+
+
 def rewrite(v: Any, mapping: dict[str, str]) -> Any:
     """``v`` with each card id of ``mapping`` replaced (in place where it can be), also inside an object id ("<card>.<n>") or a
-    ‹granter#<card>.<n>› token; never inside a longer word."""
-    pattern = re.compile(r"(?<![0-9A-Za-z_])(" + "|".join(re.escape(o) for o in mapping) + r")(?![0-9A-Za-z_])")
+    ‹granter#<card>.<n>› token; never inside a longer word.
+
+    An old id of letters, digits and underscores only (every id the server makes: hex) is then a whole run of such characters, so each run
+    is looked up in ``mapping`` once: linear in the text, however many ids are renumbered (one pattern of every old id tried them all on
+    every string). Any other id keeps that pattern."""
+    if all(_WORD.fullmatch(o) for o in mapping):
+        pattern = _WORD
+
+        def replace(m: re.Match[str]) -> str:
+            return mapping.get(m.group(0), m.group(0))
+    else:
+        pattern = re.compile(r"(?<![0-9A-Za-z_])(" + "|".join(re.escape(o) for o in mapping) + r")(?![0-9A-Za-z_])")
+
+        def replace(m: re.Match[str]) -> str:
+            return mapping[m.group(1)]
 
     def sub(v: Any) -> Any:
         if isinstance(v, str):
-            return pattern.sub(lambda m: mapping[m.group(1)], v) if pattern.search(v) else v
+            return pattern.sub(replace, v) if v else v
         if isinstance(v, dict):
             items = [(sub(k), sub(x)) for k, x in v.items()]
             v.clear()
