@@ -83,9 +83,9 @@ def test_mixed_text_is_unknown():
   - `test_harm_prefers_an_opponents_permanent`: same source; options also include an opponent's creature. First answer names that creature.
   - `test_help_prefers_own_permanent`: source text "target creature gets +3/+3 until end of turn" plus a second effect naming a player so the decision offers a player (or a source "target creature or player gains …" as the file's fixtures allow); options: an opponent's creature, the player's own creature. First answer names the own creature.
   - `test_help_may_target_the_player`: source text "target player gains 4 life"; options: both players. First answer names the timed-out player (not `[]`).
-  - `test_harm_with_only_own_side_is_left_to_the_table`: harm source; options: the player and the player's own creature only … the own creature is chosen; with the player as the only option the result is `[]`.
-  - `test_no_source_text_keeps_todays_order`: a decision with `source_id=None`; the order equals today's (`others' object, own object, opponent, self`).
-  - `test_unknown_text_keeps_todays_order`: source text "tap or untap target permanent" → wait: "untap target" is in `HELP`; use "target player draws a card" → today's order.
+  - `test_harm_with_only_own_side_is_left_to_the_table`: harm source; when the options are the player and the player's own creature, the first answer names the creature; when the player is the only option, the result is `[]`.
+  - `test_no_source_text_keeps_todays_order`: a decision with `source_id=None`; the order equals today's (others' object, own object, opponent, self).
+  - `test_unknown_text_keeps_todays_order`: source text "target player draws a card"; the order equals today's.
 - [ ] **Step 6: Run them; expect** the harm and help tests to fail on the first-answer assertion, the "today's order" tests to pass.
 - [ ] **Step 7: Implement** `_effect_text` and the rank tables in `clock_defaults.py`; the help exemption in the final guard.
 - [ ] **Step 8: Run** `tests/test_turn_clock_targets.py tests/test_turn_clock_defaults.py tests/test_turn_clock.py tests/test_turn_clock_driver.py tests/test_rules_playtest_same_target_for_all.py tests/test_rules_wave110a_sower.py tests/test_effect_kind.py`; expect all pass. `ruff check` and `mypy app tools`: no new errors against the base.
