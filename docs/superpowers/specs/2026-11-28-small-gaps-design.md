@@ -15,8 +15,7 @@ true. Two behaviours and one notes fix.
    - harmful effect: an opponent's permanent, then an opponent, then the player's own permanent, the player last;
    - helpful effect: the player's own permanent, then the player, then other players' things;
    - unknown effect: today's order, unchanged.
-2. **Pod stats groups a night's games.** Each saved game result records which night (pod session) it belonged to. Pod
-   stats shows games grouped by night, each night listing its games in order with the winner of each; the per-game
+2. **Pod stats groups a night's games.** Pod stats shows games grouped by night, each night listing its games in order with the winner of each; the per-game
    elimination order and final board stay as they are.
 3. **Notes are true.** `docs/CURRENT_STATE.md` says the Ian Malcolm "castable from exile" marker is not built. It is
    (`ExileCastablesRow.tsx`, `ZonePile.tsx` badges, `rules/view.py` hints). Fix the line, and the "elimination order in
@@ -43,8 +42,8 @@ true. Two behaviours and one notes fix.
 - Reuse, don't duplicate: the harmful/helpful classification already exists for the computer opponent
   (`app/game/bot.py` `_HARM` / `_HELP`, `_kind`, `_kind_of`). The clock must use the same classification through one
   shared function, not a copy.
-- The storage change is a numbered migration in `app/storage/app_db.py` (results are in `game_results`, last changed by
-  migration 9); the new column is nullable.
+- No storage change: a result's `game_id` already names its night. `Night.result_key` (`app/multiplayer/night.py`) gives
+  game 1 the room id and later games `<room id>#<n>`, so the night is the part before `#`. Old results group the same way.
 
 ## Approaches
 
@@ -61,18 +60,18 @@ Chosen: A — small, and its failure mode is the current behaviour.
 
 **A night's games**
 
-| | A. A night ID on each result (chosen) | B. Group by date in the page |
-|---|---|---|
-| What it is | `game_results.night_id`, set from the room's night when a result is saved | The page groups results by calendar day |
-| Accuracy | Exact; two pods on one evening stay apart | Wrong for two nights in a day or a night past midnight |
-| Old results | Ungrouped ("Earlier games") | Grouped by guess |
+| | A. Read the night from the result's game ID (chosen) | B. A new night column | C. Group by date in the page |
+|---|---|---|---|
+| What it is | The part of `game_id` before `#` is the table; `#n` is the game's number that night | `game_results.night_id`, a migration | The page groups results by calendar day |
+| Old results | Grouped correctly | Ungrouped | Grouped by guess |
+| Size | One derived field, a grouping function, the page | A migration, plumbing, and the same | The page only |
+| When wrong | A table left open for days counts as one night (the heading shows both dates) | Same | Two pods in one day merge; a night past midnight splits |
 
-Chosen: A.
+Chosen: A. (Found while planning, 2026-11-28: the ID already carries the night. It replaces the night column in the design
+the owner approved; the owner sees the same thing, and old results are grouped too.)
 
 ## Left to the builder
 
 - Where the shared harmful/helpful function lives and its exact signature; how the clock finds the effect text for a
   decision (`Decision.source_id`, the prompt, `resume`).
-- How a night gets its ID (the room's `Night` in `app/multiplayer/night.py`) and how a hot-seat or practice game with no
-  night is stored (no ID).
 - The Pod stats layout for a night (a heading with the date and the games beneath it is enough).
