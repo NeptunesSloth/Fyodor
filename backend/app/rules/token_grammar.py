@@ -437,14 +437,19 @@ def create_attacking(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool
     (508.4) their controller, if they are the attacking player (506.3b), chooses which defending
     player or planeswalker they attack (802.2: in a multiplayer game every opponent is a
     defending player). They are attacking but never "attacked" (no attack triggers)."""
-    from app.rules import effects  # (effects registers this module's primitives)
+    from app.rules import effects, replace  # (effects registers this module's primitives)
 
     # -- tapped and attacking (wave 38B) -- whoever creates them: "that attacking player creates a tapped … token that's attacking that opponent" (Ellie):
     # that player is the creature's controller and so the one who attacks with it (508.4), or it never attacks if they aren't an attacking player (506.3b)
     who = e.get("who") or "you"
     makers = effects._players(plan, ctx, who)
     before = set(plan.state.cards)
-    effects.create_token(plan, ctx, {**e, "who": who, "tapped": bool(e.get("tapped"))})
+    # -- gaps E -- a creation that pauses for a choice (Jinnie Fay's optional replacement, 614.1a; an order, 616.1) runs this instruction again
+    # with the answer, so the tokens made then enter attacking too (508.4): the continuation is this instruction, not the inner create_token
+    # (whose changed ``e`` is not the effect being resolved, so it could not pause at all)
+    then = replace.rerun_then(ctx, e)
+    if not effects.create_token(plan, ctx, {**e, "who": who, "tapped": bool(e.get("tapped"))}, then=then) and then is not None:
+        return False
     return enter_attacking(plan, ctx, [cid for cid in plan.state.cards if cid not in before], e.get("at"), makers[0] if len(makers) == 1 else None)
 
 
