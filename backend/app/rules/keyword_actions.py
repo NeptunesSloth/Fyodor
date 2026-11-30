@@ -122,7 +122,7 @@ def resume_amass(plan: Plan, d: Any, chosen: list[str]) -> None:
 # 701.71a: "To empower Jace N means 'If you don't control a Jace planeswalker token, create a blue Jace planeswalker token with 0
 # loyalty, "[−1]: Surveil 1," and "[−3]: Draw a card." Choose a Jace planeswalker token you control. Put N loyalty counters on it.'"
 JACE: dict[str, Any] = {"name": "Jace", "power": None, "toughness": None, "colors": ["U"], "type_line": "Token Planeswalker — Jace",
-                        "text": "−1: Surveil 1\n−3: Draw a card."}
+                        "text": "−1: Surveil 1.\n−3: Draw a card."}  # (-- gaps E -- each ability a sentence: "Surveil 1" without its period was read by hand)
 JACE_KEY = selectors.Selector(controller="you", types=("Planeswalker",), subtypes=("Jace",), token=True).key()
 
 

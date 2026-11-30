@@ -84,6 +84,29 @@ def test_the_jace_token_loyalty_abilities_work(cards):
     check(s)
 
 
+def test_the_jace_tokens_surveil_is_carried_out_not_asked_by_hand(cards):
+    """-- gaps E -- "[−1]: Surveil 1." is a sentence the engine carries out (701.25a: look at the top card, it may go to the graveyard);
+    the token's text missed its period, so it was resolved by hand."""
+    s = build(cards, ["Way of the Necromancer"], [])
+    to_hand(s, "Way of the Necromancer")
+    mana(s, B=1, C=1)
+    cast(s, "Way of the Necromancer")
+    (jace,) = jaces(s)
+    top = s.state.zones["p1:library"][0]
+    activate(s, "p1", jace, "Surveil 1")
+    d = None
+    for _ in range(10):
+        if (d := s.state.rules.decision) is not None:
+            break
+        act(s, s.state.rules.priority, type="pass_priority")
+    assert d is not None and d.kind != "manual_resolution", d and d.prompt
+    assert top in {o.card_id for o in d.options}
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[top])  # (into the graveyard)
+    settle(s)
+    assert s.state.cards[top].zone == "p1:graveyard" and loyalty(s.state.cards[jace.id]) == 1
+    check(s)
+
+
 def test_empower_x_counts_what_was_exiled_this_way(cards):
     s = build(cards, ["Overwrite the Multiverse", "Elvish Visionary", "Grizzly Bears"], ["Grizzly Bears"])
     put(s, "Elvish Visionary")
