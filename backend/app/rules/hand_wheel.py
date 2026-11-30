@@ -16,8 +16,10 @@ from typing import TYPE_CHECKING, Any
 
 from app.game.rules_state import DecisionOption
 from app.game.state import zone_key
-from app.rules import context
-from app.rules.plan import decide
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    context,
+)
 
 if TYPE_CHECKING:
     from app.rules.plan import Plan
@@ -32,7 +34,7 @@ def hand_to_bottom(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     pid = players[0] if players else None
     hand = list(plan.state.zones.get(zone_key(pid, "hand"), [])) if pid is not None else []
     if e.get("any_number") and hand and pid is not None:  # -- wheel (wave 51B) -- "Put any number of cards from your hand on the bottom of your library, then draw that many cards plus one." (Valakut Awakening): their choice, private (101.4a)
-        decide(plan, player=pid, kind="choose_cards", prompt="Put any number of cards from your hand on the bottom of your library",
+        answer_pages.choose(plan, player=pid, kind="choose_cards", prompt="Put any number of cards from your hand on the bottom of your library",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand],
                min_choices=0, max_choices=len(hand), resume={"step": "hand_pick", "ctx": ctx, "e": e})
         return False

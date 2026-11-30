@@ -7,7 +7,10 @@ from pydantic import BaseModel, Field
 
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption, ObjectRef
-from app.rules import world_durations80
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    world_durations80,
+)
 from app.rules.plan import DepartureBefore, Plan, decide
 
 TEXT = 'For each creature, its controller sacrifices it unless they pay X life.'
@@ -63,7 +66,7 @@ def ask(plan: Plan, ctx: dict[str, Any], packet: Packet83) -> bool:
         return prepare(plan, ctx, packet)
     player = packet.remaining[0]
     rows = [r for r in packet.rows if r.payer == player]
-    decide(plan, player=player, kind='choose_cards',
+    answer_pages.choose(plan, player=player, kind='choose_cards',
            prompt=f"{ctx.get('name') or 'The spell'}: choose creatures to pay {packet.life} life for each",
            options=[DecisionOption(id=r.object.card, label=r.name, card_id=r.object.card) for r in rows],
            min_choices=0, max_choices=len(rows),

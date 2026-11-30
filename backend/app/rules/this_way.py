@@ -650,7 +650,6 @@ def graveyard_swap(text: str) -> list[dict[str, Any]] | None:
 def tap_choice(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     """The controller chooses any number (0 or more) of the untapped permanents they control that match, and taps
     them (701.26a); the binding (``as``) is what it tapped. False while the choice is open."""
-    from app.rules.plan import decide
 
     you = ctx["controller"]
     sel = selectors.from_key(e["sel"])
@@ -660,7 +659,8 @@ def tap_choice(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     if not mine:
         _tap_chosen(plan, ctx, e, [])
         return True
-    decide(plan, player=you, kind="choose_cards", prompt=f"{ctx.get('name', '') or 'Tap'}: tap any number of them",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=you, kind="choose_cards", prompt=f"{ctx.get('name', '') or 'Tap'}: tap any number of them",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Permanent", card_id=c) for c in mine],
            min_choices=0, max_choices=len(mine), resume={"step": "tap_choice", "ctx": ctx, "e": e})
     return False

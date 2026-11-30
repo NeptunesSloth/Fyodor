@@ -48,14 +48,14 @@ def candidates(plan: Plan, me: str) -> list[str]:
 
 
 def time_travel(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
-    from app.rules.effects import decide
 
     me = ctx["controller"]
     found = candidates(plan, me)
     if not found:
         plan.note(f"{plan.name(me)} time travels: no permanent or suspended card to choose")
         return True
-    decide(plan, player=me, kind="choose_cards", prompt=f"{ctx.get('name') or 'Time travel'}: choose any number of permanents and suspended cards "
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=me, kind="choose_cards", prompt=f"{ctx.get('name') or 'Time travel'}: choose any number of permanents and suspended cards "
            "with time counters", options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in found],
            min_choices=0, max_choices=len(found), resume={"step": "time_travel", "ctx": ctx})
     return False

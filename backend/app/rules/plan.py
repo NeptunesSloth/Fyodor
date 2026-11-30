@@ -568,6 +568,13 @@ def decide(plan: Plan, *, player: str, kind: str, prompt: str, options: list[Dec
         # (no prompt text: the refusal reaches whoever acted, who may not be the decision's player)
         raise ActionError(f"A choice this needs would take {min_choices} picks, more than one answer can name "
                           f"({A.MAX_OPTION_IDS}). Pause automation and do it by hand with the table tools.")
+    from app.rules import answer_pages
+
+    if answer_pages.needs_pages(kind, options, max_choices):
+        # -- gaps E -- an "up to" question whose answer may need more than one answer can name: only answer_pages.choose may ask it
+        # (a page at a time); asked here, every pick past MAX_OPTION_IDS would be silently out of reach
+        raise ActionError(f"A choice this needs could take up to {max_choices} picks, more than one answer can name "
+                          f"({A.MAX_OPTION_IDS}). Pause automation and do it by hand with the table tools.")
     if source is None and isinstance(ctx := resume.get("ctx"), dict) and isinstance(sid := ctx.get("stack_id"), str):
         # -- second pass S5 -- a choice made while a spell or ability resolves (Delirium Skeins: "Discard three cards") is about that object,
         # still on the stack (608.2): the decision names it, so the prompt can show its card (display only)

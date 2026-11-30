@@ -50,9 +50,9 @@ def _by_hand(plan: Any, attackers: list[Any], blockers: list[Any]) -> bool:
 
 
 def _ask_choose(plan: Any, st: dict[str, Any], blockers: list[Any], combat: Any) -> None:
-    from app.rules.plan import decide
 
-    decide(plan, player=st["pid"], kind="choose_cards", prompt=f"Camouflage: choose any number of creatures you control; you will divide them into {st['n']} pile"
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=st["pid"], kind="choose_cards", prompt=f"Camouflage: choose any number of creatures you control; you will divide them into {st['n']} pile"
            f"{'s' if st['n'] != 1 else ''}", options=[DecisionOption(id=c.id, label=c.name or "Creature", card_id=c.id) for c in blockers],
            min_choices=0, max_choices=len(blockers), resume={"step": "camo110f", "st": st, "phase": "choose"})
 
@@ -75,9 +75,9 @@ def resume(plan: Any, d: Any, chosen: list[str]) -> None:
             st["piles"][0].append(cid)
             st["todo"].pop(0)
             continue
-        from app.rules.plan import decide
 
-        decide(plan, player=st["pid"], kind="choose_cards", prompt=f"Camouflage: put {plan.state.cards[cid].name} into a pile"
+        from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+        answer_pages.choose(plan, player=st["pid"], kind="choose_cards", prompt=f"Camouflage: put {plan.state.cards[cid].name} into a pile"
                + (f" (it can block additional creatures: up to {limit} piles)" if limit > 1 else ""),
                options=[DecisionOption(id=str(i), label=f"Pile {i + 1}") for i in range(st["n"])], min_choices=1, max_choices=limit,
                resume={"step": "camo110f", "st": st, "phase": "pile"})

@@ -266,7 +266,8 @@ def paid(plan: Any, payment_ctx: dict[str, Any], effect: dict[str, Any]) -> bool
     if _cost(plan, frame.selected)[1]:
         plan.rules.once_per_turn[frame.selected.key()] = plan.state.turn.number
     if _is_reroll(plan, frame.selected):
-        decide(plan, player=frame.ctx['controller'], kind='choose_cards', prompt='Choose the dice to reroll', min_choices=1, max_choices=len(frame.results),
+        from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+        answer_pages.choose(plan, player=frame.ctx['controller'], kind='choose_cards', prompt='Choose the dice to reroll', min_choices=1, max_choices=len(frame.results),
                options=[DecisionOption(id=str(i), label=f'Die {i + 1}: {n}') for i, n in enumerate(frame.results)],
                resume={'step': 'numeric_roll42', 'phase': 'reroll', 'frame': frame.model_dump()})
         return True

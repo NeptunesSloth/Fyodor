@@ -472,12 +472,12 @@ def one_per_type(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     """Grime Gorger: its controller chooses up to one card of each card type among the graveyard cards (608.2d); a card with two types takes up one of them."""
     from app.game.rules_state import DecisionOption
     from app.rules import effects
-    from app.rules.plan import decide
 
     pool = effects._cards(plan, ctx, e["who"])
     if not pool:
         return effects.exile_cards(plan, ctx, {k: v for k, v in e.items() if k != "who"}, [])
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt="Exile up to one card of each card type from the graveyard", min_choices=0, max_choices=len(pool),
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt="Exile up to one card of each card type from the graveyard", min_choices=0, max_choices=len(pool),
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool],
            resume={"step": "exile_one_per_type110a", "ctx": ctx, "e": e})
     return False

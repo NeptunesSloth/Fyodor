@@ -17,7 +17,10 @@ import re
 from typing import Any
 
 from app.game.rules_state import DecisionOption
-from app.rules import scripts
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    scripts,
+)
 from app.rules.plan import Plan, decide
 
 # "Tap target creature. It doesn't untap during its controller's untap step for as long as ~ remains tapped." (611.2b):
@@ -157,7 +160,7 @@ def ask(plan: Plan, asked: list[str], then: dict[str, Any], groups: list[list[An
         keep = [c for c in then["keep"] if c not in held]
         _limits(plan, {"keep": keep, "held": held, "groups": groups, "denied": [], "fin": then})
         return True
-    decide(plan, player=plan.active, kind="choose_cards",
+    answer_pages.choose(plan, player=plan.active, kind="choose_cards",
            prompt="Untap step: choose the permanents to keep tapped (the others untap)",
            options=[DecisionOption(id=c, label=f"Keep {plan.state.cards[c].name or 'permanent'} tapped", card_id=c)
                     for c in asked],

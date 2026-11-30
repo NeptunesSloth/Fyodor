@@ -68,7 +68,6 @@ def resume_amount(plan: Plan, d: Any, chosen: list[str]) -> None:
 
 def select(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     from app.rules import context, effects
-    from app.rules.plan import decide
 
     n = effects._amount(plan, ctx, {'ref_amount': e['bind'] + '_amount'})
     if not n:
@@ -77,7 +76,8 @@ def select(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
             if plan.ch(plan.state.cards[cid]).is_creature and (ref := context.ref_of(plan, cid)) is not None]
     if not refs:
         return True
-    decide(plan, player=ctx['controller'], kind='choose_cards', prompt='Choose creatures tapped this way to receive stun counters',
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx['controller'], kind='choose_cards', prompt='Choose creatures tapped this way to receive stun counters',
            options=[DecisionOption(id=r.card, label=plan.state.cards[r.card].name or 'Creature', card_id=r.card) for r in refs],
            min_choices=0, max_choices=min(n, len(refs)),
            resume={'step': SELECT, 'ctx': ctx, 'e': e, 'objects': [r.model_dump(mode='json') for r in refs]})

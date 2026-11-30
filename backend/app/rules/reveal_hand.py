@@ -38,11 +38,11 @@ def _options(plan: Plan, ctx: Context, e: dict[str, Any]) -> list[str]:
 def reveal_hand_cards(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """Ask which of the matching cards in the controller's hand to reveal (any number, including none). The question is asked
     even when nothing matches, so that whether it appears tells the other players nothing about the hand."""
-    from app.rules.effects import decide
 
     options = _options(plan, ctx, e)
     pid = e.get("player") or ctx["controller"]
-    decide(plan, player=pid, kind="choose_cards", prompt=e.get("prompt") or "Reveal any number of cards from your hand",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=e.get("prompt") or "Reveal any number of cards from your hand",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
            min_choices=0, max_choices=min(len(options), int(e.get("n", 99))), resume={"step": "reveal_hand_cards", "ctx": ctx, "e": e})
     return False

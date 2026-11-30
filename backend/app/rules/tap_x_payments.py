@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING, Any
 
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption
-from app.rules.plan import decide
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
 
 if TYPE_CHECKING:
     from app.rules.plan import Plan
@@ -36,7 +38,7 @@ def start(plan: Plan, ctx: dict[str, Any], e: dict[str, Any], payer: str, bind: 
     most = min(len(pool), values.evaluate(plan, ctx, cap)) if cap is not None else len(pool)
     if most == 0:
         pool = []
-    decide(plan, player=payer, kind='choose_cards',
+    answer_pages.choose(plan, player=payer, kind='choose_cards',
            prompt=f"{ctx.get('name') or 'It'}: choose untapped permanents to tap (X is how many), or decline",
            options=[DecisionOption(id=cid, label=plan.state.cards[cid].name or 'Permanent', card_id=cid) for cid in pool]
                    + [DecisionOption(id=optional_payment.DECLINE, label="Don't pay")],

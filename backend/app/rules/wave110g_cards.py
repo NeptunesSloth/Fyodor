@@ -1377,7 +1377,8 @@ def _river_step(plan: Any, ctx: dict[str, Any], st: dict[str, Any]) -> bool:
         pid = st["defs"][st["i"]]
         mine = [c for c in plan.state.zones.get(f"{pid}:battlefield", []) if plan.ch(plan.state.cards[c]).is_creature and "flying" not in plan.ch(plan.state.cards[c]).keywords]
         if len(mine) > 0:
-            effects.decide(plan, player=pid, kind="choose_cards", prompt="Choose the creatures for the \"left\" pile (the rest form the \"right\" pile)",
+            from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+            answer_pages.choose(plan, player=pid, kind="choose_cards", prompt="Choose the creatures for the \"left\" pile (the rest form the \"right\" pile)",
                            min_choices=0, max_choices=len(mine), options=[effects.DecisionOption(id=c, label=plan.state.cards[c].name or "Creature", card_id=c) for c in mine],
                            resume={"step": "river110g", "ctx": ctx, "st": st, "mine": mine})
             return False

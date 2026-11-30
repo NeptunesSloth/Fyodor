@@ -286,13 +286,13 @@ def store_dice(plan: Any, ctx: Def, e: Def) -> bool:
 
 def reroll_pick(plan: Any, ctx: Def, e: Def) -> bool:
     from app.game.rules_state import DecisionOption
-    from app.rules.plan import decide
 
     kept = _stored(plan, ctx)
     ctx["rerolled110m"] = 0
     if not kept:
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name', '')}: reroll any number of the stored results",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name', '')}: reroll any number of the stored results",
            options=[DecisionOption(id=str(i), label=f"Stored {v}") for i, v in enumerate(kept)], min_choices=0, max_choices=len(kept),
            resume={"step": "reroll_pick110m", "ctx": ctx})
     return False

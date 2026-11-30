@@ -107,7 +107,6 @@ def prepare(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
 
 
 def choose_lands(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
-    from app.rules.plan import decide
 
     bind = e['binding'].removeprefix(context.PREFIX)
     state = ctx['controller_tutors'][bind]
@@ -124,7 +123,8 @@ def choose_lands(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
         if not hi:
             continue
         state['pool'] = lands
-        decide(plan,player=chooser,kind='choose_cards',prompt='Choose a nonbasic land to destroy' if state['kind']=='buzzcrusher' else 'Choose five lands to keep',
+        from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+        answer_pages.choose(plan,player=chooser,kind='choose_cards',prompt='Choose a nonbasic land to destroy' if state['kind']=='buzzcrusher' else 'Choose five lands to keep',
                options=[DecisionOption(id=c,label=plan.ch(plan.state.cards[c]).name,card_id=c) for c in lands],
                min_choices=lo,max_choices=hi,resume={'step':'controller_tutor_lands','ctx':ctx,'e':e})
         return False

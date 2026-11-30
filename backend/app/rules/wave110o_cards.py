@@ -493,10 +493,10 @@ def _completable(plan: Plan, players: list[str], totals: dict[str, int], left: l
 
 def redistribute(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     from app.game.rules_state import DecisionOption
-    from app.rules.plan import decide
 
     live = [p for p in plan.apnap() if p in plan.live()]
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose any number of players whose life totals are redistributed",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose any number of players whose life totals are redistributed",
            options=[DecisionOption(id=p, label=f"{plan.name(p)} ({plan.state.players[p].life} life)") for p in live], min_choices=0, max_choices=len(live),
            resume={"step": "redistribute_players110o", "ctx": ctx, "e": e})
     return False

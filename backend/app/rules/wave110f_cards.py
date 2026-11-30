@@ -215,13 +215,13 @@ def reveal_chroma(plan: Any, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     """Phosphorescent Feast: reveal any number of cards from your hand (701.20a: shown to all, they stay in the hand), then gain 2 life for
     each green mana symbol in their mana costs (a hybrid symbol with green counts, 202.2d)."""
     from app.game.rules_state import DecisionOption
-    from app.rules.plan import decide
 
     pid = ctx["controller"]
     hand = list(plan.state.zones.get(f"{pid}:hand", []))
     if not hand:
         return True
-    decide(plan, player=pid, kind="choose_cards", prompt="Reveal any number of cards in your hand (2 life per green mana symbol in their costs)",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt="Reveal any number of cards in your hand (2 life per green mana symbol in their costs)",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name, card_id=c) for c in hand], min_choices=0, max_choices=len(hand),
            resume={"step": "reveal_chroma110f", "ctx": ctx})
     return False

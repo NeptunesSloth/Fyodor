@@ -4,6 +4,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from app.game.rules_state import DecisionOption, ObjectRef
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
 from app.rules.plan import decide
 
 if TYPE_CHECKING:
@@ -38,7 +41,7 @@ def _next(plan: Plan, r: dict[str, Any]) -> bool:
         mine = [x for x in roots if x['owner'] == owner and x['id'] not in r['places']]
         if not mine:
             continue
-        decide(plan, player=owner, kind='choose_cards', prompt='Choose which creatures to put on top of your library; the rest go on the bottom',
+        answer_pages.choose(plan, player=owner, kind='choose_cards', prompt='Choose which creatures to put on top of your library; the rest go on the bottom',
                options=[DecisionOption(id=x['id'], label=x['name'] or 'Card', card_id=x['id']) for x in mine],
                min_choices=0, max_choices=len(mine), resume={'step': 'library_placements', 'stage': 'place', 'request': r, 'cards': [x['id'] for x in mine]})
         return False
@@ -68,7 +71,6 @@ def _next(plan: Plan, r: dict[str, Any]) -> bool:
             if len(pile) < 2:
                 r['ordered'][key] = [p['id'] for p in pile]
                 continue
-            from app.rules import answer_pages  # (-- answer pages --)
 
             answer_pages.order(plan, player=owner, prompt=f'Order the cards for the {place} of your library (first chosen ends up ' + ('on top)' if place == 'top' else 'at the very bottom)'),
                    options=[DecisionOption(id=p['id'], label=p['name'] or 'Card', card_id=p['id'] if p['id'] in plan.state.cards else None) for p in pile],

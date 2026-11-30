@@ -36,7 +36,14 @@ from typing import Any
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption, ObjectRef, PaymentRecord
 from app.game.state import CardInstance
-from app.rules import context, cost_payment, mana_units, optional_counter55, selectors
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    context,
+    cost_payment,
+    mana_units,
+    optional_counter55,
+    selectors,
+)
 from app.rules import costs as C
 from app.rules import mana as M
 from app.rules.costs import AbilityCost
@@ -624,7 +631,7 @@ def _choose_next(plan: Plan, ctx: Context, opt: dict[str, Any], cost: AbilityCos
             options, payable = cost_payment._flexible_options(plan, comp, source, payer, used)
             if not payable:
                 return True  # (validated again in _pay: it can't be paid any more)
-            decide(plan, player=payer, kind="choose_cards",
+            answer_pages.choose(plan, player=payer, kind="choose_cards",
                    prompt=f"{ctx.get('name') or 'It'}: choose the cards for “{comp.text}”, or none to decline",
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
                    min_choices=0, max_choices=len(options) if comp.kind == C.COLLECT_EVIDENCE else 3,
@@ -641,7 +648,7 @@ def _choose_next(plan: Plan, ctx: Context, opt: dict[str, Any], cost: AbilityCos
             if not usable:
                 opt["chosen"][str(i)] = []
                 continue
-            decide(plan, player=payer, kind="choose_cards",
+            answer_pages.choose(plan, player=payer, kind="choose_cards",
                    prompt=f"{ctx.get('name') or 'It'}: tap up to {comp.amount} artifacts and creatures, each paying for {{1}} (none: mana only)",
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in usable],
                    min_choices=0, max_choices=min(comp.amount, len(usable)),
@@ -658,7 +665,7 @@ def _choose_next(plan: Plan, ctx: Context, opt: dict[str, Any], cost: AbilityCos
             opt["chosen"][str(i)] = usable
             continue
         verb = cost_payment._VERBS.get(comp.kind, "use")
-        decide(plan, player=payer, kind="choose_cards",
+        answer_pages.choose(plan, player=payer, kind="choose_cards",
                prompt=f"{ctx.get('name') or 'It'}: choose {comp.objects} to {verb} (“{comp.text}”)",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in usable],
                min_choices=0 if hand else comp.objects, max_choices=comp.objects,

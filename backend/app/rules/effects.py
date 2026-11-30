@@ -28,6 +28,7 @@ from typing import Any
 from app.game.rules_state import DecisionOption, ObjectRef, StackEntry, remember_stack
 from app.game.state import ALL, STACK, zone_key
 from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
     block_effects,  # -- block effects (wave 30P) -- the object arguments of a block rule (a leaf module)
     block_events,  # -- block events (wave 53C) -- combat and attachment relations to a named creature (a leaf module)
     card_names,  # -- card names (wave 22B) -- 201.4
@@ -1246,7 +1247,7 @@ def _look(plan: Plan, ctx: Context, e: dict[str, Any], where: str) -> bool:
     options = [DecisionOption(id=cid, label=plan.state.cards[cid].name or "Card", card_id=cid) for cid in top]
     verb = "Scry" if where == "bottom" else "Surveil"
     dest = "the bottom of your library" if where == "bottom" else "your graveyard"
-    decide(plan, player=pid, kind="choose_cards", prompt=f"{verb} {len(top)}: choose the cards to put into {dest} (the rest stay on top)",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{verb} {len(top)}: choose the cards to put into {dest} (the rest stay on top)",
            options=options, min_choices=0, max_choices=len(top),
            resume={"step": "look", "where": where, "cards": list(top), "ctx": ctx,
                    'looked_objects': {c: plan.oid(plan.state.cards[c]) for c in top}, **({'as_kept': e['as_kept']} if e.get('as_kept') else {})})
@@ -1448,7 +1449,7 @@ def proliferate(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if not options:
         emit(plan.state, "designation", counter="proliferate", player=ctx["controller"])  # -- trigger tail (wave 15B) --
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt="Proliferate: choose permanents and players",
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt="Proliferate: choose permanents and players",
            options=options, min_choices=0, max_choices=len(options), resume={"step": "proliferate", "ctx": ctx})
     return False
 
@@ -1572,7 +1573,7 @@ def return_any(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     ctx["x"] = 0
     if not pool:
         return True
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Return any number of {e['land']}s you control to your hand",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Return any number of {e['land']}s you control to your hand",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool],
            min_choices=0, max_choices=len(pool), resume={"step": "return_any", "ctx": ctx})
     return False
@@ -2551,7 +2552,7 @@ def _ask_search(plan: Plan, ctx: Context, e: dict[str, Any], pid: str, part: int
     if part == 0 and not picked and "library" in zones and owner == pid and (pang := _wave110i_cards.pang_options(plan, e, pid)):  # -- cards (wave 110I) -- Panglacial Wurm: one extra option of this same decision
         pang_bounds = {"pang_least": least, "pang_greatest": greatest}  # (checked again in resume_search; no extra decision, so the others see the same pause with or without a Wurm)
         options, least, greatest = [*options, *pang], 0, greatest + 1
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Search {whose} {' and '.join(zones)} ({what})",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Search {whose} {' and '.join(zones)} ({what})",
            options=options, min_choices=least, max_choices=greatest,
            decider=search_group["decider"] if search_group is not None else _player_control.search_controller(plan, pid) if "library" in zones and owner == pid else None,  # (-- wave 18H -- 723.2: Opposition Agent; review 26A: only while they search their own library)
            resume={"step": "search", "ctx": ctx, "e": e, "part": part, "picked": picked, **pang_bounds})
@@ -2777,7 +2778,7 @@ def _discard_next(plan: Plan, ctx: Context, want: int, players: list[str], picke
         if n == len(hand) and not upto:
             picked = [*picked, *hand]
             continue
-        decide(plan, player=pid, kind="choose_cards",
+        answer_pages.choose(plan, player=pid, kind="choose_cards",
                prompt=(f"Discard up to {n} cards" if upto else
                        f"{'Exile' if dest == 'exile' else 'Discard'} {n} card{'s' if n != 1 else ''}")  # (wave 11D: "exiles two cards from their hand")
                + (f" from your {src}" if dest == "exile" else ""),
@@ -2846,7 +2847,7 @@ def _sacrifice_next(plan: Plan, ctx: Context, key: str, want: int, players: list
         if n == len(mine) and not upto:
             picked = [*picked, *mine]
             continue
-        decide(plan, player=pid, kind="choose_cards", prompt=f"{'Exile' if exile else 'Sacrifice'} {'up to ' if upto else ''}{n}",
+        answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{'Exile' if exile else 'Sacrifice'} {'up to ' if upto else ''}{n}",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Permanent", card_id=c) for c in mine],
                min_choices=0 if upto else n, max_choices=n,  # (-- triggers (wave 19B) -- "any number of": none is allowed)
                resume={"step": "sacrifice_choice", "ctx": ctx, "sel": key, "want": want, "rest": players[i + 1:],
@@ -3406,7 +3407,7 @@ def pick_looked(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if not choosers:
         return True
     prompt, display = _looked_shown(plan, ctx, e, choosers[0], looked, options, which)
-    decide(plan, player=choosers[0], kind="choose_cards", prompt=prompt or e.get("prompt") or "Choose from among them" + (f" (total mana value {e['total_mv']} or less)" if e.get("total_mv") is not None else ""),
+    answer_pages.choose(plan, player=choosers[0], kind="choose_cards", prompt=prompt or e.get("prompt") or "Choose from among them" + (f" (total mana value {e['total_mv']} or less)" if e.get("total_mv") is not None else ""),
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
            min_choices=least, max_choices=most, resume={"step": "pick_looked", "ctx": ctx, "e": e}, display=display)
     return False
@@ -4533,7 +4534,7 @@ def _choose_next(plan: Plan, ctx: Context, e: dict[str, Any], players: list[Any]
             prompt += f" among {plan.name(plan.left(pid))}'s permanents"  # (wave 53D: the player to their left)
         if picked:
             prompt += f" — already chosen: {_labels(plan, picked)}"  # 101.4b: the earlier choices are known
-        decide(plan, player=by, kind="choose_cards", prompt=prompt,
+        answer_pages.choose(plan, player=by, kind="choose_cards", prompt=prompt,
                options=[DecisionOption(id=c, label=(plan.state.cards[c].name or "Permanent") + (f" ({_power_of(plan, c)})" if cap is not None else "")
                         + (f" — {plan.name(plan.state.cards[c].controller)}" if e.get("any") else ""), card_id=c) for c in mine],
                min_choices=0 if e.get("upto") or cap is not None or e.get("party") else n, max_choices=n,  # (wave 11D: "chooses up to two creatures they control")
@@ -4736,7 +4737,7 @@ def choose_from_hand(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
         return _after_hand_choice(plan, ctx, [])
     owners = sorted({plan.state.cards[c].owner for c in pool})
     whose = ", ".join(f"{plan.name(o)}'s hand" for o in owners) or "the revealed hand"
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Choose {most} ({e.get('label', 'card')}) from {whose}",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Choose {most} ({e.get('label', 'card')}) from {whose}",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
            min_choices=least, max_choices=most, resume={"step": "choose_from_hand", "ctx": ctx, "e": e})
     return False
@@ -5447,7 +5448,7 @@ def return_choice(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     hidden = not e.get("who") and "hand" in selectors.from_key(e["sel"]).zones and bool(plan.state.zones.get(f"{pid}:hand"))
     if not hidden and (most == 0 or (least == most == len(pool))):
         return _return_cards(plan, ctx, e, pool[:most])
-    decide(plan, player=pid, kind="choose_cards",
+    answer_pages.choose(plan, player=pid, kind="choose_cards",
            prompt=f"Choose {'up to ' if e.get('upto') else ''}{max(most, 1) if hidden else most} ({e.get('label', 'card')})" + {"exile": " to exile", "choose": ""}.get(e["to"], " to return")
            + (f" with total mana value {e['total_mv']} or less" if e.get("total_mv") is not None else ""),
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool],

@@ -281,9 +281,8 @@ def _insert(ctx: dict[str, Any], added: list[Def]) -> None:
 
 def _ask(plan: Plan, ctx: dict[str, Any], player: str, prompt: str, cards: list[str], resume: dict[str, Any], *, lo: int, hi: int) -> None:
     from app.game.rules_state import DecisionOption
-    from app.rules.plan import decide
-
-    decide(plan, player=player, kind="choose_cards", prompt=f"{ctx.get('name') or 'Choose'}: {prompt}",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=player, kind="choose_cards", prompt=f"{ctx.get('name') or 'Choose'}: {prompt}",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards],
            min_choices=lo, max_choices=hi, resume={"ctx": ctx, **resume}, source=plan.state.cards.get(ctx.get("source_card") or ""))
 

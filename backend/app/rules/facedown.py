@@ -22,7 +22,11 @@ from typing import Any
 from app.game.rules_state import DecisionOption, emit
 from app.game.state import CardInstance, zone_key
 from app.game.visibility import can_see
-from app.rules import effects, selectors
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    effects,
+    selectors,
+)
 from app.rules.plan import Plan, decide
 
 Context = dict[str, Any]
@@ -303,7 +307,7 @@ def exile_hand_down(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if e.get("all"):
         _exile_hand(plan, ctx, e, pid, hand)
         return True
-    decide(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Exile'}: choose any number of cards from your hand to exile "
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Exile'}: choose any number of cards from your hand to exile "
            "face down", options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand],
            min_choices=min(1, len(hand)) if e.get("pick") else 0, max_choices=1 if e.get("pick") else len(hand),
            resume={"step": "exile_hand_down", "ctx": ctx, "e": e})
@@ -337,7 +341,7 @@ def put_down(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     pid = ctx["controller"]
     if e["from"] == "hand":
         hand = list(plan.state.zones.get(zone_key(pid, "hand"), []))
-        decide(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Put'}: choose any number of cards from your hand to put "
+        answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Put'}: choose any number of cards from your hand to put "
                "onto the battlefield face down", options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand],
                min_choices=0, max_choices=len(hand), resume={"step": "put_down", "ctx": ctx, "e": e})
         return False

@@ -693,9 +693,8 @@ def _graveyard(plan: Any, pid: str) -> list[str]:
 
 
 def _ask(plan: Any, ctx: dict[str, Any], step: str, prompt: str, options: list[Any], least: int, most: int) -> bool:
-    from app.rules.plan import decide
-
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: {prompt}", options=options,
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: {prompt}", options=options,
            min_choices=least, max_choices=most, resume={"step": step, "ctx": ctx})
     return False
 

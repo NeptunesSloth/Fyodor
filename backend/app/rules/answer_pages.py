@@ -6,6 +6,11 @@ page at a time, the way ``graveyard_order`` pages its big orders.
   what is left fits one order question (a lone last card needs no question). Any order of all the cards can be built that way.
 * ``pick``: the player chooses exactly ``n`` options ("discard 300 cards"): pages of MAX_OPTION_IDS (the last one smaller), each among
   the options not chosen yet.
+* ``upto`` (``choose``, -- gaps E --): the player chooses between ``least`` and ``n`` options ("sacrifice any number of lands",
+  Scapeshift; "any number of cards from your hand"): "choose up to MAX_OPTION_IDS more, or none to finish", again and again among the
+  options not chosen yet. It ends when the player chooses fewer than a full page (none is "done"), reaches the maximum, or no option is
+  left; a page never asks for fewer than ``least`` still needs. Every page allows choosing nothing once ``least`` is met, which is what
+  the turn clock, the target dummy and the test opponent answer first, so they always end it.
 
 Only when every page is answered does the original step run, exactly as one answer would have run it (the same resume, the full option
 list, the full answer): one move, the same hides and the same notes, so what anyone else sees or learns is what the single question
@@ -46,6 +51,28 @@ def pick(plan: Plan, *, player: str, prompt: str, options: list[DecisionOption],
     _ask(plan, _request(plan, "pick", player, prompt, options, n, resume, kind), resume.get("ctx"))
 
 
+def choose(plan: Plan, *, player: str, kind: str, prompt: str, options: list[DecisionOption], resume: dict[str, Any],
+           min_choices: int = 1, max_choices: int = 1, source: Any = None, memory_key: str | None = None, memory_context: str = "",
+           display: dict[str, Any] | None = None, decider: str | None = None, blind: bool = False) -> None:
+    """``decide``, for a question whose answer may name more options than one answer can (``needs_pages``): then asked a page at a
+    time (``upto``), the site's ``resume`` receiving the whole answer. Any other question is ``decide``'s, exactly as it would ask it."""
+    if not needs_pages(kind, options, max_choices):
+        decide(plan, player=player, kind=kind, prompt=prompt, options=options, resume=resume, min_choices=min_choices,
+               max_choices=max_choices, source=source, memory_key=memory_key, memory_context=memory_context, display=display,
+               decider=decider, blind=blind)
+        return
+    request = _request(plan, "upto", player, prompt, options, max_choices, resume, kind)
+    request.update({"least": max(0, min_choices), "display": display, "decider": decider, "blind": blind,
+                    "source": source.id if source is not None else None})
+    _ask(plan, request, resume.get("ctx"))
+
+
+def needs_pages(kind: str, options: list[DecisionOption], max_choices: int) -> bool:
+    """Could an answer to this question have to name more than MAX_OPTION_IDS options? (A declaration is its own intent, not options.)"""
+    answerable = sum(1 for o in options if o.group != "seen")  # (the cards a player looked at, shown beside the options, are not answers)
+    return kind not in ("declare_attackers", "declare_blockers") and min(max_choices, answerable) > MAX_OPTION_IDS
+
+
 # The most of the question's own prompt a page keeps: its page words ("choose 250 now, the rest next", "(250 of 300 so far)") fit after it
 # within a prompt's 300 characters, so they are never cut off.
 PROMPT_KEPT = 200
@@ -66,6 +93,20 @@ def _ask(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
     remaining = [DecisionOption.model_validate(o) for o in request["options"] if o["id"] not in done]
     base: dict[str, Any] = {"step": STEP, "request": request, **({"ctx": ctx} if ctx is not None else {})}
     so_far = f" ({len(done)} of {request['n']} so far)" if done else ""
+    if request["mode"] == "upto":
+        answerable = [o for o in remaining if o.group != "seen"]
+        page = min(MAX_OPTION_IDS, request["n"] - len(done), len(answerable))
+        if page <= 0:
+            _finish(plan, request, ctx)
+            return
+        need = min(page, max(0, request["least"] - len(done)))
+        more = request["n"] - len(done) > page and len(answerable) > page
+        words = f"choose up to {page}{' more' if done else ''}" + (", then more" if more else "") + (" (none to finish)" if done and not need else "")
+        decide(plan, player=request["player"], kind=request["kind"], prompt=f"{request['prompt']}: {words}{so_far}", options=remaining,
+               min_choices=need, max_choices=page, resume={**base, "stage": "upto"}, display=request.get("display"),
+               source=plan.state.cards.get(request.get("source") or ""),
+               decider=request.get("decider"), blind=bool(request.get("blind")))
+        return
     if request["mode"] == "pick":
         left = request["n"] - len(done)
         if left <= 0:
@@ -113,7 +154,18 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
     if d.resume["stage"] == "select":
         _order(plan, request, ctx, [o for o in d.options if o.id in set(chosen)])
         return
-    request["done"] += chosen
+    if d.resume["stage"] == "upto":
+        from app.rules import effects
+
+        # (the answer so far checked as the whole answer is, effects.check_total_power: a page that breaks a total power cap or a party
+        # is refused, never an earlier page the player can no longer change)
+        effects.check_total_power(plan, paged_question(request, ctx), [*request["done"], *chosen])
+        request["done"] += chosen
+        if len(chosen) < d.max_choices:  # (fewer than a full page, none at all: the player is done)
+            _finish(plan, request, ctx)
+            return
+    else:
+        request["done"] += chosen
     _ask(plan, request, ctx)
 
 

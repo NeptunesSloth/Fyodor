@@ -302,7 +302,6 @@ def bruna_definition(ability: Any, ch: Any) -> dict[str, Any] | None:
 def bruna_put(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     from app.game.rules_state import DecisionOption
     from app.rules import attachments
-    from app.rules.plan import decide
 
     host = plan.state.cards.get(ctx.get("source_card") or "")
     me = ctx["controller"]
@@ -312,7 +311,8 @@ def bruna_put(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
             if "Aura" in plan.ch(plan.state.cards[c]).subtypes and attachments.host_problem(plan, plan.state.cards[c], host.id, me) is None]
     if not pool:
         return True
-    decide(plan, player=me, kind="choose_cards", prompt=f"{host.name}: put any number of Aura cards onto the battlefield attached to it",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=me, kind="choose_cards", prompt=f"{host.name}: put any number of Aura cards onto the battlefield attached to it",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Aura", card_id=c) for c in pool], min_choices=0, max_choices=len(pool),
            resume={"step": "bruna110j", "ctx": ctx, "host": host.id})
     return False

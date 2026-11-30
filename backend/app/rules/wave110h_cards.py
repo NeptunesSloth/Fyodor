@@ -922,11 +922,11 @@ def cyclone(plan: Any, ctx: Any, e: dict[str, Any]) -> bool:
 def feather_pick(plan: Any, ctx: Any, e: dict[str, Any], victims: list[str]) -> bool:
     from app.game.rules_state import DecisionOption
     from app.rules import targets
-    from app.rules.plan import decide
 
     if not victims:
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt="Feather: choose any number of other creatures the spell could target ({2} for each)",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt="Feather: choose any number of other creatures the spell could target ({2} for each)",
            options=[DecisionOption(id=v, label=targets.label(plan, v), card_id=v) for v in victims], min_choices=0, max_choices=len(victims),
            resume={"step": "feather110h", "ctx": ctx, "e": e})
     return False

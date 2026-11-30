@@ -50,7 +50,8 @@ def pay_untap(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     pool = sorted(selectors.candidates(plan, selectors.from_key(e["sel"]), pid, ctx.get("source_card")))
     if not pool:
         return True
-    effects.decide(plan, player=pid, kind="choose_cards",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=pid, kind="choose_cards",
                    prompt=f"{ctx.get('name') or 'It'}: choose tapped creatures to untap, paying {e['cost']} for each",
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Creature", card_id=c) for c in pool],
                    min_choices=0, max_choices=len(pool), resume={"step": STEP, "ctx": ctx, "e": e, "player": pid})

@@ -348,12 +348,13 @@ _PERMANENT_TYPES = frozenset({"Artifact", "Battle", "Creature", "Enchantment", "
 def winter(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """Winter: the graveyard is public (404.2), so the choice is asked whenever there is a card in it: any number, but the chosen cards must show four or
     more card types among them (205.2a; a wrong set is refused when answered)."""
-    from app.rules.effects import decide, zone_key
+    from app.rules.effects import zone_key
 
     gy = list(plan.state.zones.get(zone_key(ctx["controller"], "graveyard"), []))
     if not gy:
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt="Exile any number of cards from your graveyard with four or more card types among them",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt="Exile any number of cards from your graveyard with four or more card types among them",
            options=_cards_options(plan, gy), min_choices=0, max_choices=len(gy), resume={"step": "winter110l", "ctx": ctx, "stage": "exile"})
     return False
 
@@ -457,7 +458,8 @@ def _caves_next(plan: Plan, ctx: Context, picks: list[tuple[str, str]], todo: li
             return False
     if not picks:
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt="Put an additional counter of the chosen kind on which permanents?",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt="Put an additional counter of the chosen kind on which permanents?",
            options=[DecisionOption(id=c, label=f"{plan.state.cards[c].name or 'Permanent'} ({k})", card_id=c) for c, k in picks],
            min_choices=0, max_choices=len(picks), resume={"step": "caves110l", "ctx": ctx, "stage": "put", "picks": picks})
     return False

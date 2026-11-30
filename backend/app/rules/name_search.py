@@ -153,7 +153,6 @@ def _library_banned(plan: Plan, searcher: str, ctx: Context) -> bool:
 
 
 def search(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
-    from app.rules.effects import decide
 
     if (subject := _subject(plan, ctx, e)) is None:
         return True  # (the object is not known any more: nothing is searched for)
@@ -165,7 +164,8 @@ def search(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if not banned:
         prohibitions.note_search(plan, me, pid)  # -- most-played cards (wave 43B) -- "Whenever an opponent searches their library"
     found = _matches(plan, name, pid, not banned, prohibitions.search_depth(plan, me))
-    decide(plan, player=me, kind="choose_cards", prompt=f"{ctx.get('name') or 'Search'}: search {plan.name(pid)}'s graveyard, hand, "
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=me, kind="choose_cards", prompt=f"{ctx.get('name') or 'Search'}: search {plan.name(pid)}'s graveyard, hand, "
            f"and library for cards named {name}", options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c)
                                                          for c in found],
            min_choices=0, max_choices=min(len(found), e.get("max") or len(found)),

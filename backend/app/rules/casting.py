@@ -40,6 +40,7 @@ from app.game.rules_state import (
 from app.game.state import ALL, STACK, CardInstance, GameState, zone_key
 from app.rules import (
     alt_costs,
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
     attachments,
     cost_changes,
     cost_payment,
@@ -894,7 +895,7 @@ def ask_targets(plan: Plan, player: str, found: Any, specs: list[dict[str, Any]]
         _, g, options, lo, hi = found.ask
         count = str(lo) if lo == hi else f"up to {hi}" if lo == 0 else f"{lo} to {hi}"
         cut = f" (the rules allow up to {found.capped}, but at most {hi} targets can be chosen at once)" if found.capped else ""  # (wave 29C)
-        decide(plan, player=player, kind="choose_cards",
+        answer_pages.choose(plan, player=player, kind="choose_cards",
                prompt=f"Choose {count} target{'s' if hi != 1 else ''} for {what}" + (f" (group {g + 1} of {len(specs)})" if many else "") + cut,
                options=[DecisionOption(id=x, label=target_label(plan, x), card_id=x if x in plan.state.cards else None)
                         for x in options],
@@ -1015,7 +1016,7 @@ def choose_modes(plan: Plan, a: A.CastSpell | A.ActivateAbility, definition: dic
         raise ActionError(f"{what} has no mode you can choose")
     per = hi if repeat else 1  # "You may choose the same mode more than once": each mode offered N times
     opp = getattr(a, "chooser110f", None) if modal.get("chooser") else None  # -- wave 110F -- 700.2e: an opponent chooses
-    decide(plan, player=opp or plan.actor, kind="choose_cards",
+    answer_pages.choose(plan, player=opp or plan.actor, kind="choose_cards",
            prompt=f"Choose {lo if lo == hi else f'{lo} to {hi}'} mode{'s' if hi > 1 else ''} for {what}",
            options=[DecisionOption(id=f"{i}:{k}", label=modes[i]["text"][:120]) for i in allowed for k in range(per)],
            min_choices=lo, max_choices=hi, resume=_announcing(plan, "cast_modes_opp110f" if opp else "cast_modes", a, **({"caster": plan.actor} if opp else {})))
@@ -2463,7 +2464,7 @@ def ask_sources(plan: Plan, cost: M.ManaCost, what: str, resume: dict[str, Any])
     sources = [s for s in mana_sources(plan.state, plan.actor, plan.info) if s.card_id not in exclude]
     options = [DecisionOption(id=s.card_id, label=plan.state.cards[s.card_id].name or "Source", card_id=s.card_id)
                for s in sources]
-    decide(plan, player=plan.actor, kind="choose_cards",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
            prompt=f"Choose the mana sources to pay {cost.text()} for {what} (your mana pool is used first)",
            options=options, min_choices=0, max_choices=max(len(options), 0),
            resume={**resume, "step": "payment_sources"})
@@ -5115,7 +5116,7 @@ def crew(plan: Plan, card: CardInstance, ch: Characteristics, a: A.ActivateAbili
     if sum(crew_power_of(c) for c in candidates) < n and not pws:
         raise ActionError(f"{ch.name}: you don't control untapped creatures with total power {n} or greater")
     if a.crew is None:
-        decide(plan, player=plan.actor, kind="choose_cards", prompt=f"{kind.capitalize()} {n}: tap creatures with total power {n} or greater",
+        answer_pages.choose(plan, player=plan.actor, kind="choose_cards", prompt=f"{kind.capitalize()} {n}: tap creatures with total power {n} or greater",
                options=[DecisionOption(id=c, label=f"{plan.state.cards[c].name} ({crew_power_of(c)})", card_id=c)
                         for c in candidates] + [DecisionOption(id=c, label=f"Remove a loyalty counter from {plan.state.cards[c].name}", card_id=c) for c in pws],
                min_choices=1, max_choices=len(candidates) + len(pws),
@@ -5397,7 +5398,7 @@ def _ask_table_optional(plan: Plan, a: A.CastSpell, card: CardInstance, ch: Char
     offers = [o for o in optional_castable(plan.state, plan.actor, card, plan.info) if o.get("face") in (None, a.face)]
     if not offers:
         return False
-    decide(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (601.2b)",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (601.2b)",
            options=[DecisionOption(id=o["id"], label=o["label"]) for o in offers], min_choices=0, max_choices=len(offers),
            resume=_announcing(plan, "free_optional", a, card_object=plan.oid(card)), source=card)
     return True
@@ -5411,7 +5412,7 @@ def announce_free_optional(plan: Plan, a: A.CastSpell, card: CardInstance, ch: C
     offers = free_optional_offers(plan, card, ch)
     if not offers:
         return False
-    decide(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (118.9d, 601.2b)",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (118.9d, 601.2b)",
            options=[DecisionOption(id=i, label=text) for i, text in offers], min_choices=0, max_choices=len(offers),
            resume=_announcing(plan, "free_optional", a, card_object=plan.oid(card)), source=card)
     return True

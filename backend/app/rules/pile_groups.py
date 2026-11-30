@@ -428,7 +428,8 @@ def _run(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
         elif len(grp["piles"]) == n - 1:  # the last pile is what is left (700.3a)
             grp["piles"].append(rest)
         else:
-            decide(plan, player=split_by, kind="choose_cards",
+            from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+            answer_pages.choose(plan, player=split_by, kind="choose_cards",
                    prompt=f"{ctx.get('name') or 'Piles'}: separate {plan.name(grp['owner']) + chr(39) + 's ' if e.get('who') else ''}{e['say']} into "
                           f"{'two' if n == 2 else 'three'} piles — choose the {'first' if not grp['piles'] else 'second'} pile (a pile may be empty)",
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in rest],

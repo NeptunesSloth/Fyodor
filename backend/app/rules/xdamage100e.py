@@ -1048,13 +1048,13 @@ def pick_any(plan: Any, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     """"You may have any number of them …": the controller picks any number of the objects ``from`` names still on the battlefield (bound as)."""
     from app.game.rules_state import DecisionOption
     from app.rules import context, effects
-    from app.rules.plan import decide
 
     cards = [c for c in effects._cards(plan, ctx, e["from"]) if plan.state.cards[c].zone.endswith(":battlefield")]
     if not cards:
         context.bind_objects(plan, ctx, e["as"], [])
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose any number of them",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose any number of them",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Creature", card_id=c) for c in cards], min_choices=0,
            max_choices=len(cards), resume={"step": "pick_any100e", "ctx": ctx, "e": e})
     return False

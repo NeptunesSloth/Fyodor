@@ -4,8 +4,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 from app.game.rules_state import DecisionOption
-from app.rules import cost_payment, costs
-from app.rules.plan import decide
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    cost_payment,
+    costs,
+)
 
 if TYPE_CHECKING:
     from app.game.state import CardInstance
@@ -51,7 +54,7 @@ def choose(plan: Plan, ctx: dict[str, Any], opt: dict[str, Any], cost: AbilityCo
         return []  # The ordinary final validation declines the now-unpayable cost.
     if len(set(tokens.values())) == 1 or len(tokens) == comp.amount:
         return list(tokens)[:comp.amount]
-    decide(plan, player=opt['payer'], kind='choose_cards',
+    answer_pages.choose(plan, player=opt['payer'], kind='choose_cards',
            prompt=f"{ctx.get('name') or 'It'}: choose a counter to remove, or none to decline",
            options=[DecisionOption(id=t, label=f"{kind} counter on {source.name or 'it'}", card_id=cid)
                     for t, (cid, kind) in tokens.items()], min_choices=0, max_choices=comp.amount,

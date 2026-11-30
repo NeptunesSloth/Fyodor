@@ -14,8 +14,10 @@ import re
 from typing import TYPE_CHECKING, Any
 
 from app.game.rules_state import DecisionOption
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
 from app.rules.oracle import AbilityText
-from app.rules.plan import decide
 
 if TYPE_CHECKING:
     from app.game.state import CardInstance
@@ -64,7 +66,7 @@ def ask(plan: Plan, attackers: list[CardInstance]) -> bool:
     able = [c for c in attackers if _exertable(plan, c) and not _already_exerted(plan, c)]
     if not able:
         return False
-    decide(plan, player=plan.active, kind="choose_cards",
+    answer_pages.choose(plan, player=plan.active, kind="choose_cards",
            prompt="Exert any of these creatures as they attack? (701.43d: they won't untap during your next untap step)",
            options=[DecisionOption(id=c.id, label=c.name or "Creature", card_id=c.id) for c in able],
            min_choices=0, max_choices=len(able),

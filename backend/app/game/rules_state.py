@@ -87,9 +87,10 @@ PAGES_STEP = "answer_pages"
 
 
 def paged_question(request: dict[str, Any], ctx: Any, *, id: str = PAGES_STEP, decider: str | None = None, blind: bool = False) -> Decision:
-    """The one question a paged ``request`` stands for: its own step and resume (with the pages' ``ctx``), every option, min = max = n."""
+    """The one question a paged ``request`` stands for: its own step and resume (with the pages' ``ctx``), every option, min = max = n
+    (an "up to" question, -- gaps E --: min ``least``, max n)."""
     return Decision(id=id, player=request["player"], kind=request["kind"], prompt=request["prompt"],
-                    options=[DecisionOption.model_validate(o) for o in request["options"]], min_choices=request["n"],
+                    options=[DecisionOption.model_validate(o) for o in request["options"]], min_choices=request.get("least", request["n"]),
                     max_choices=request["n"], resume={**request["final"], **({"ctx": ctx} if ctx is not None else {})},
                     decider=decider, blind=blind)
 

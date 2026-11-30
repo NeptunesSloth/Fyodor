@@ -391,7 +391,6 @@ def keep_hand(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
 
 
 def _ask_keep(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
-    from app.rules.plan import decide
 
     k = ctx["keep"]
     while k["i"] < len(k["order"]):
@@ -401,7 +400,8 @@ def _ask_keep(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
             k["i"] += 1
             continue
         n = min(int(e["n"]), len(hand))
-        decide(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Choose'}: choose up to {e['n']} cards in your hand; the rest are shuffled into your library",
+        from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+        answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Choose'}: choose up to {e['n']} cards in your hand; the rest are shuffled into your library",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand], min_choices=0, max_choices=n,
                resume={"step": "gc_keep", "ctx": ctx, "e": e, "rest": [], "picked": []})
         return False
@@ -438,7 +438,6 @@ def typed_return(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
 def _ask_return(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     from app.rules import characteristics as chars
     from app.rules.effects import _return_cards
-    from app.rules.plan import decide
 
     r = ctx["ret"]
     ballots = dict(ctx["gc"][e["as"]]["ballots"])
@@ -448,7 +447,8 @@ def _ask_return(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
         if not mine or pid not in plan.live():
             r["i"] += 1
             continue
-        decide(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Choose'}: return any number of {ballots[pid]} cards from your graveyard to your hand",
+        from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+        answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Choose'}: return any number of {ballots[pid]} cards from your graveyard to your hand",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in mine], min_choices=0, max_choices=len(mine),
                resume={"step": "gc_return", "ctx": ctx, "e": e, "rest": [], "picked": []})
         return False

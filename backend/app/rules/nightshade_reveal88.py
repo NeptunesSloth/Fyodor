@@ -5,7 +5,10 @@ from typing import Any
 
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption, ObjectRef
-from app.rules.plan import Plan, decide
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
+from app.rules.plan import Plan
 
 TEXT = 'you may reveal X black cards in your hand. If you do, target creature gets -X/-X until end of turn.'
 
@@ -30,7 +33,7 @@ def begin(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     stack = context.ref_of(plan, ctx['stack_id'])
     if stack is None or stack.zone != 'stack':
         raise ActionError('The original Nightshade trigger is no longer resolving')
-    decide(plan, player=ctx['controller'], kind='choose_cards', prompt='Nightshade Assassin: reveal any number of black cards',
+    answer_pages.choose(plan, player=ctx['controller'], kind='choose_cards', prompt='Nightshade Assassin: reveal any number of black cards',
            options=[DecisionOption(id=r.card, label=plan.ch(plan.state.cards[r.card]).name or 'Card', card_id=r.card) for r in rows],
            min_choices=0, max_choices=len(rows), resume={'step': 'nightshade_reveal88', 'ctx': ctx,
            'stack': stack.model_dump(mode='json'), 'rows': [r.model_dump(mode='json') for r in rows]})
