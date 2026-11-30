@@ -3,6 +3,7 @@ import copy
 import pickle
 from typing import Any
 
+import pytest
 from pydantic import BaseModel
 
 from app.game import version as v
@@ -239,7 +240,8 @@ def test_track_copies_a_plain_container_and_recurses():
     assert t is not raw and type(raw) is list and type(raw[1]) is list  # the plain one is left alone
     assert type(t) is v.TList and t.kind == v.WATCHED and t == raw
     assert type(t[1]) is v.TList and type(t[1][1]) is v.TDict and type(t[1][1]["a"]) is v.TList and t[1][1]["a"].kind == v.WATCHED
-    assert type(t[2]) is tuple and type(t[2][1]) is list  # a tuple's contents are left alone
+    assert type(t[2]) is tuple and type(t[2][1]) is v.TList and t[2][1].kind == v.WATCHED  # a tuple is rebuilt with its members
+    assert raw[2][1] is not t[2][1] and type(raw[2][1]) is list
     assert type(t[3]) is v.TSet
     assert v.track(5, v.LOUD) == 5 and v.track("x", v.LOUD) == "x" and v.track(None, v.LOUD) is None
 
@@ -316,23 +318,23 @@ def test_failed_removal_from_empty_needs_no_bump():
     assert still(lambda: (d.pop("x", None), s.discard(1), t.clear(), d.clear(), s.clear()))
 
 
-LIST_MUTATING = {"append", "extend", "insert", "pop", "remove", "clear", "sort", "reverse", "__setitem__", "__delitem__",
+LIST_MUTATING = {"__init__", "append", "extend", "insert", "pop", "remove", "clear", "sort", "reverse", "__setitem__", "__delitem__",
                  "__iadd__", "__imul__"}
 LIST_READS = {"__add__", "__class__", "__class_getitem__", "__contains__", "__delattr__", "__dir__", "__doc__", "__eq__",
-              "__format__", "__ge__", "__getattribute__", "__getitem__", "__getstate__", "__gt__", "__hash__", "__init__",
+              "__format__", "__ge__", "__getattribute__", "__getitem__", "__getstate__", "__gt__", "__hash__",
               "__init_subclass__", "__iter__", "__le__", "__len__", "__lt__", "__mul__", "__ne__", "__new__", "__reduce__",
               "__reduce_ex__", "__repr__", "__reversed__", "__rmul__", "__setattr__", "__sizeof__", "__str__",
               "__subclasshook__", "copy", "count", "index"}
-DICT_MUTATING = {"__setitem__", "__delitem__", "pop", "popitem", "clear", "update", "setdefault", "__ior__"}
+DICT_MUTATING = {"__init__", "__setitem__", "__delitem__", "pop", "popitem", "clear", "update", "setdefault", "__ior__"}
 DICT_READS = {"__class__", "__class_getitem__", "__contains__", "__delattr__", "__dir__", "__doc__", "__eq__", "__format__",
-              "__ge__", "__getattribute__", "__getitem__", "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__",
+              "__ge__", "__getattribute__", "__getitem__", "__getstate__", "__gt__", "__hash__", "__init_subclass__",
               "__iter__", "__le__", "__len__", "__lt__", "__ne__", "__new__", "__or__", "__reduce__", "__reduce_ex__",
               "__repr__", "__reversed__", "__ror__", "__setattr__", "__sizeof__", "__str__", "__subclasshook__", "copy",
               "fromkeys", "get", "items", "keys", "values"}
-SET_MUTATING = {"add", "clear", "discard", "pop", "remove", "update", "difference_update", "intersection_update",
+SET_MUTATING = {"__init__", "add", "clear", "discard", "pop", "remove", "update", "difference_update", "intersection_update",
                 "symmetric_difference_update", "__ior__", "__iand__", "__isub__", "__ixor__"}
 SET_READS = {"__and__", "__class__", "__class_getitem__", "__contains__", "__delattr__", "__dir__", "__doc__", "__eq__",
-             "__format__", "__ge__", "__getattribute__", "__getstate__", "__gt__", "__hash__", "__init__", "__init_subclass__",
+             "__format__", "__ge__", "__getattribute__", "__getstate__", "__gt__", "__hash__", "__init_subclass__",
              "__iter__", "__le__", "__len__", "__lt__", "__ne__", "__new__", "__or__", "__rand__", "__reduce__",
              "__reduce_ex__", "__repr__", "__ror__", "__rsub__", "__rxor__", "__setattr__", "__sizeof__", "__str__", "__sub__",
              "__subclasshook__", "__xor__", "copy", "difference", "intersection", "isdisjoint", "issubset", "issuperset",
@@ -417,3 +419,230 @@ def test_a_model_inside_a_dict_of_lists_follows_its_place():
     h = Holder()
     assert moved(lambda: h.rows.setdefault("r", []).append([1]))
     assert type(h.rows["r"][0]) is v.TList and moved(lambda: h.rows["r"][0].append(2))
+
+
+# -- review fixes --
+
+def test_text_is_the_plain_containers_text():
+    for raw in ({"x"}, set(), [1, [2]], [], {"a": [1]}, {}):
+        t = v.track(raw, v.LOUD)
+        assert repr(t) == repr(raw) and str(t) == str(raw) and f"{t}" == f"{raw}"
+
+
+def test_init_on_a_tracking_container_bumps_and_wraps():
+    t = v.track([1], v.IGNORED)
+    assert moved(lambda: t.__init__([[2]]), v.IGNORED) and t == [[2]]  # type: ignore[misc]
+    assert type(t[0]) is v.TList and t[0].kind == v.IGNORED
+    d = v.track({}, v.LOUD)
+    assert moved(lambda: d.__init__({"a": [1]})) and type(d["a"]) is v.TList  # type: ignore[misc]
+    s = v.track({1}, v.LOUD)
+    assert moved(lambda: s.__init__({2})) and s == {2}  # type: ignore[misc]
+
+
+def test_direct_construction_gives_a_loud_tracking_container():
+    """Built directly (``TList(...)``, ``type(x)(...)``, ``TDict.fromkeys``): LOUD, contents tracked, no bump; never silent."""
+    out: list[Any] = []
+    assert still(lambda: out.extend([v.TList([[1]]), v.TDict({"a": [1]}, b=[2]), v.TSet({1}),
+                                     type(v.track([], v.IGNORED))([3]), v.TDict.fromkeys("ab", [])]))
+    lst, d, s, other, keys = out
+    for t in out:
+        assert t.kind == v.LOUD and moved(lambda t=t: t.clear())  # type: ignore[misc]
+    assert type(lst) is v.TList and lst == [] and type(d) is v.TDict and type(keys) is v.TDict
+    lst2 = v.TList([[1]])
+    assert type(lst2[0]) is v.TList and moved(lambda: lst2[0].append(2))
+    d2 = v.TDict({"a": [1]}, b=[2])
+    assert type(d2["a"]) is v.TList and type(d2["b"]) is v.TList
+
+
+def test_bump_comes_after_the_change():
+    t = v.track([], v.LOUD)
+    seen: list[Any] = []
+    real = v._next
+
+    def spy() -> int:
+        seen.append(list(t))
+        return real()
+
+    v._next = spy
+    try:
+        t.append(1)
+        t.extend([2])
+        t.sort(key=lambda x: -x)
+    finally:
+        v._next = real
+    assert seen == [[1], [1, 2], [2, 1]]
+
+
+def test_a_failing_sort_still_bumps():
+    t = v.track([3, 1, "x", 2], v.LOUD)
+    before = v.stamp(v.LOUD)
+    with pytest.raises(TypeError):
+        t.sort()
+    assert v.stamp(v.LOUD) != before
+
+
+def test_a_set_update_failing_midway_still_bumps():
+    s = v.track(set(), v.LOUD)
+
+    def items() -> Any:
+        yield 1
+        raise RuntimeError
+
+    before = v.stamp(v.LOUD)
+    with pytest.raises(RuntimeError):
+        s.update(items())
+    assert 1 in s and v.stamp(v.LOUD) != before
+
+
+class Table(v.Tracked):
+    cards: list[int] = []
+
+
+v.root(Table)
+
+
+def test_a_root_is_never_made_quieter():
+    table = Table()
+    h = Holder()
+    h.hush.append(table)  # type: ignore[arg-type]
+    assert moved(lambda: table.cards.append(1), v.LOUD) and moved(lambda: setattr(table, "cards", [2]), v.LOUD)
+    assert moved(lambda: table.cards.append(3), v.LOUD)
+    copied = pickle.loads(pickle.dumps(table))
+    h.hush.append(copied)
+    assert moved(lambda: copied.cards.append(1), v.LOUD)
+
+
+def test_tuples_are_claimed_through():
+    h = Holder()
+    item = Item()
+    h.rows = {"r": [[1]]}
+    m = M()
+    t = v.track((item, [1], (2, [3]), "s"), v.IGNORED)
+    assert type(t) is tuple and t[0] is item and type(t[1]) is v.TList and type(t[2][1]) is v.TList
+    assert t[1].kind == v.IGNORED and not moved(lambda: setattr(item, "flag", True), v.LOUD)
+    plain = (1, "a")
+    assert v.track(plain, v.LOUD) is plain
+    m.xs = [(1, [2])]  # type: ignore[list-item]
+    inner = m.xs[0][1]  # type: ignore[index]
+    assert type(inner) is v.TList and moved(lambda: inner.append(3))
+
+
+def test_other_container_types_are_refused():
+    import collections
+    for bad in (collections.defaultdict(list), collections.Counter("ab"), collections.OrderedDict(), collections.deque()):
+        try:
+            v.track(bad, v.LOUD)
+        except TypeError:
+            continue
+        if isinstance(bad, collections.deque):  # (not a list/dict/set: stored as is)
+            continue
+        raise AssertionError(f"{type(bad).__name__} was tracked")
+    m = M()
+    try:
+        m.d = collections.defaultdict(list)  # type: ignore[assignment]
+    except TypeError:
+        pass
+    else:
+        raise AssertionError("a defaultdict was stored")
+
+
+def test_a_list_holding_itself_is_refused():
+    a: list[Any] = [1]
+    a.append(a)
+    try:
+        v.track(a, v.LOUD)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("tracked a list that holds itself")
+    b: dict[str, Any] = {}
+    b["me"] = [b]
+    try:
+        v.track(b, v.LOUD)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError("tracked a dict that holds itself")
+
+
+def test_shadow_catches_a_write_to_the_stored_original(monkeypatch: Any):
+    monkeypatch.setattr(v, "SHADOW", True)
+    v.forget_originals()
+    m = M()
+    lst: list[int] = []
+    m.xs = lst
+    v.check_originals()  # a normal store
+    lst.append(1)  # ... lost: m.xs is a copy
+    try:
+        v.check_originals()
+    except v.Missed as e:
+        assert "[1]" in str(e) and "[]" in str(e)
+    else:
+        raise AssertionError("the write to the original was not seen")
+    v.forget_originals()
+    d: dict[str, list[str]] = {"a": []}
+    m.d = d
+    d["a"].append("x")  # the inner list was copied as well
+    try:
+        v.check_originals()
+    except v.Missed:
+        pass
+    else:
+        raise AssertionError("the write to the inner original was not seen")
+    v.forget_originals()
+
+
+def test_shadow_checks_a_pair_when_it_falls_off(monkeypatch: Any):
+    monkeypatch.setattr(v, "SHADOW", True)
+    monkeypatch.setattr(v, "_ORIGINALS_MAX", 2)
+    v.forget_originals()
+    first: list[int] = []
+    v.track(first, v.LOUD)
+    first.append(1)
+    v.track([], v.LOUD)
+    try:
+        v.track([], v.LOUD)
+    except v.Missed:
+        pass
+    else:
+        raise AssertionError("the oldest pair fell off unchecked")
+    v.forget_originals()
+
+
+def test_shadow_off_records_nothing(monkeypatch: Any):
+    monkeypatch.setattr(v, "SHADOW", False)
+    v.forget_originals()
+    lst: list[int] = []
+    M().xs = lst
+    lst.append(1)
+    v.check_originals()
+    assert len(v._originals) == 0
+
+
+def test_alias_taken_before_placement():
+    h = Holder()
+    item = Item()
+    alias = item.tags
+    h.hush.append(item)
+    assert alias.kind == v.IGNORED
+    other = Item()
+    h.loud.append(other)
+    other.tags = alias
+    assert other.tags is alias and moved(lambda: alias.append("x"), v.LOUD)
+
+
+def test_one_list_in_a_quiet_and_a_loud_field_is_loud():
+    for first, second in (("q", "xs"), ("xs", "q")):
+        m = v.track(M(), v.LOUD)
+        setattr(m, first, [1])
+        shared = getattr(m, first)
+        setattr(m, second, shared)
+        assert m.q is m.xs and shared.kind == v.LOUD and moved(lambda shared=shared: shared.append(2), v.LOUD)
+
+
+def test_delattr_bumps_the_fields_kind():
+    m = M()
+    assert moved(lambda: delattr(m, "n"), v.LOUD)
+    assert not moved(lambda: delattr(m, "q"), v.LOUD)
+    m2 = M()
+    assert moved(lambda: delattr(m2, "q"), v.IGNORED)

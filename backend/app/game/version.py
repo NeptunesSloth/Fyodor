@@ -7,22 +7,26 @@ A cached answer kept with ``stamp(...)`` still holds while the stamp is the same
 - ``IGNORED``: writes no kept answer depends on (``plan.MARK_IGNORES``, ``GameState.log``).
 
 Every bump draws the next number of one ``itertools.count``, so a stamp never comes back: a copy, a rebuilt table or another game
-in the same process can only make a cached answer miss, never hit stale.
+in the same process can only make a cached answer miss, never hit stale. A bump comes after the change it reports (a reader never
+pairs the new stamp with the old contents).
 
 The state reports its own writes: models subclass ``Tracked`` (assigning a field bumps) and their list/dict/set values are
-``TList``/``TDict``/``TSet`` (every mutating method bumps). They compare, serialise and dump as plain lists/dicts/sets.
+``TList``/``TDict``/``TSet`` (every mutating method bumps). They compare, print, serialise and dump as plain lists/dicts/sets.
+Storing a plain list/dict/set stores a tracking *copy* (``track``): a write to the original afterwards is lost; shadow mode
+(``SHADOW``) remembers the originals and ``check_originals`` reports such a write.
 
-Kinds by place: a field registered with ``quiet`` bumps its kind, and so does everything held in it (containers, and the models in
-them, which take the kind of their place for their own writes). A container or model held in several places takes the loudest of
-them (lower value wins) and never gets quieter again, with one exception: a model built outside any table (fresh, never placed) bumps
-``LOUD`` until its first place, which then sets its kind and that of what it holds (``via``: what a fresh model's place decides). A
-copy (``copy``, ``model_copy``, pickle) keeps the kinds of what it copies. Building or copying never bumps; putting the result into
-a table does.
+Kinds by place: a field registered with ``quiet`` bumps its kind, and so does everything held in it (containers, tuples' members,
+and the models in them, which take the kind of their place for their own writes). A container or model held in several places
+takes the loudest of them (lower value wins) and never gets quieter again, with one exception: a model built outside any table
+(fresh, never placed) bumps ``LOUD`` until its first place, which then sets its kind and that of what it holds (``via``: what a
+fresh model's place decides). A ``root`` class (the table) is always LOUD, wherever it is put. A copy (``copy``, ``model_copy``,
+pickle) keeps the kinds of what it copies. Building or copying never bumps; putting the result into a table does.
 """
 from __future__ import annotations
 
 import itertools
 import os
+from collections import deque
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any, ClassVar, SupportsIndex
 
@@ -54,72 +58,124 @@ def stamp(*kinds: int) -> tuple[int, ...]:
     return tuple(_now[k] for k in kinds)
 
 
+# -- shadow mode: writes to an original after its tracking copy was stored --
+
+_ORIGINALS_MAX = 4096
+_originals: deque[tuple[Any, Any]] = deque()  # (original, its contents when copied: a shallow copy); filled only in SHADOW
+
+
+def _remember(original: Any) -> None:
+    if len(_originals) >= _ORIGINALS_MAX:
+        _check(_originals.popleft())
+    _originals.append((original, original.copy()))
+
+
+def _check(pair: tuple[Any, Any]) -> None:
+    original, then = pair
+    if original != then:
+        raise Missed(f"a {type(original).__name__} was changed after a tracking copy of it was stored (the change is lost): "
+                     f"copied {repr(then)[:200]}, now {repr(original)[:200]}")
+
+
+def check_originals() -> None:
+    """Shadow mode: raise ``Missed`` if a plain list/dict/set copied into the state (the last ``_ORIGINALS_MAX``) was changed
+    since (a write that went to the original, not to the state: ``lst = []; m.xs = lst; lst.append(1)``)."""
+    for pair in _originals:
+        _check(pair)
+
+
+def forget_originals() -> None:
+    _originals.clear()
+
+
 # -- the containers --
 
-_list_append, _list_extend, _list_insert, _list_setitem = list.append, list.extend, list.insert, list.__setitem__
-_dict_setitem, _dict_update = dict.__setitem__, dict.update
+_list_new, _list_init, _list_append, _list_extend, _list_insert, _list_setitem = (
+    list.__new__, list.__init__, list.append, list.extend, list.insert, list.__setitem__)
+_dict_new, _dict_init, _dict_setitem, _dict_update = dict.__new__, dict.__init__, dict.__setitem__, dict.update
+_set_new, _set_init = set.__new__, set.__init__
 
 
-def _make(cls: type[Any], data: Any, kind: int, via: int = 0) -> Any:
-    """A tracking container of ``cls`` holding ``data`` as is, without a bump.
-    (The containers have no ``__init__`` of their own: building one is C-level. One built directly, not through here or ``track``,
-    has no ``kind`` and fails on its first change.)"""
-    t = cls(data)
-    t.kind = kind
-    t.via = via
+def _restore_list(data: list[Any], kind: int) -> TList:
+    """Unpickling and copies: the container as it was (``data`` already tracks), no bump, one call per container."""
+    t = _list_new(TList)
+    t.kind, t.via = kind, 0
+    _list_init(t, data)
     return t
 
 
-# pickle, copy and deepcopy rebuild a container as ``cls(plain copy)`` (C-level) and set its slots from one of these shared
-# states (C-level when unpickling; pickled once per dump, the memo refers back to it): no Python call per element or container.
-_STATES = tuple((None, {"kind": k, "via": 0}) for k in (LOUD, WATCHED, IGNORED))
+def _restore_dict(data: dict[Any, Any], kind: int) -> TDict:
+    t = _dict_new(TDict)
+    t.kind, t.via = kind, 0
+    _dict_init(t, data)
+    return t
+
+
+def _restore_set(data: set[Any], kind: int) -> TSet:
+    t = _set_new(TSet)
+    t.kind, t.via = kind, 0
+    _set_init(t, data)
+    return t
 
 
 class TList(list[Any]):
-    """A list that bumps ``kind`` on every change and tracks what it stores. Build with ``track``."""
+    """A list that bumps ``kind`` after every change and tracks what it stores. Built directly (``TList(...)``): LOUD, its
+    contents tracked; ``track`` gives it the kind of its place."""
     __slots__ = ("kind", "via")
     kind: int  # the kind its changes bump
     via: int  # (see ``_claim``)
 
+    def __init__(self, data: Iterable[Any] = (), /) -> None:
+        try:
+            kind = self.kind
+        except AttributeError:  # a new one
+            self.kind, self.via = LOUD, 0
+            _list_init(self, _items(data, LOUD, 0))
+            return
+        try:  # (``t.__init__(...)`` on one in use: a change like any other)
+            _list_init(self, _items(data, kind, self.via))
+        finally:
+            _now[kind] = _next()
+
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
-        return TList, (list(self),), _STATES[self.kind]
+        return _restore_list, (list(self), self.kind)
 
     def append(self, x: Any) -> None:
-        _now[self.kind] = _next()
         if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
             x = _claim(x, self.kind, self.via)
         _list_append(self, x)
+        _now[self.kind] = _next()
 
     def extend(self, values: Iterable[Any]) -> None:
-        _now[self.kind] = _next()
         _list_extend(self, _items(values, self.kind, self.via))
+        _now[self.kind] = _next()
 
     def __iadd__(self, values: Iterable[Any]) -> TList:  # type: ignore[misc]
         self.extend(values)
         return self
 
     def __imul__(self, n: SupportsIndex) -> TList:
-        _now[self.kind] = _next()
         list.__imul__(self, n)
+        _now[self.kind] = _next()
         return self
 
     def insert(self, index: SupportsIndex, x: Any) -> None:
-        _now[self.kind] = _next()
         if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
             x = _claim(x, self.kind, self.via)
         _list_insert(self, index, x)
+        _now[self.kind] = _next()
 
     def __setitem__(self, index: Any, x: Any) -> None:
-        _now[self.kind] = _next()
         if type(index) is slice:
             x = _items(x, self.kind, self.via)
         elif x.__class__ not in _LEAVES and isinstance(x, _DEEP):
             x = _claim(x, self.kind, self.via)
         _list_setitem(self, index, x)
+        _now[self.kind] = _next()
 
     def __delitem__(self, index: Any) -> None:
-        _now[self.kind] = _next()
         list.__delitem__(self, index)
+        _now[self.kind] = _next()
 
     def pop(self, index: SupportsIndex = -1) -> Any:
         x = list.pop(self, index)
@@ -132,46 +188,59 @@ class TList(list[Any]):
 
     def clear(self) -> None:
         if self:
-            _now[self.kind] = _next()
             list.clear(self)
+            _now[self.kind] = _next()
 
     def sort(self, *, key: Any = None, reverse: bool = False) -> None:
-        _now[self.kind] = _next()
-        list.sort(self, key=key, reverse=reverse)
+        try:  # (a key or a comparison that raises leaves the list part sorted)
+            list.sort(self, key=key, reverse=reverse)
+        finally:
+            _now[self.kind] = _next()
 
     def reverse(self) -> None:
-        _now[self.kind] = _next()
         list.reverse(self)
+        _now[self.kind] = _next()
 
 
 class TDict(dict[Any, Any]):
-    """A dict that bumps ``kind`` on every change and tracks the values it stores. Build with ``track``."""
+    """A dict that bumps ``kind`` after every change and tracks the values it stores. Built directly: LOUD, values tracked."""
     __slots__ = ("kind", "via")
     kind: int  # the kind its changes bump
     via: int  # (see ``_claim``)
 
+    def __init__(self, data: Any = (), /, **kwargs: Any) -> None:
+        try:
+            kind = self.kind
+        except AttributeError:  # a new one
+            self.kind, self.via = LOUD, 0
+            _dict_init(self, _values(dict(data, **kwargs), LOUD, 0))
+            return
+        try:  # (dict.__init__ on one in use adds to it, like ``update``)
+            _dict_update(self, _values(dict(data, **kwargs), kind, self.via))
+        finally:
+            _now[kind] = _next()
+
+    @classmethod
+    def fromkeys(cls, keys: Iterable[Any], value: Any = None, /) -> TDict:
+        """Built like ``TDict(...)``: LOUD, no bump (each key gets its own tracking copy of a list/dict/set ``value``)."""
+        return cls(dict.fromkeys(keys, value))
+
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
-        return TDict, (dict(self),), _STATES[self.kind]
+        return _restore_dict, (dict(self), self.kind)
 
     def __setitem__(self, key: Any, x: Any) -> None:
-        _now[self.kind] = _next()
         if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
             x = _claim(x, self.kind, self.via)
         _dict_setitem(self, key, x)
+        _now[self.kind] = _next()
 
     def __delitem__(self, key: Any) -> None:
-        _now[self.kind] = _next()
         dict.__delitem__(self, key)
+        _now[self.kind] = _next()
 
     def update(self, *args: Any, **kwargs: Any) -> None:
+        _dict_update(self, _values(dict(*args, **kwargs), self.kind, self.via))
         _now[self.kind] = _next()
-        new = dict(*args, **kwargs)
-        if _needs(new.values()):
-            k, via = self.kind, self.via
-            for key, x in new.items():
-                if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
-                    _dict_setitem(new, key, _claim(x, k, via))
-        _dict_update(self, new)
 
     def __ior__(self, other: Any) -> TDict:  # type: ignore[misc]
         self.update(other)
@@ -181,15 +250,17 @@ class TDict(dict[Any, Any]):
         """A read when ``key`` is there (no bump); else stores the tracked ``default`` and returns it."""
         if key in self:
             return dict.__getitem__(self, key)
-        _now[self.kind] = _next()
         if default.__class__ not in _LEAVES and isinstance(default, _DEEP):
             default = _claim(default, self.kind, self.via)
         _dict_setitem(self, key, default)
+        _now[self.kind] = _next()
         return default
 
     def pop(self, key: Any, *default: Any) -> Any:
         if key in self:
+            x = dict.pop(self, key)
             _now[self.kind] = _next()
+            return x
         return dict.pop(self, key, *default)
 
     def popitem(self) -> tuple[Any, Any]:
@@ -199,27 +270,42 @@ class TDict(dict[Any, Any]):
 
     def clear(self) -> None:
         if self:
-            _now[self.kind] = _next()
             dict.clear(self)
+            _now[self.kind] = _next()
 
 
 class TSet(set[Any]):
-    """A set that bumps ``kind`` on every change (its elements are hashable: nothing in it to track). Build with ``track``."""
+    """A set that bumps ``kind`` after every change (its elements are hashable: nothing in it to track). Built directly: LOUD."""
     __slots__ = ("kind", "via")
     kind: int  # the kind its changes bump
     via: int  # (see ``_claim``)
 
+    def __init__(self, data: Iterable[Any] = (), /) -> None:
+        try:
+            kind = self.kind
+        except AttributeError:  # a new one
+            self.kind, self.via = LOUD, 0
+            _set_init(self, data)
+            return
+        try:
+            _set_init(self, data)
+        finally:
+            _now[kind] = _next()
+
+    def __repr__(self) -> str:  # a plain set's text: ``{1, 2}``, ``set()``
+        return "{" + ", ".join(map(repr, self)) + "}" if self else "set()"
+
     def __reduce_ex__(self, protocol: SupportsIndex) -> Any:
-        return TSet, (set(self),), _STATES[self.kind]
+        return _restore_set, (set(self), self.kind)
 
     def add(self, x: Any) -> None:
-        _now[self.kind] = _next()
         set.add(self, x)
+        _now[self.kind] = _next()
 
     def discard(self, x: Any) -> None:
         if x in self:
-            _now[self.kind] = _next()
             set.discard(self, x)
+            _now[self.kind] = _next()
 
     def remove(self, x: Any) -> None:
         set.remove(self, x)
@@ -232,40 +318,57 @@ class TSet(set[Any]):
 
     def clear(self) -> None:
         if self:
-            _now[self.kind] = _next()
             set.clear(self)
+            _now[self.kind] = _next()
 
+    # (the bulk changes read iterables, hash and compare: they can raise midway, after part of the change)
     def update(self, *others: Iterable[Any]) -> None:
-        _now[self.kind] = _next()
-        set.update(self, *others)
+        try:
+            set.update(self, *others)
+        finally:
+            _now[self.kind] = _next()
 
     def difference_update(self, *others: Iterable[Any]) -> None:
-        _now[self.kind] = _next()
-        set.difference_update(self, *others)
+        try:
+            set.difference_update(self, *others)
+        finally:
+            _now[self.kind] = _next()
 
     def intersection_update(self, *others: Iterable[Any]) -> None:
-        _now[self.kind] = _next()
-        set.intersection_update(self, *others)
+        try:
+            set.intersection_update(self, *others)
+        finally:
+            _now[self.kind] = _next()
 
     def symmetric_difference_update(self, other: Iterable[Any]) -> None:
-        _now[self.kind] = _next()
-        set.symmetric_difference_update(self, other)
+        try:
+            set.symmetric_difference_update(self, other)
+        finally:
+            _now[self.kind] = _next()
 
     def __ior__(self, other: Any) -> Any:  # type: ignore[misc]
-        _now[self.kind] = _next()
-        return set.__ior__(self, other)
+        try:
+            return set.__ior__(self, other)
+        finally:
+            _now[self.kind] = _next()
 
     def __iand__(self, other: Any) -> Any:  # type: ignore[misc]
-        _now[self.kind] = _next()
-        return set.__iand__(self, other)
+        try:
+            return set.__iand__(self, other)
+        finally:
+            _now[self.kind] = _next()
 
     def __isub__(self, other: Any) -> Any:  # type: ignore[misc]
-        _now[self.kind] = _next()
-        return set.__isub__(self, other)
+        try:
+            return set.__isub__(self, other)
+        finally:
+            _now[self.kind] = _next()
 
     def __ixor__(self, other: Any) -> Any:  # type: ignore[misc]
-        _now[self.kind] = _next()
-        return set.__ixor__(self, other)
+        try:
+            return set.__ixor__(self, other)
+        finally:
+            _now[self.kind] = _next()
 
 
 # -- models --
@@ -274,41 +377,59 @@ _base_setattr = BaseModel.__setattr__
 
 
 class Tracked(BaseModel):
-    """A game-state model: assigning a field bumps its kind (``quiet``, else LOUD, or its own place's kind if quieter) and stores
-    the value tracked; building it (``__init__``, ``model_validate``, ``model_construct``) or copying it bumps nothing.
-    Private attributes (``_name``) never bump."""
+    """A game-state model: assigning (or deleting) a field bumps its kind (``quiet``, else LOUD, or its own place's kind if
+    quieter) after the write and stores the value tracked; building it (``__init__``, ``model_validate``, ``model_construct``) or
+    copying it bumps nothing. Private attributes (``_name``) never bump. A subclass that defines ``model_post_init`` calls
+    ``super().model_post_init(context)``."""
     __slots__ = ("_vk", "_vvia")  # its place's kind (_ROOT: never placed) and ``via`` (see ``_claim``); never saved, never compared
     _vquiet: ClassVar[dict[str, int]] = {}  # field -> WATCHED/IGNORED (``quiet``)
+    _vroot: ClassVar[bool] = False  # (``root``)
     if TYPE_CHECKING:  # (the slots: not pydantic private attributes)
         _vk: int
         _vvia: int
 
     def model_post_init(self, context: Any, /) -> None:
-        object.__setattr__(self, "_vk", _ROOT)
-        object.__setattr__(self, "_vvia", 0)
-        quiet, me, fields = type(self)._vquiet, id(self), self.__dict__
-        for name, x in fields.items():
-            if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
-                fields[name] = _claim(x, quiet.get(name, LOUD), me)
+        cls = type(self)
+        names = cls.__dict__.get("_vnames")
+        if names is None:
+            names = _container_fields(cls)
+        if cls._vroot:
+            object.__setattr__(self, "_vk", LOUD)
+            object.__setattr__(self, "_vvia", 0)
+            me = 0
+        else:
+            object.__setattr__(self, "_vk", _ROOT)
+            object.__setattr__(self, "_vvia", 0)
+            me = id(self)
+        if names:
+            quiet, fields = cls._vquiet, self.__dict__
+            for name in names:
+                x = fields.get(name)
+                if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
+                    fields[name] = _claim(x, quiet.get(name, LOUD), me)
 
     def __setattr__(self, name: str, value: Any) -> None:
-        if name[0] != "_":
-            kind = type(self)._vquiet.get(name, LOUD)
-            try:
-                place = self._vk
-            except AttributeError:  # (as ``_place``)
-                place = _ROOT
-            if place > kind:
-                kind = place
-            _now[kind] = _next()
-            if value.__class__ not in _LEAVES and isinstance(value, _DEEP):
-                value = _claim(value, kind, id(self) if place < 0 else self._vvia)
+        if name[0] == "_":
+            _base_setattr(self, name, value)
+            return
+        kind = type(self)._vquiet.get(name, LOUD)
+        try:
+            place = self._vk
+        except AttributeError:  # (as ``_place``)
+            place = _place(self)
+        if place > kind:
+            kind = place
+        if value.__class__ not in _LEAVES and isinstance(value, _DEEP):
+            value = _claim(value, kind, id(self) if place < 0 else self._vvia)
         _base_setattr(self, name, value)
+        _now[kind] = _next()
 
     def __delattr__(self, name: str) -> None:
-        if name[0] != "_":
-            _now[LOUD] = _next()
         BaseModel.__delattr__(self, name)
+        if name[0] != "_":
+            kind = type(self)._vquiet.get(name, LOUD)
+            place = _place(self)
+            _now[place if place > kind else kind] = _next()
 
     def __copy__(self) -> Any:
         return _copied(self, BaseModel.__copy__(self))
@@ -349,12 +470,13 @@ def _copied(src: Tracked, copied: Any) -> Any:
 def _place(m: Tracked) -> int:
     try:
         return m._vk
-    except AttributeError:  # (built without ``model_post_init``: treated as never placed)
-        return _ROOT
+    except AttributeError:  # (built without ``model_post_init``: treated as never placed, a root as LOUD)
+        return LOUD if type(m)._vroot else _ROOT
 
 
 def quiet(cls: type[Tracked], names: Iterable[str], kind: int) -> None:
-    """Writes to these fields of ``cls`` (and its subclasses declared after this call) bump ``kind`` (WATCHED or IGNORED)."""
+    """Writes to these fields of ``cls`` bump ``kind`` (WATCHED or IGNORED). A subclass follows its parent's table until
+    ``quiet`` is called on the subclass itself, which copies the table as it is then."""
     names = list(names)
     unknown = [n for n in names if n not in cls.model_fields]
     if unknown:
@@ -364,15 +486,47 @@ def quiet(cls: type[Tracked], names: Iterable[str], kind: int) -> None:
     type.__setattr__(cls, "_vquiet", table)
 
 
+def root(cls: type[Tracked]) -> type[Tracked]:
+    """Instances of ``cls`` (the table) are LOUD and settled from birth: putting one anywhere, even in a quiet place, makes
+    nothing in it quieter (what it holds through its LOUD fields stays LOUD)."""
+    type.__setattr__(cls, "_vroot", True)
+    return cls
+
+
+_LEAF_ANNOTATIONS = {int, str, bool, float, bytes, type(None)}
+
+
+def _container_fields(cls: type[Tracked]) -> tuple[str, ...]:
+    """The fields of ``cls`` that may hold something to track: all but those annotated with plain values only (``int``,
+    ``str | None``, a ``Literal``, an enum). Worked out once per class."""
+    import enum
+    import typing
+
+    def leaf(annotation: Any) -> bool:
+        if annotation in _LEAF_ANNOTATIONS or (isinstance(annotation, type) and issubclass(annotation, enum.Enum)):
+            return True
+        origin = typing.get_origin(annotation)
+        if origin is typing.Literal:
+            return True
+        if origin is typing.Union or (origin is not None and origin.__class__.__name__ == "UnionType"):
+            return all(leaf(a) for a in typing.get_args(annotation))
+        return False
+
+    names = tuple(name for name, field in cls.model_fields.items() if not leaf(field.annotation))
+    type.__setattr__(cls, "_vnames", names)
+    return names
+
+
 # -- tracking --
 
-_DEEP = (list, dict, set, Tracked)  # the values to track (anything else is stored as is: tuples' contents are left alone)
+_DEEP = (list, dict, set, tuple, Tracked)  # the values to track (anything else is stored as is)
 _TRACKING = (TList, TDict, TSet)
-_LEAVES: set[type] = {int, str, bool, float, type(None), tuple, frozenset, bytes}  # known types with nothing to track
+_LEAVES: set[type] = {int, str, bool, float, type(None), frozenset, bytes}  # known types with nothing to track
+_copying: set[int] = set()  # the plain containers being copied (one that holds itself is refused)
 
 
 def _needs(values: Any) -> bool:
-    """Some of ``values`` (a list or a dict's values) must be tracked: a scan of their types only, at C speed for long lists."""
+    """Some of ``values`` (a list, a tuple or a dict's values) must be tracked: a scan of their types, at C speed for long ones."""
     if len(values) < 8:
         for x in values:  # noqa: SIM110 (a plain loop: no generator for the short ones)
             if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
@@ -390,21 +544,31 @@ def _items(values: Iterable[Any], kind: int, via: int) -> list[Any]:
     values = values if type(values) is list else list(values)
     if not _needs(values):
         return values
-    return [_claim(x, kind, via) if isinstance(x, _DEEP) else x for x in values]
+    return [_claim(x, kind, via) if x.__class__ not in _LEAVES and isinstance(x, _DEEP) else x for x in values]
+
+
+def _values(new: dict[Any, Any], kind: int, via: int) -> dict[Any, Any]:
+    """``new`` (a fresh plain dict) with its values tracked."""
+    if new and _needs(new.values()):
+        for key, x in new.items():
+            if x.__class__ not in _LEAVES and isinstance(x, _DEEP):
+                _dict_setitem(new, key, _claim(x, kind, via))
+    return new
 
 
 def track(value: Any, kind: int) -> Any:
     """``value`` tracked as held in a place of ``kind``, without a bump. A plain list/dict/set can't change type in place: the
-    result is a tracking *copy* (recursively, through dict values and list items; tuples' contents are left alone) that the caller
-    stores instead. A tracking container or a ``Tracked`` model is returned as is, made louder if ``kind`` is louder (with what it
-    holds). Anything else is returned as is."""
-    if isinstance(value, _DEEP):
+    result is a tracking *copy* (recursively, through dict values, list items and tuples' members: a tuple holding something to
+    track is rebuilt) that the caller stores instead. A tracking container or a ``Tracked`` model is returned as is, made louder if
+    ``kind`` is louder (with what it holds). Other list/dict/set types (``defaultdict``, ``Counter``, ...) raise TypeError; a
+    container that holds itself raises ValueError. Anything else is returned as is."""
+    if value.__class__ not in _LEAVES and isinstance(value, _DEEP):
         return _claim(value, kind, 0)
     return value
 
 
 def _claim(x: Any, kind: int, via: int, old: int = 0) -> Any:
-    """``x`` (a list/dict/set or a Tracked model) now held in a place of ``kind``: the tracking value to store.
+    """``x`` (a list/dict/set/tuple or a Tracked model) now held in a place of ``kind``: the tracking value to store.
 
     ``via``: the id of the fresh model (never placed) the place belongs to, through which the place's kind is still provisional;
     0: settled. When that model gets its first place (``old`` = its id), whatever is held only through it (``via == old``) takes
@@ -413,16 +577,22 @@ def _claim(x: Any, kind: int, via: int, old: int = 0) -> Any:
     """
     cls = x.__class__
     if cls is list:  # the common case: a fresh plain list (validation, an assignment)
-        t = TList(x)
+        t = _list_new(TList)
         t.kind, t.via = kind, via
+        _list_init(t, x)
+        if SHADOW:
+            _remember(x)
         if t and _needs(t):
-            _down(t, 0)
+            _copy_down(x, t)
         return t
     if cls is dict:
-        d = TDict(x)
+        d = _dict_new(TDict)
         d.kind, d.via = kind, via
+        _dict_init(d, x)
+        if SHADOW:
+            _remember(x)
         if d and _needs(d.values()):
-            _down(d, 0)
+            _copy_down(x, d)
         return d
     if cls is TList or cls is TDict or cls is TSet:
         if old and x.via == old:
@@ -435,6 +605,18 @@ def _claim(x: Any, kind: int, via: int, old: int = 0) -> Any:
             x.kind = kind
             _down(x, 0)
         return x
+    if cls is tuple:
+        if not _needs(x):
+            return x
+        members = [_claim(e, kind, via, old) if e.__class__ not in _LEAVES and isinstance(e, _DEEP) else e for e in x]
+        return x if all(a is b for a, b in zip(members, x, strict=True)) else tuple(members)
+    if cls is set:
+        s = _set_new(TSet)
+        s.kind, s.via = kind, via
+        _set_init(s, x)
+        if SHADOW:
+            _remember(x)
+        return s
     if isinstance(x, Tracked):
         place = _place(x)
         if place < 0 or (old and x._vvia == old):  # its first place (or the first of the fresh model holding it)
@@ -448,15 +630,20 @@ def _claim(x: Any, kind: int, via: int, old: int = 0) -> Any:
             object.__setattr__(x, "_vk", kind)
             _down(x, 0)
         return x
-    if isinstance(x, list):  # (any other list/dict/set: a subclass, a set)
-        t = _make(TList, x, kind, via)
-    elif isinstance(x, dict):
-        t = _make(TDict, x, kind, via)
-    else:
-        return _make(TSet, x, kind, via)
-    if t:
+    if isinstance(x, tuple) and not _needs(x):  # (a named tuple of plain values)
+        return x
+    raise TypeError(f"a {cls.__name__} can't be tracked: store a plain list, dict, set or tuple")
+
+
+def _copy_down(original: Any, t: Any) -> None:
+    key = id(original)
+    if key in _copying:
+        raise ValueError(f"a {type(original).__name__} that holds itself can't be tracked")
+    _copying.add(key)
+    try:
         _down(t, 0)
-    return t
+    finally:
+        _copying.discard(key)
 
 
 def _down(x: Any, old: int) -> None:
@@ -465,7 +652,16 @@ def _down(x: Any, old: int) -> None:
         if _needs(x):
             kind, via = x.kind, x.via
             for i, e in enumerate(x):
-                if isinstance(e, _DEEP):
+                if e.__class__ is list:  # (``_claim``'s first case, inline: the many short lists of a validated table)
+                    t = _list_new(TList)
+                    t.kind, t.via = kind, via
+                    _list_init(t, e)
+                    if SHADOW:
+                        _remember(e)
+                    if t and _needs(t):
+                        _copy_down(e, t)
+                    _list_setitem(x, i, t)
+                elif e.__class__ not in _LEAVES and isinstance(e, _DEEP):
                     t = _claim(e, kind, via, old)
                     if t is not e:
                         _list_setitem(x, i, t)
@@ -473,14 +669,23 @@ def _down(x: Any, old: int) -> None:
         if _needs(x.values()):
             kind, via = x.kind, x.via
             for key, e in x.items():
-                if isinstance(e, _DEEP):
+                if e.__class__ is list:  # (as above)
+                    t = _list_new(TList)
+                    t.kind, t.via = kind, via
+                    _list_init(t, e)
+                    if SHADOW:
+                        _remember(e)
+                    if t and _needs(t):
+                        _copy_down(e, t)
+                    _dict_setitem(x, key, t)
+                elif e.__class__ not in _LEAVES and isinstance(e, _DEEP):
                     t = _claim(e, kind, via, old)
                     if t is not e:
                         _dict_setitem(x, key, t)
     elif isinstance(x, Tracked):
         place, via, quiet, fields = x._vk, x._vvia, type(x)._vquiet, x.__dict__
         for name, e in fields.items():
-            if isinstance(e, _DEEP):
+            if e.__class__ not in _LEAVES and isinstance(e, _DEEP):
                 kind = quiet.get(name, LOUD)
                 t = _claim(e, place if place > kind else kind, via, old)
                 if t is not e:
@@ -495,8 +700,11 @@ def _settle(x: Any, via: int) -> None:
     elif isinstance(x, Tracked):
         object.__setattr__(x, "_vvia", 0)
         values = x.__dict__.values()
+    elif isinstance(x, tuple):
+        values = x
     else:
         return
     for e in values:
-        if isinstance(e, (_TRACKING, Tracked)) and (e._vvia if isinstance(e, Tracked) else e.via) == via:
+        if isinstance(e, tuple) or (isinstance(e, (_TRACKING, Tracked)) and
+                                    (e._vvia if isinstance(e, Tracked) else e.via) == via):
             _settle(e, via)
