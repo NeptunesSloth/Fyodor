@@ -111,3 +111,26 @@ def test_a_reader_outside_a_derivation_reads_the_statics_table_of_the_pass(cards
         assert sc.table == fresh
     layers.statics(plan.state, plan.info)  # outside the pass: worked out again, as before
     assert keys["n"] == 2
+
+
+# -- per-object records of a loop are WATCHED (gaps G2, playtest 3f) -----------------------------------------------------------------
+def test_the_records_a_loop_grows_are_watched(cards):
+    from app.game.rules_state import RulesState, TurnLog
+
+    grown = {"last_attached_hosts", "crafted_materials", "noted_mana", "exiled_with", "entry_life_origins", "aura_links"}
+    assert grown <= read_pass.WATCHED and all(isinstance(RulesState.__dict__[n], read_pass._Watched) for n in grown)
+    logged = {"left", "entered_graveyard", "left_graveyard", "left_graveyard_creature110o", "casts"}
+    assert logged <= read_pass.WATCHED_LOG and all(isinstance(TurnLog.__dict__[n], read_pass._Watched) for n in logged)
+    s = big_table(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    bug = insect(plan)
+    with plan.reading() as first:
+        plan.ch(bug)
+    plan.rules.turn_log.left_graveyard.append("p1")  # a record no kept answer read: the pass outlives it
+    plan.rules.entry_life_origins.append("x")
+    with plan.reading() as again:
+        assert again is first
+        assert plan.rules.last_turn_log.left_graveyard == []  # read now (either turn log: one key): noted
+    plan.rules.last_turn_log.left_graveyard.append("p2")
+    with plan.reading() as third:
+        assert third is not first

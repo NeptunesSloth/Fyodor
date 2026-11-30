@@ -243,8 +243,13 @@ WATCHED = frozenset({"events", "lki", "stack", "stack_lki", "controlled_since", 
                      # -- gaps G2 (review 5 m3) -- two more such stamps: the objects each recent intent made (engine.remember_intent, read
                      # only by Repeat's stand-ins) and the players whose pass was taken for them (response_call), which the end of an
                      # intent and each pass change after the checks that kept a pass: every intent derived the board once more
-                     "recent_born", "auto_passed"})
-WATCHED_LOG = frozenset({"facts", "entered"})  # fields of TurnLog (both RulesState.turn_log and .last_turn_log: one key for the two)
+                     "recent_born", "auto_passed",
+                     # -- gaps G2 (playtest 3f) -- and the per-object records that grow with every object a loop makes in one turn
+                     # (Worldgorger Dragon + Animate Dead: a new dragon and aura each pass), which few kept answers read: compared
+                     # whole, each made every check of a long loop slower than the one before
+                     "last_attached_hosts", "crafted_materials", "noted_mana", "exiled_with", "entry_life_origins", "aura_links"})
+WATCHED_LOG = frozenset({"facts", "entered",  # fields of TurnLog (both RulesState.turn_log and .last_turn_log: one key for the two)
+                         "left", "entered_graveyard", "left_graveyard", "left_graveyard_creature110o", "casts"})  # (gaps G2: as above)
 _INCLUDE: dict[str, Any] = {**{name: {name} for name in WATCHED},
                             **{f"log.{name}": {"turn_log": {name}, "last_turn_log": {name}} for name in WATCHED_LOG}}
 # what ``Plan._mark`` leaves out of the rules state for them (``exclude`` of pydantic's serialiser)
