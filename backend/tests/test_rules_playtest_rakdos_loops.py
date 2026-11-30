@@ -226,3 +226,23 @@ def test_repeat_refuses_passes_alone_and_stops_before_leaving_the_step(cards):
         act(s, "p1", type="repeat_sequence", count=3, times=5)
     assert s.state.turn.phase == phase and pool(s) == 3 and s.state.cards[songs[0]].zone == "p1:hand"
     check(s)
+
+
+# -- finding 8: a hasty token isn't hinted as summoning sick -------------------------------------------------------------------------
+def test_a_molten_duplication_token_with_haste_is_not_hinted_summoning_sick(cards):
+    """Molten Duplication's token "gains haste until end of turn" (302.6: it may use {T} abilities at once); the hint reads the permanent as
+    it is now (its derived characteristics), so the hasty Llanowar Elves token isn't listed, and it taps for mana."""
+    s = build(cards, ["Molten Duplication", "Llanowar Elves"])
+    elves = card_named(s, "Llanowar Elves")
+    to_hand(s, "Molten Duplication", "Llanowar Elves")
+    mana(s, G=1, R=2)
+    act(s, "p1", type="cast_spell", card_id=elves.id)
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    act(s, "p1", type="cast_spell", card_id=card_named(s, "Molten Duplication").id, targets=[elves.id])
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    token = next(c for c in s.state.cards.values() if c.name == "Llanowar Elves" and c.is_token and c.zone == "p1:battlefield")
+    sick = s.view("p1")["rules"]["hints"]["summoning_sick"]
+    assert elves.id in sick and token.id not in sick  # (the card itself has no haste)
+    act(s, "p1", type="activate_ability", card_id=token.id, ability=0)
+    assert s.state.cards[token.id].tapped
+    check(s)

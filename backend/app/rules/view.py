@@ -394,12 +394,17 @@ def _hints(state: GameState, viewer: str, info: CardInfo) -> dict[str, Any]:
             playable.append(cid)
     out["playable_lands"] = playable
     out["activatable"] = activatable(state, viewer, info, announce=True)  # (soak: targets too)
+    from app.rules.layers import derive
+
     # -- ability menu -- the viewer's untapped permanents that can't use {T} abilities now (302.6 summoning sickness), so the card
     # menu can say why a {T} ability is greyed out. Public facts only: what entered or changed control this turn is on the table.
     out["summoning_sick"] = [cid for cid in state.zones.get(zone_key(viewer, "battlefield"), [])
                              if not state.cards[cid].tapped and state.cards[cid].controller == viewer
                              and summoning_sick(state, state.cards[cid])  # (cheap first: big boards)
-                             and not can_use_tap_abilities(state, state.cards[cid], chars.of(state.cards[cid], info), info)]
+                             # -- rakdos loops (finding 8) -- 302.6 reads the permanent as it is now (haste a copy effect or a grant gave it,
+                             # Twinflame / Molten Duplication's tokens): its derived characteristics, as mana_sources reads them
+                             and not can_use_tap_abilities(state, state.cards[cid], derive(state, state.cards[cid], chars.of(state.cards[cid], info), info),
+                                                           info)]
     out["castable"] = [cid for cid in candidates if castable(state, viewer, state.cards[cid], info, announce=True)]  # (soak: modes and targets too)
     from app.rules.casting import cast_faces, kicked_only
 
