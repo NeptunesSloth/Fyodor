@@ -388,3 +388,42 @@ def test_repeat_carries_an_extra_combat_loop_across_steps(cards):
     assert "repeated the sequence ×3" in last_log(s) and "stopped" not in last_log(s)
     assert s.state.players["p2"].life == life - 9 and s.state.turn.phase == "main2"
     check(s)
+
+
+# -- review: stand-ins only in a loop of answers; an action loop keeps answering the same object -----------------------------------------
+def test_an_action_loop_answers_the_same_object_while_it_is_still_offered(cards, monkeypatch):
+    """The Dualcaster loop played stopping at every priority: [pass, copy's new target X, pass, trigger's target Twinflame] starts with an action
+    (a pass), so it is an ordinary action loop: each repeated answer names X again, the token the recorded answer named, still on the
+    battlefield (as before loops of answers existed), not the token the previous iteration made."""
+    from app.rules import engine
+
+    s = build(cards, ["Twinflame", "Dualcaster Mage", "Llanowar Elves"])
+    put(s, "Llanowar Elves")
+    to_hand(s, "Twinflame", "Dualcaster Mage")
+    mana(s, R=6)
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    twinflame, mage = card_named(s, "Twinflame"), card_named(s, "Dualcaster Mage")
+    act(s, "p1", type="cast_spell", card_id=twinflame.id, targets=[card_named(s, "Llanowar Elves").id], target_counts=[1])
+    act(s, "p1", type="cast_spell", card_id=mage.id)
+    act(s, "p1", type="set_prefs", response="on", auto_resolve_own_triggers="off")  # (a pass by hand for each object: recorded)
+    targets = []
+    for _ in range(40):  # (by hand: three copies, each targeting the newest Dualcaster)
+        d = s.state.rules.decision
+        if d is None:
+            act(s, "p1", type="pass_priority")
+        elif "keep its target" in d.prompt:
+            targets.append(dualcasters(s)[-1])
+            act(s, "p1", type="choose", decision_id=d.id, option_ids=[targets[-1]])
+        else:
+            act(s, "p1", type="choose", decision_id=d.id, option_ids=[twinflame.id])
+            if len(targets) == 3:
+                break
+    recent = s.state.rules.recent["p1"]
+    seq = recent[-4:]  # (pass: the trigger resolves; its copy targets X; pass: a token enters; its trigger targets Twinflame)
+    assert [p["type"] for p in seq] == ["pass_priority", "choose", "pass_priority", "choose"] and seq[1]["option_ids"] == [targets[-1]]
+    answered = []
+    real = engine.INTENTS["choose"]
+    monkeypatch.setitem(engine.INTENTS, "choose", lambda plan, a: (answered.append(list(a.option_ids)), real(plan, a))[1])
+    act(s, "p1", type="repeat_sequence", count=len(seq), times=3)
+    assert "repeated the sequence ×3" in last_log(s)
+    assert [ids for ids in answered if ids != [twinflame.id]] == [[targets[-1]]] * 3 and targets[-1] in s.state.cards

@@ -531,8 +531,9 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     # -- rakdos loops (finding 6) -- the objects each intent of the previous iteration made (at first: the recorded run's), and the roles of
     # the recorded choices that named an object made the period before the recorded run (the Dualcaster Mage token the last copy made)
     previous = [list(ids) for ids in born[-a.count:]] if aligned else [[] for _ in seq]
+    # (only in a loop of answers: an action loop answers as it always has, the same object while it is offered, else _same_roles)
     roles = _previous_roles(plan, seq, [[] for _ in range(max(0, 2 * a.count - len(born)))] + [list(ids) for ids in born[-2 * a.count:-a.count]]
-                            if aligned else [])
+                            if aligned else []) if answers else {}
     ends = _step_of(plan)  # (the step and turn the recorded sequence ended in: the table as Repeat is asked)
     for _ in range(a.times):
         if _until_met(plan, a):
