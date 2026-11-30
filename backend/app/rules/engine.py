@@ -468,21 +468,29 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     plan.max_steps = MAX_REPEAT_STEPS
     log_start = len(plan.state.log)
     done, reason = 0, ""
+    seq = [dict(p) for p in seq]  # (-- gaps F -- a choice of an object made anew each time is carried to the next iteration: _same_roles)
+    names: dict[str, str] = {}
     for _ in range(a.times):
         if _until_met(plan, a):
             reason = "the condition was reached"
             break
         snapshot, mark = scratch_copy(plan.state), len(plan.steps)
+        carried: dict[int, list[str]] = {}
         try:
             for i, payload in enumerate(seq):
                 if payload["type"] == "choose":  # the same answer to the same question, as the player gave it the first time
                     d = plan.rules.decision
                     if d is None:
                         raise _Stop("a choice from the first time didn't come up")
-                    wanted = set(payload.get("option_ids") or [])
-                    if d.player != plan.actor or not wanted <= {o.id for o in d.options}:
+                    wanted = list(payload.get("option_ids") or [])
+                    if d.player != plan.actor:
                         raise _Stop("it needed a different choice")
-                    payload = {**payload, "decision_id": d.id}
+                    if not set(wanted) <= {o.id for o in d.options}:
+                        same = _same_roles(plan, d, wanted, set(snapshot.cards), names)
+                        if same is None:
+                            raise _Stop("it needed a different choice")
+                        wanted = carried[i] = same
+                    payload = {**payload, "option_ids": wanted, "decision_id": d.id}
                 elif plan.rules.decision is not None:
                     raise _Stop("it needed a choice")
                 intent = A.parse_action(payload)
@@ -500,12 +508,45 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
             read_pass.own(plan.state, plan)  # (the table is the snapshot now: its readers use this plan's passes)
             reason = str(exc).rstrip(".")
             break
+        for i, ids in carried.items():
+            seq[i] = {**seq[i], "option_ids": ids}
         done += 1
     if done == 0 and not (a.until is not None and reason == "the condition was reached"):
         raise ActionError(f"The sequence can't be repeated: {reason or 'nothing to do'}")
     folded = len(plan.state.log) - log_start
     plan.do({"type": "rules_log", "text": f"{plan.name(plan.actor)} repeated the sequence ×{done}"
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
+
+
+def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], names: dict[str, str]) -> list[str] | None:
+    """-- gaps F (playtest 3 finding 9) -- the answer a repeated choice gives when an object it chose the time before no longer exists and a
+    new one stands in its place: Isochron Scepter's copy of the imprinted card (707.12) is a new object each time (400.7), so "cast the copy"
+    names a new option each iteration. Each chosen object not offered now is matched to the one option that stands for it: an object made
+    during this iteration (not on the table as it began) with the same name. No such option, or more than one, and there is no telling which
+    the player meant: None (the repeat stops, as before). Deterministic: read from the table and the options only."""
+    offered = {o.id for o in d.options}
+    out: list[str] = []
+    for w in wanted:
+        if w in offered:
+            out.append(w)
+            continue
+        name = names.get(w) or _last_name(plan, w)
+        if not name:
+            return None
+        found = [o.id for o in d.options if o.id not in out and (cid := o.card_id or o.id) not in before
+                 and (c := plan.state.cards.get(cid)) is not None and c.name == name]
+        if len(found) != 1:
+            return None
+        out.append(found[0])
+        names[found[0]] = name
+    return out
+
+
+def _last_name(plan: Plan, card_id: str) -> str:
+    """The name of an object as it is, or as it last existed (608.2h: a spell copy that ceased to exist)."""
+    if (card := plan.state.cards.get(card_id)) is not None:
+        return card.name or ""
+    return next((snap.name for snap in plan.rules.lki.values() if snap.card == card_id and snap.name), "")
 
 
 # -- priority ----------------------------------------------------------------------------
