@@ -215,3 +215,41 @@ def test_tracked_containers_serialise_and_compare_as_plain():
 - [ ] **Step 4: Append the Results** to the design doc; **commit** ("Version counter: determinism and timing results").
 
 The controller then runs the full backend suite (shadow on via conftest) and the whole-branch review.
+
+---
+
+## Amendments after the research wave (2026-11-30) — binding; they override the task text above
+
+Sources: how Forge and XMage do it (recompute at fixed checkpoints, no caches), engine practice (Salsa revisions, Bevy change ticks,
+dirty flags, SQLAlchemy mutable tracking), and a read-only audit of this code against the plan.
+
+**Task 1**
+- A1. A plain list/dict/set can't be converted in place: `track` returns a tracking *copy*; the caller stores the copy. Say so in its docstring.
+- A2. `TDict.setdefault` bumps only when it inserts a key (it is used as a read: `rules/history.py:302`, `rules/wave110m_cards.py:274`). `pop`/`discard`/`remove`/`clear` on a missing key or an empty container need not bump.
+- A3. Coverage test `test_every_mutating_method_is_overridden`: for each of list, dict, set, every name in `dir(base)` that mutates (list it explicitly in the test; fail on any name in `dir(base)` that is neither in the mutating list nor in an explicit read-only list) is defined on the tracking subclass itself.
+- A4. `track` goes into `Tracked` models too: a model placed in a WATCHED/IGNORED field or container takes that kind for its own field writes (instance-level kind, lower value wins if it is ever placed somewhere louder; kept through pickle and copies). Test: an item of an IGNORED list field, `item.flag = True` moves IGNORED, not LOUD; the same item then appended to a LOUD list moves LOUD on its next write.
+- A5. `Tracked` overrides `model_copy` so that `update=` values are tracked (pydantic writes them into `__dict__` and never calls `model_post_init`); `model_copy(deep=True)`, `copy.copy`, `copy.deepcopy` and pickle keep tracking types and kinds (tests for each).
+- A6. Replace Step 3's pickle timing rule with: no Python call per element on unpickle; cost per container measured in Task 2.
+
+**Task 2**
+- A7. `ForetellCostReceipt` is a frozen dataclass: leave it alone. The "every model is tracked" test covers pydantic models only and asserts that any non-pydantic value type reachable from the state is immutable (frozen dataclass, str, int, bool, float, None, tuple of those).
+- A8. Drop the `_Watched.__set__` change (pydantic's `__setattr__` writes `__dict__` itself; the hook in `Tracked.__setattr__` is the one place).
+- A9. `Plan.writes` stays in this task (removed in Task 3 with all its users).
+- A10. New test `test_reading_the_table_writes_nothing`: on a board of 60+ permanents with an anthem and a conditional static, `derive` of every card, `statics`, `_table_key`, a full `rules/view` hints pass and `scratch_copy` leave `version.stamp(LOUD, WATCHED)` unchanged. (Objects built outside a table during a derivation must not bump: construction never does; fix any that does in the tracking layer.)
+- A11. New test `test_views_hold_plain_types`: a player view (`multiplayer/view_delta.py` input) contains only exact `list`/`dict` containers.
+- A12. **Cost gate.** Step 5's timing covers, at BASE and after: `scratch_copy` of a 300-permanent table (mean of 20), `RulesState.model_validate` of its dumped rules (what `rules_sync` does on every intent), and `bench.py warden 80`. Report all three. More than 10% slower on any → status DONE_WITH_CONCERNS with the numbers; the controller decides before Task 3 starts.
+
+**Task 3**
+- A13. `Plan.writes` has other readers: `rules/read_pass.py` `card_fact` (≈154-159) and `effects_by_object` (≈188-197), `rules/world_durations80.py:38-40`, and `rules/token_stacks.py:1202` (`_forget_probe` sets it). All move to `version.stamp(LOUD, WATCHED)`; `_forget_probe` bumps LOUD. Tests: `card_fact` and `effects_by_object` give a fresh answer after a card write and after `r.effects.append` inside one read pass; the world-duration cache still hits when nothing was written (count calls).
+- A14. `read_pass.unchanged(sc)` returns True at once when the WATCHED stamp is what it was when the pass was last checked; in shadow mode it still compares and raises `version.Missed` on a difference.
+- A15. `_content_mark()` includes cards, zones and turn (today they are covered only through `writes`).
+
+**Task 4**
+- A16. Memo storage: a module-level map `id(state) → (weakref to state, memo)`, bounded (drop the oldest beyond 16), outside the model so no copy carries it.
+
+**Task 5**
+- A17. Also run the playtest `repro_*.py` scripts and a 4-player pod game (`pod.py`, one seed) at HEAD with `FYODOR_VERSION_SHADOW=1`: any `version.Missed` → BLOCKED.
+
+**Why still this design:** Forge and XMage avoid stale answers by recomputing everything at fixed checkpoints and are not fast on big
+boards; Fyodor already derives on demand behind content-compared caches, and this replaces only the comparison. The known danger of
+write tracking (one missed path) is answered by self-reporting state plus the census, coverage and shadow checks above.
