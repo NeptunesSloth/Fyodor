@@ -74,20 +74,23 @@ def why_not(plan: Plan, player: str) -> str | None:
     from app.rules import scripts, static_pairs
     from app.rules.replace import conditional_lines
 
-    for c in plan.state.cards.values():
-        if not c.zone.endswith(":battlefield") or c.face_down or not plan.in_game(c) or plan.manual(c):
-            continue
-        ch = plan.ch(c)
-        if "Room" in ch.subtypes:
-            continue  # (a Room door is unlocked or not: not modelled)
-        skip = conditional_lines(ch)  # (a leveler's / Class's level lines: the level isn't tracked)
-        entries = scripts.definitions(ch)
-        for i, d in ((index, part) for index, definition in entries.items() for part in static_pairs.parts(definition)):
-            if i in skip or d.get("kind") != "static" or d.get("static") != "cant_gain_life":
+    # -- big boards (Warden profile) -- one read pass for the scan: each derivation outside a pass worked the statics table's key out
+    # from every card again (a gain checked here once per Soul Warden trigger: the square of the board per trigger)
+    with plan.reading():
+        for c in plan.state.cards.values():
+            if not c.zone.endswith(":battlefield") or c.face_down or not plan.in_game(c) or plan.manual(c):
                 continue
-            if d.get("who") == "each" or (d.get("who") == "opponents" and player != c.controller) \
-                    or (d.get("who") == "enchanted" and c.attached_player == player):
-                return ch.name or c.name or "a permanent"
+            ch = plan.ch(c)
+            if "Room" in ch.subtypes:
+                continue  # (a Room door is unlocked or not: not modelled)
+            skip = conditional_lines(ch)  # (a leveler's / Class's level lines: the level isn't tracked)
+            entries = scripts.definitions(ch)
+            for i, d in ((index, part) for index, definition in entries.items() for part in static_pairs.parts(definition)):
+                if i in skip or d.get("kind") != "static" or d.get("static") != "cant_gain_life":
+                    continue
+                if d.get("who") == "each" or (d.get("who") == "opponents" and player != c.controller) \
+                        or (d.get("who") == "enchanted" and c.attached_player == player):
+                    return ch.name or c.name or "a permanent"
     from app.rules import (
         life_lock,  # -- can't lose life (wave 29D) -- "Your life total can't change." (119.7 is its other half)
     )
