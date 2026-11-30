@@ -490,3 +490,101 @@ def test_a_recorded_answer_without_its_question_still_repeats(cards):
     count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "choose" and p["option_ids"] == [twinflame.id])
     act(s, "p1", type="repeat_sequence", count=count, times=3)
     assert "repeated the sequence ×3" in last_log(s) and "stopped" not in last_log(s)
+
+
+# -- review: edges of the fixes ---------------------------------------------------------------------------------------------------------
+def test_a_token_sacrificed_for_mana_under_rest_in_peace_leaves_nothing_behind(cards):
+    """A Treasure sacrificed for its mana under Rest in Peace (or Yawgmoth's Will): a token, it ceases to exist (111.7, 704.5d), with no
+    card left in a graveyard or in exile and no stray move step."""
+    s = build(cards, ["Rest in Peace", "Big Score", "Shock", "Yawgmoth's Will"])
+    put(s, "Rest in Peace")
+    to_hand(s, "Big Score", "Shock")
+    mana(s, R=4)
+    act(s, "p1", type="cast_spell", card_id=card_named(s, "Big Score").id)
+    for _ in range(10):
+        if (d := s.state.rules.decision) is not None:
+            act(s, "p1", type="choose", decision_id=d.id, option_ids=[o.id for o in d.options][:max(d.min_choices, 1)])
+        elif s.state.zones.get("stack"):
+            act(s, "p1", type="pass_priority")
+        else:
+            break
+    treasures = [c.id for c in s.state.cards.values() if c.name == "Treasure" and c.zone == "p1:battlefield"]
+    assert len(treasures) == 2
+    exiled = list(s.state.zones.get("p1:exile", []))
+    steps = len(s.history.to_dict()["actions"])
+    act(s, "p1", type="activate_ability", card_id=treasures[0], ability=0)
+    for _ in range(3):
+        if (d := s.state.rules.decision) is None:
+            break
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[d.options[0].id])
+    assert treasures[0] not in s.state.cards and pool(s) == 1
+    assert s.state.zones.get("p1:exile", []) == exiled and not s.state.zones.get("p1:graveyard")
+    assert len(s.history.to_dict()["actions"]) > steps
+    check(s)
+
+
+def test_an_ability_may_still_target_its_own_source(cards):
+    """115.5 is about a spell targeting itself: an activated ability on the stack may target the permanent it came from (Spikeshot Elder
+    dealing damage to itself)."""
+    s = build(cards, ["Spikeshot Elder"])
+    put(s, "Spikeshot Elder")
+    elder = card_named(s, "Spikeshot Elder")
+    mana(s, R=3)
+    act(s, "p1", type="activate_ability", card_id=elder.id, ability=0, targets=[elder.id])
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    assert s.state.cards[elder.id].damage == 1 or s.state.cards[elder.id].zone == "p1:graveyard"
+    check(s)
+
+
+def test_a_copy_of_a_spell_may_target_the_original(cards):
+    """A copy of Reiterate (Dualcaster Mage's trigger) is a different spell from the Reiterate it copies: the original is one of the new
+    targets it may choose (707.10c; 115.5 forbids only the copy itself)."""
+    s = build(cards, ["Seething Song", "Reiterate", "Dualcaster Mage"])
+    to_hand(s, "Seething Song", "Reiterate", "Dualcaster Mage")
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    mana(s, R=12)
+    song, reiterate, mage = card_named(s, "Seething Song"), card_named(s, "Reiterate"), card_named(s, "Dualcaster Mage")
+    act(s, "p1", type="cast_spell", card_id=song.id)
+    act(s, "p1", type="cast_spell", card_id=reiterate.id, targets=[song.id])
+    act(s, "p1", type="cast_spell", card_id=mage.id)
+    for _ in range(10):
+        d = s.state.rules.decision
+        if d is None:
+            act(s, "p1", type="pass_priority")
+            continue
+        if "keep its target" in d.prompt:
+            break
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[reiterate.id])  # (the trigger copies Reiterate)
+    offered = {o.id for o in d.options}
+    assert reiterate.id in offered
+    copy = next(cid for cid in s.state.zones["stack"] if s.state.cards[cid].name == "Reiterate" and cid != reiterate.id)
+    assert copy not in offered
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[reiterate.id])
+    check(s)
+
+
+def test_a_stand_in_that_is_not_offered_stops_the_repeat_cleanly(cards):
+    """The loop of answers' stand-in (the token the last iteration made) is no longer there to choose: Repeat stops before doing anything,
+    and the table is as it was."""
+    from app.game.errors import ActionError
+
+    s = build(cards, ["Twinflame", "Dualcaster Mage", "Llanowar Elves"])
+    put(s, "Llanowar Elves")
+    to_hand(s, "Twinflame", "Dualcaster Mage")
+    mana(s, R=6)
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    twinflame, mage = card_named(s, "Twinflame"), card_named(s, "Dualcaster Mage")
+    act(s, "p1", type="cast_spell", card_id=twinflame.id, targets=[card_named(s, "Llanowar Elves").id], target_counts=[1])
+    act(s, "p1", type="cast_spell", card_id=mage.id)
+    act(s, "p1", type="set_prefs", hold_priority=False)
+    by_hand_until(s, lambda: s.state.rules.decision is not None)
+    for _ in range(2):
+        dualcaster_iteration(s, twinflame.id)
+    newest = dualcasters(s)[-1]
+    act(s, "p1", type="move", card_ids=[newest], to={"zone": "exile", "player": "p1"})
+    recent = s.state.rules.recent["p1"]
+    count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "choose" and p["option_ids"] == [twinflame.id])
+    before = s.state.model_dump(mode="json")
+    with pytest.raises(ActionError, match="it needed a different choice"):
+        act(s, "p1", type="repeat_sequence", count=count, times=3)
+    assert s.state.model_dump(mode="json") == before

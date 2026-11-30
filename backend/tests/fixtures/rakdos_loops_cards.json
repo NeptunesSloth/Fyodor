@@ -270,5 +270,22 @@
       "Equip"
     ],
     "layout": "normal"
+  },
+  {
+    "name": "Spikeshot Elder",
+    "mana_cost": "{R}",
+    "cmc": 1.0,
+    "type_line": "Creature — Goblin Shaman",
+    "oracle_text": "{1}{R}{R}: This creature deals damage equal to its power to any target.",
+    "colors": [
+      "R"
+    ],
+    "color_identity": [
+      "R"
+    ],
+    "keywords": [],
+    "layout": "normal",
+    "power": "1",
+    "toughness": "1"
   }
 ]
