@@ -446,3 +446,47 @@ def test_an_action_loop_answers_the_same_object_while_it_is_still_offered(cards,
     act(s, "p1", type="repeat_sequence", count=len(seq), times=3)
     assert "repeated the sequence ×3" in last_log(s)
     assert [ids for ids in answered if ids != [twinflame.id]] == [[targets[-1]]] * 3 and targets[-1] in s.state.cards
+
+
+# -- review: the question a recorded answer is compared with is not its words ----------------------------------------------------------
+def test_the_question_key_ignores_names_in_the_prompt(cards):
+    """A prompt names objects and players that may change from one iteration to the next; the key is the kind, the rules step, the
+    source's name, how many answers and the options that are words ("keep"), so the same question with another name is the same question,
+    and another step is not."""
+    from app.game.rules_state import Decision, DecisionOption
+    from app.rules import engine
+    from app.rules.plan import Plan
+
+    s = build(cards, ["Twinflame"])
+    plan = Plan(s.state, "p1", cards, None)
+    tw = card_named(s, "Twinflame").id
+
+    def ask(prompt, step="copy_target", opts=("keep", "abc123def456")):
+        return Decision(id="d", player="p1", kind="choose_one", prompt=prompt, source_id=tw, resume={"step": step},
+                        options=[DecisionOption(id=o, label=o) for o in opts])
+    same = engine.question_key(ask("Copy of Twinflame: target Dualcaster Mage (Alice's token 7)"), plan)
+    assert same == engine.question_key(ask("Copy of Twinflame: target Goblin (Bob's token 12)", opts=("keep", "ffff0000aaaa")), plan)
+    assert same != engine.question_key(ask("Copy of Twinflame: target Dualcaster Mage", step="cast_target"), plan)
+    assert same != engine.question_key(ask("Copy of Twinflame: target Dualcaster Mage", opts=("abc123def456",)), plan)
+
+
+def test_a_recorded_answer_without_its_question_still_repeats(cards):
+    """Older data: recorded answers have no question key ("q"); the loop of answers repeats as before, compared by its options only."""
+    s = build(cards, ["Twinflame", "Dualcaster Mage", "Llanowar Elves"])
+    put(s, "Llanowar Elves")
+    to_hand(s, "Twinflame", "Dualcaster Mage")
+    mana(s, R=6)
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    twinflame, mage = card_named(s, "Twinflame"), card_named(s, "Dualcaster Mage")
+    act(s, "p1", type="cast_spell", card_id=twinflame.id, targets=[card_named(s, "Llanowar Elves").id], target_counts=[1])
+    act(s, "p1", type="cast_spell", card_id=mage.id)
+    act(s, "p1", type="set_prefs", hold_priority=False)
+    by_hand_until(s, lambda: s.state.rules.decision is not None)
+    for _ in range(2):
+        dualcaster_iteration(s, twinflame.id)
+    for p in s.state.rules.recent["p1"]:
+        p.pop("q", None)
+    recent = s.state.rules.recent["p1"]
+    count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "choose" and p["option_ids"] == [twinflame.id])
+    act(s, "p1", type="repeat_sequence", count=count, times=3)
+    assert "repeated the sequence ×3" in last_log(s) and "stopped" not in last_log(s)

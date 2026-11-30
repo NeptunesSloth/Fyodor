@@ -247,7 +247,7 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
     start_intent(plan, intent)
     said = intent_label(plan, intent)  # (before it happens: a choice's options are gone once it's answered)
     d = plan.rules.decision
-    asked = question_key(d) if intent.type == "choose" and d is not None and d.id == getattr(intent, "decision_id", None) else None
+    asked = question_key(d, plan) if intent.type == "choose" and d is not None and d.id == getattr(intent, "decision_id", None) else None
     handler(plan, intent)
     if plan.rules.decision is not None and (plan.rules.decision.resume or {}).get('step') == 'restore_global_word71':
         # Another unknown layer-3 source is still awaiting manual restoration.
@@ -551,7 +551,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                     if d is None:
                         raise _Stop("a choice from the first time didn't come up")
                     wanted = list(payload.get("option_ids") or [])
-                    if d.player != plan.actor or (payload.get("q") and question_key(d) != payload["q"]):
+                    if d.player != plan.actor or (payload.get("q") and question_key(d, plan) != payload["q"]):
                         raise _Stop("it needed a different choice")
                     if any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
                         stood = _stand_in(plan, d, wanted, roles, i, previous)
@@ -603,10 +603,14 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
 
 
-def question_key(d: Decision) -> str:
-    """-- rakdos loops (finding 6) -- the question a recorded answer was given to, as REPEAT compares it: its kind, its step and its prompt
-    (numbers aside: "Choose 2 targets" is the same question asked again). Kept with the player's own recorded intents only."""
-    return f"{d.kind}|{(d.resume or {}).get('step', '')}|{re.sub(r'[0-9]+', '#', d.prompt or '')}"[:300]
+def question_key(d: Decision, plan: Plan | None = None) -> str:
+    """-- rakdos loops (finding 6) -- the question a recorded answer was given to, as REPEAT compares it: its kind, the rules step it
+    resumes, the name of the object it is about, how many answers it takes, and its options that aren't objects ("keep", "yes"). Not its
+    words: a prompt names objects and players that may differ from one iteration to the next (a new token, review). Kept with the player's
+    own recorded intents only."""
+    source = (_last_name(plan, d.source_id) if plan is not None else "") if d.source_id else ""
+    words = sorted(o.id for o in d.options if re.fullmatch(r"[a-z_]{1,24}", o.id))[:20]  # (words, not object or player ids)
+    return f"{d.kind}|{(d.resume or {}).get('step', '')}|{source}|{d.min_choices}-{d.max_choices}|{','.join(words)}"[:300]
 
 
 def _previous_roles(plan: Plan, seq: list[dict[str, Any]], before: list[list[str]]) -> dict[tuple[int, str], tuple[int, str, int]]:
