@@ -233,8 +233,10 @@ def _holds(plan: Plan, whole: Any, picks: list[str]) -> bool:
 
 def _again(plan: Plan, request: dict[str, Any], ctx: Any, refusal: str) -> None:
     """-- gaps F -- the pages taken are dropped and the question asked again from its first page, the refusal said first."""
+    from app.game.ops import shown
+
     request["done"] = []
-    request["again"] = refusal.rstrip(". ")[:100]
+    request["again"] = shown(plan.state, refusal).rstrip(". ")[:100]  # (a ‹granter#…› reference read as its name, as the prompt is)
     _ask(plan, request, ctx)
 
 

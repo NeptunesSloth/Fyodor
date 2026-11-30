@@ -522,7 +522,7 @@ def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], na
     """-- gaps F (playtest 3 finding 9) -- the answer a repeated choice gives when an object it chose the time before no longer exists and a
     new one stands in its place: Isochron Scepter's copy of the imprinted card (707.12) is a new object each time (400.7), so "cast the copy"
     names a new option each iteration. Each chosen object not offered now is matched to the one option that stands for it: an object made
-    during this iteration (not on the table as it began) with the same name. No such option, or more than one, and there is no telling which
+    during this iteration (not on the table as it began), controlled by the player repeating, with the same name. No such option, or more than one, and there is no telling which
     the player meant: None (the repeat stops, as before). Deterministic: read from the table and the options only."""
     offered = {o.id for o in d.options}
     out: list[str] = []
@@ -534,7 +534,7 @@ def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], na
         if not name:
             return None
         found = [o.id for o in d.options if o.id not in out and (cid := o.card_id or o.id) not in before
-                 and (c := plan.state.cards.get(cid)) is not None and c.name == name]
+                 and (c := plan.state.cards.get(cid)) is not None and c.name == name and c.controller == plan.actor]
         if len(found) != 1:
             return None
         out.append(found[0])

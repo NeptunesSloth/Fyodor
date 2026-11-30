@@ -49,9 +49,17 @@ def card_db(settings):
     return settings.cards_db_path
 
 
-@pytest.mark.parametrize("name", [c["name"] for c in EXTRA])
+@pytest.mark.parametrize("name", [c["name"] for c in EXTRA if c["name"] != "Thrasta, Tempest's Roar"])
 def test_coverage_full(cards, name):
     assert coverage.of_card_data(cards.resolve(name)).level == "FULL"
+
+
+def test_thrasta_is_partial_for_trample_over_planeswalkers(cards):
+    """-- gaps F -- "Trample over planeswalkers" is its own keyword (702.19c), no longer read as plain trample: not automated, so Thrasta is
+    PARTIAL; its cost reduction (tested below) and its "Trample, haste" line are."""
+    cov = coverage.of_card_data(cards.resolve("Thrasta, Tempest's Roar"))
+    assert cov.level == "PARTIAL"
+    assert [f.label for f in cov.features if not f.supported] == ["Trample over planeswalkers"]
 
 
 def _cast_when(s, card, short, enough):
