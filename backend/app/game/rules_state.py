@@ -751,8 +751,9 @@ class TurnLog(BaseModel):
     _cast_ids: set[str] | None = PrivateAttr(default=None)  # cached ids of permanents that were cast this turn; history.py resets it
 
     def cast_ids(self) -> set[str]:
+        casts = self.casts  # (read through the watch first: a kept read pass answered from the cache notes ``casts``, read_pass._Watched)
         if self._cast_ids is None:
-            self._cast_ids = {n.became for n in self.casts if n.became}
+            self._cast_ids = {n.became for n in casts if n.became}
         return self._cast_ids
 
     def __eq__(self, other: object) -> bool:  # the cast-id cache is derived, so a loaded save equals the live log

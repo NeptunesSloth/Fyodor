@@ -165,3 +165,30 @@ def test_loading_a_save_replays_its_history_once(cards, monkeypatch):
     monkeypatch.undo()
     back, _ = history.undo()  # undo after a load still rebuilds the table one action back, by replay from the base
     assert back.seq == s.state.seq - 1
+
+
+# -- the cast-id cache reads ``casts`` through the watch (gaps G2, review 6 item 1) ------------------------------------------------------
+def _cast_note(plan, spell: str):
+    from app.game.rules_state import CastNote
+
+    plan.rules.turn_log.turn = plan.state.turn.number  # (this turn's log: history.log_for)
+    plan.rules.turn_log.casts.append(CastNote(player="p1", object_id=spell, types=["Creature"]))
+    plan.rules.turn_log._cast_ids = None
+
+
+def test_a_kept_pass_that_read_the_cast_id_cache_notes_casts(cards):
+    from app.rules import history
+
+    s = big_table(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    bug = insect(plan)
+    _cast_note(plan, "spell-1")
+    assert plan.rules.turn_log.cast_ids() == set()  # (the cache is filled before the pass: a read of it alone must still note casts)
+    with plan.reading() as first:
+        plan.ch(bug)
+        assert plan.rules.turn_log.cast_ids() == set()
+    assert first.seen is not None and "log.casts" in first.seen
+    history.note_became(plan, "spell-1", "perm-1")  # changes ``casts`` in place, outside any step (engine: a spell resolved)
+    with plan.reading() as again:
+        assert again is not first  # a pass that read the cache does not outlive the change
+        assert plan.rules.turn_log.cast_ids() == {"perm-1"}
