@@ -41,7 +41,7 @@ LANDS = 300
 @pytest.fixture()
 def card_db(settings):
     settings.ensure_dirs()
-    build_database([*fixture_cards(), SCAPESHIFT, INTO_THE_FIRE], settings.cards_db_path, meta={"bulk_type": "test"})
+    build_database([*fixture_cards(), SCAPESHIFT, INTO_THE_FIRE, PROTEAN_HULK, ORNITHOPTER], settings.cards_db_path, meta={"bulk_type": "test"})
     return settings.cards_db_path
 
 
@@ -228,3 +228,152 @@ def test_up_to_250_choose_asks_exactly_what_decide_asks(cards, n, most):
             resume={"step": "x", "ctx": {"controller": "p1"}}, display={"kind": "k"}, memory_key="m", memory_context="c")
         shown.append(plan.rules.decision.model_dump(mode="json", exclude={"id"}))
     assert shown[0] == shown[1]
+
+
+
+# -- gaps F (review I1) -- a page that already breaks the whole answer's rule is refused at once; a whole answer refused only when the last
+# page is in is asked again from the first page: never a question no answer can satisfy -------------------------------------------------
+PROTEAN_HULK = card("Protean Hulk", set_code="tst", number="GF1", mana_cost="{5}{G}{G}", cmc=7.0, type_line="Creature — Beast",
+                    oracle_text="When this creature dies, search your library for any number of creature cards with total mana value 6 or "
+                                "less, put them onto the battlefield, then shuffle.", power="6", toughness="6", colors=["G"],
+                    color_identity=["G"], keywords=[])
+ORNITHOPTER = card("Ornithopter", set_code="tst", number="GF2", mana_cost="{0}", cmc=0.0, type_line="Artifact Creature — Thopter",
+                   oracle_text="Flying", power="0", toughness="2", colors=[], color_identity=[], keywords=["Flying"])
+THOPTERS = 300
+
+
+def hulk_dies(cards):
+    """Alice's Protean Hulk dies with 300 Ornithopters (mana value 0) and 4 Grizzly Bears (2 each) in her library: its search is asked a
+    page at a time ("any number of creature cards with total mana value 6 or less")."""
+    from app.game.factory import PlayerSetup, new_game
+    from app.game.session import GameSession
+    from tests.game_helpers import deck, enable
+
+    alice = deck(cards, "Krenko, Mob Boss", [(1, "Protean Hulk"), (THOPTERS, "Ornithopter"), (4, "Grizzly Bears"), (10, "Forest")])
+    bob = deck(cards, "Atraxa, Praetors' Voice", [(10, "Island")])
+    s = GameSession(enable(new_game([PlayerSetup("Alice", cards=alice), PlayerSetup("Bob", cards=bob)], shuffle=False)), cards=cards)
+    act(s, "p1", type="pass_priority")
+    hulk = next(c for c in s.state.cards.values() if c.name == "Protean Hulk")
+    act(s, "p1", type="move", card_ids=[hulk.id], to={"player": "p1", "zone": "battlefield"})
+    act(s, "p1", type="set_damage", card_ids=[hulk.id], value=20)
+    _pass_to_question(s)
+    return s
+
+
+def _named(s, d, name):
+    return [o.id for o in d.options if o.group != "seen" and s.state.cards[o.id].name == name]
+
+
+def test_a_page_over_the_total_mana_value_is_refused_at_once(cards):
+    s = hulk_dies(cards)
+    d = s.state.rules.decision
+    assert (d.resume or {}).get("step") == PAGES_STEP and d.max_choices == MAX_OPTION_IDS and d.prompt.startswith("Search your library")
+    thopters, bears = _named(s, d, "Ornithopter"), _named(s, d, "Grizzly Bears")
+    assert len(thopters) >= THOPTERS - 7 and len(bears) == 4
+    with pytest.raises(ActionError, match="total mana value 6 or less"):  # (4 Bears: 8; refused now, while it can still be answered again)
+        _choose(s, [*bears, *thopters[:MAX_OPTION_IDS - 4]])
+    assert s.state.rules.decision.id == d.id
+    _choose(s, thopters[:MAX_OPTION_IDS])
+    check(s)
+    s = reloaded(s)  # (a save between the pages)
+    with pytest.raises(ActionError, match="total mana value 6 or less"):
+        _choose(s, bears)
+    _choose(s, [*thopters[MAX_OPTION_IDS:], *bears[:3]])  # (6: the whole answer is in)
+    _settle(s)
+    field = [c for c in s.state.zones["p1:battlefield"] if s.state.cards[c].name in ("Ornithopter", "Grizzly Bears")]
+    assert len(field) == len(thopters) + 3
+    check(s)
+
+
+def test_the_clock_ends_a_page_after_a_legal_first_page(cards):
+    s = hulk_dies(cards)
+    d = s.state.rules.decision
+    _choose(s, _named(s, d, "Ornithopter")[:MAX_OPTION_IDS])
+    for payload in clock_defaults.answers(s.state, "p1", s.cards):
+        try:
+            act(s, "p1", **payload)
+            break
+        except ActionError:
+            continue
+    else:
+        raise AssertionError("no answer of the clock accepted")
+    _settle(s)
+    assert sum(s.state.cards[c].name == "Ornithopter" for c in s.state.zones["p1:battlefield"]) == MAX_OPTION_IDS
+    check(s)
+
+
+def test_pages_already_taken_that_break_the_rule_are_asked_again(cards):
+    """(an answer kept from before the check existed, or one it could not see: the pages taken are dropped, never a dead end)"""
+    s = hulk_dies(cards)
+    d = s.state.rules.decision
+    thopters, bears = _named(s, d, "Ornithopter"), _named(s, d, "Grizzly Bears")
+    _choose(s, thopters[:MAX_OPTION_IDS])
+    page = s.state.rules.decision
+    page.resume["request"]["done"] = [*bears, *thopters[:MAX_OPTION_IDS - 4]]  # (8 already: no answer to this page could be accepted)
+    _choose(s, [])
+    d = s.state.rules.decision
+    assert d is not None and d.resume["step"] == PAGES_STEP and d.resume["request"]["done"] == []
+    assert "total mana value 6 or less" in d.prompt and "again" in d.prompt and d.max_choices == MAX_OPTION_IDS
+
+
+def _refuses_odd(plan, d, chosen):
+    """A step whose rule only the whole answer shows (an even number of picks): no page can tell."""
+    if len(chosen) % 2:
+        raise ActionError("Choose an even number of options")
+    CHOSE.append(len(chosen))
+
+
+CHOSE: list[int] = []  # (how many each accepted whole answer named)
+
+
+def _asked(s, cards, monkeypatch, *, least=0, most=300, n=320, step="gaps_f_even"):
+    from app.rules import engine
+
+    monkeypatch.setitem(engine.RESUME, step, _refuses_odd)
+    CHOSE.clear()
+    plan = Plan(s.state, "p1", cards, None)
+    answer_pages.choose(plan, player="p1", kind="choose_cards", prompt="Choose some", options=_opts(n), min_choices=least,
+                        max_choices=most, resume={"step": step})
+    s.state.rules.decision, s.state.rules.priority = plan.rules.decision, None
+    return plan
+
+
+def _last_note(s):
+    return f"chose {CHOSE[-1]}"
+
+
+def test_a_whole_answer_refused_after_the_last_page_is_asked_again_from_the_first(cards, monkeypatch):
+    s = build(cards)
+    _asked(s, cards, monkeypatch)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    _choose(s, ["o260"])  # (251: odd; the pages already taken can't be changed, so they are dropped)
+    d = s.state.rules.decision
+    assert d is not None and d.resume["step"] == PAGES_STEP and d.resume["request"]["done"] == []
+    assert len(d.options) == 320 and d.max_choices == MAX_OPTION_IDS
+    assert d.prompt.startswith("Choose an even number of options") and "again" in d.prompt
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    assert "Choose an even" not in s.state.rules.decision.prompt  # (the refusal is said once)
+    _choose(s, ["o260", "o261"])
+    assert s.state.rules.decision is None and _last_note(s) == "chose 252"
+
+
+@pytest.mark.parametrize("who", ["clock", "dummy", "bot"])
+def test_the_server_seats_answer_a_page_asked_again(cards, monkeypatch, who):
+    s = build(cards)
+    _asked(s, cards, monkeypatch)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    _choose(s, ["o260"])
+    d = s.state.rules.decision
+    tries = {"clock": lambda: clock_defaults.answers(s.state, "p1", s.cards),
+             "dummy": lambda: dummy.answers(d, state=s.state, info=s.cards),
+             "bot": lambda: bot.decide(bot.observe(s.state, "p1", s.cards), s.cards, {})}[who]()
+    for payload in tries:
+        try:
+            act(s, "p1", **payload)
+            break
+        except ActionError:
+            continue
+    else:
+        raise AssertionError("no answer accepted")
+    assert s.state.rules.decision is None or s.state.rules.decision.id != d.id
+

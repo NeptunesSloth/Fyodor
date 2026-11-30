@@ -104,6 +104,9 @@ class Plan:
     stack_watch: bool = False
     force_spread: bool = False
     trigger_headroom: bool = False  # the step budget was raised once in this action for a big trigger batch (triggers.headroom)
+    # -- gaps F (review I1) -- this intent runs again because the whole answer of a paged question was refused once its last page was in
+    # (answer_pages.Refused): the refusal, said as the question is asked again from its first page
+    pages_refused: str | None = None
     delegated110d: str | dict[int, str] | None = None  # the target an opponent picked for a spell (wave 110D, delegated_target_announcements)
 
     def __init__(self, state: GameState, actor: str, info: CardInfo, rng: Any) -> None:

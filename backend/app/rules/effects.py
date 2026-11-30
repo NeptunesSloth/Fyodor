@@ -2563,13 +2563,13 @@ _PLACES = {"hand": "into your hand", "battlefield": "onto the battlefield", "bat
            "graveyard": "into your graveyard"}
 
 
-def resume_search(plan: Plan, d: Any, chosen: list[str]) -> None:
-    ctx, e = d.resume["ctx"], d.resume["e"]
-    if _wave110i_cards.pang_resume(plan, d, chosen):  # -- cards (wave 110I) -- Panglacial Wurm
-        return
-    _wave110i_cards.pang_forced(d, chosen)
+def check_found_cards(plan: Plan, d: Any, chosen: list[str]) -> None:
+    """The cards a search finds, checked against the rules of the whole answer (608.2d). Each only grows harder with more cards, so it is
+    also checked on each page of a paged search (-- gaps F -- answer_pages.CHECKS): a page that breaks it is refused at once."""
+    e = d.resume["e"]
+    chosen = [c for c in chosen if c in plan.state.cards]  # (not Panglacial Wurm's option: wave110i_cards.pang_resume)
     if e.get("distinct_names"):  # -- refused zones/sized (wave 3R4) -- "… cards with different names" (201.2)
-        names = [(plan.state.cards[c].name or "").lower() for c in chosen if c in plan.state.cards]
+        names = [(plan.state.cards[c].name or "").lower() for c in chosen]
         if len(set(names)) != len(names):
             from app.game.errors import ActionError
 
@@ -2577,11 +2577,22 @@ def resume_search(plan: Plan, d: Any, chosen: list[str]) -> None:
     if e.get("total_mv") is not None:  # -- tutor (wave 20D) -- "creature cards with total mana value 6 or less" (Protean Hulk)
         from app.rules import characteristics as chars
 
-        if sum(chars.of(plan.state.cards[c], plan.info).mana_value for c in chosen if c in plan.state.cards) > e["total_mv"]:
+        if sum(chars.of(plan.state.cards[c], plan.info).mana_value for c in chosen) > e["total_mv"]:
             from app.game.errors import ActionError
 
             raise ActionError(f"The cards you find must have total mana value {e['total_mv']} or less")
     _recursion.check_found(plan, e, chosen)  # -- recursion & tutors (wave 4M) -- "… that share a land type"
+
+
+answer_pages.CHECKS["search"] = check_found_cards
+
+
+def resume_search(plan: Plan, d: Any, chosen: list[str]) -> None:
+    ctx, e = d.resume["ctx"], d.resume["e"]
+    if _wave110i_cards.pang_resume(plan, d, chosen):  # -- cards (wave 110I) -- Panglacial Wurm
+        return
+    _wave110i_cards.pang_forced(d, chosen)
+    check_found_cards(plan, d, chosen)
     if e.get("parts"):  # the next kind of card, or all the cards found
         chosen = [*d.resume.get("picked", []), *chosen]
         if d.resume.get("part", 0) + 1 < len(e["parts"]):
@@ -5465,7 +5476,10 @@ def _within_total(plan: Plan, e: dict[str, Any], cards: list[str]) -> None:
         raise ActionError(f"Those cards must have total mana value {e['total_mv']} or less")
 
 
-def resume_return_choice(plan: Plan, d: Any, chosen: list[str]) -> None:
+def _returned(plan: Plan, d: Any, chosen: list[str]) -> list[str]:
+    """The chosen cards a "return" choice returns, checked against the rules of the whole answer (608.2d): a total mana value, different
+    names or mana values. Each only grows harder with more cards, so it is also checked on each page of a paged choice (-- gaps F --
+    answer_pages.CHECKS)."""
     ctx, e = d.resume["ctx"], d.resume["e"]
     pool = set(_cards(plan, ctx, e["who"]) if e.get("who") else
                selectors.candidates(plan, selectors.from_key(e["sel"]), d.player if e.get("chooser") else ctx["controller"], ctx.get("source_card")))
@@ -5480,12 +5494,19 @@ def resume_return_choice(plan: Plan, d: Any, chosen: list[str]) -> None:
             from app.game.errors import ActionError
 
             raise ActionError(f"Choose cards with different {'names' if e['different'] == 'name' else 'mana values'}")
+    return cards
+
+
+def resume_return_choice(plan: Plan, d: Any, chosen: list[str]) -> None:
+    ctx, e = d.resume["ctx"], d.resume["e"]
+    cards = _returned(plan, d, chosen)
     if _return_cards(plan, ctx, e, cards):
         continue_effects(plan, ctx)
 
 
 PRIMITIVES["return_choice"] = return_choice
 RESUME["return_choice"] = resume_return_choice
+answer_pages.CHECKS["return_choice"] = _returned
 
 
 # -- control (wave 3K) -----------------------------------------------------------------------------------

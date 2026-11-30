@@ -12,6 +12,13 @@ page at a time, the way ``graveyard_order`` pages its big orders.
   left; a page never asks for fewer than ``least`` still needs. Every page allows choosing nothing once ``least`` is met, which is what
   the turn clock, the target dummy and the test opponent answer first, so they always end it.
 
+-- gaps F (review I1) -- a page is never answered into a dead end. A site whose whole answer obeys a rule that only grows harder with more
+picks (different names, a total mana value, a shared land type: ``CHECKS``, registered by the site) has that rule checked on every page,
+with the pages already taken: a page that breaks it is refused while it can still be answered again. A whole answer refused only once the
+last page is in (a rule no page can see) can't be fixed by any answer to that page, as the pages taken can't be changed: the answer is
+accepted, the pages taken are dropped and the question is asked again from the first page, the refusal said in its prompt (``Refused``:
+the intent runs again from the table as it was, ``engine.compile_intent``). So the turn clock, the dummy and the test opponent always end it.
+
 Only when every page is answered does the original step run, exactly as one answer would have run it (the same resume, the full option
 list, the full answer): one move, the same hides and the same notes, so what anyone else sees or learns is what the single question
 gave them. The pages go to the same player as the question would have, with the same options (cards they may already see while
@@ -21,9 +28,11 @@ player leaves; who causes the moves), exactly where the single question kept it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 from app.game.actions import MAX_OPTION_IDS
+from app.game.errors import ActionError, AutomationError
 from app.game.rules_state import PAGES_STEP, DecisionOption, paged_question
 from app.rules.plan import decide
 
@@ -31,6 +40,15 @@ if TYPE_CHECKING:
     from app.rules.plan import Plan
 
 STEP = PAGES_STEP
+# -- gaps F (review I1) -- step -> a check of a partial answer against a rule of the whole answer that more picks can never mend (raises
+# ActionError): run on every page with the pages already taken, so a page that breaks it is refused while it can be answered again
+CHECKS: dict[str, Callable[[Plan, Any, list[str]], None]] = {}
+AGAIN_KEPT = 120  # the most of the question's own prompt a page asked again keeps (the refusal is said first)
+
+
+class Refused(ActionError):
+    """-- gaps F -- the whole answer of a paged question was refused once its last page was in: no answer to that page could be accepted.
+    ``engine.compile_intent`` runs the answer again from the table as it was, and the question is asked again from its first page."""
 
 
 def order(plan: Plan, *, player: str, prompt: str, options: list[DecisionOption], resume: dict[str, Any]) -> None:
@@ -93,6 +111,7 @@ def _ask(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
     remaining = [DecisionOption.model_validate(o) for o in request["options"] if o["id"] not in done]
     base: dict[str, Any] = {"step": STEP, "request": request, **({"ctx": ctx} if ctx is not None else {})}
     so_far = f" ({len(done)} of {request['n']} so far)" if done else ""
+    prompt = _prompt(request)
     if request["mode"] == "upto":
         answerable = [o for o in remaining if o.group != "seen"]
         page = min(MAX_OPTION_IDS, request["n"] - len(done), len(answerable))
@@ -102,7 +121,7 @@ def _ask(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
         need = min(page, max(0, request["least"] - len(done)))
         more = request["n"] - len(done) > page and len(answerable) > page
         words = f"choose up to {page}{' more' if done else ''}" + (", then more" if more else "") + (" (none to finish)" if done and not need else "")
-        decide(plan, player=request["player"], kind=request["kind"], prompt=f"{request['prompt']}: {words}{so_far}", options=remaining,
+        decide(plan, player=request["player"], kind=request["kind"], prompt=f"{prompt}: {words}{so_far}", options=remaining,
                min_choices=need, max_choices=page, resume={**base, "stage": "upto"}, display=request.get("display"),
                source=plan.state.cards.get(request.get("source") or ""),
                decider=request.get("decider"), blind=bool(request.get("blind")))
@@ -113,7 +132,7 @@ def _ask(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
             _finish(plan, request, ctx)
             return
         page = min(MAX_OPTION_IDS, left)
-        decide(plan, player=request["player"], kind=request["kind"], prompt=f"{request['prompt']}: choose {page}{' now, the rest next' if left > page else ''}{so_far}",
+        decide(plan, player=request["player"], kind=request["kind"], prompt=f"{prompt}: choose {page}{' now, the rest next' if left > page else ''}{so_far}",
                options=remaining, min_choices=page, max_choices=page, resume={**base, "stage": "pick"})
         return
     if len(remaining) <= 1:
@@ -122,15 +141,21 @@ def _ask(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
         return
     if len(remaining) > MAX_OPTION_IDS:
         decide(plan, player=request["player"], kind="choose_cards",
-               prompt=f"{request['prompt']}: choose the next {MAX_OPTION_IDS} in the order, you order them next{so_far}",
+               prompt=f"{prompt}: choose the next {MAX_OPTION_IDS} in the order, you order them next{so_far}",
                options=remaining, min_choices=MAX_OPTION_IDS, max_choices=MAX_OPTION_IDS, resume={**base, "stage": "select"})
         return
     _order(plan, request, ctx, remaining)
 
 
+def _prompt(request: dict[str, Any]) -> str:
+    """The question's own prompt; -- gaps F -- asked again from the first page: the refusal first, the question's prompt shortened."""
+    again = request.get("again")
+    return f"{again}. Choose again: {request['prompt'][:AGAIN_KEPT]}" if again else str(request["prompt"])
+
+
 def _order(plan: Plan, request: dict[str, Any], ctx: Any, options: list[DecisionOption]) -> None:
     so_far = f" ({len(request['done'])} of {request['n']} so far)" if request["done"] else ""
-    decide(plan, player=request["player"], kind="order", prompt=f"{request['prompt']}{so_far}",
+    decide(plan, player=request["player"], kind="order", prompt=f"{_prompt(request)}{so_far}",
            options=options, min_choices=len(options), max_choices=len(options),
            resume={"step": STEP, "request": request, "stage": "order", **({"ctx": ctx} if ctx is not None else {})})
 
@@ -148,24 +173,61 @@ def _finish(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
 
 def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
     request, ctx = d.resume["request"], d.resume.get("ctx")
+    if (again := plan.pages_refused) is not None:  # -- gaps F -- this answer's whole answer was refused (``Refused``): from the first page
+        plan.pages_refused = None
+        _again(plan, request, ctx, again)
+        return
+    whole = paged_question(request, ctx)
     offered = {o.id for o in d.options}
     if len(set(chosen)) != len(chosen) or not set(chosen) <= offered:
         return  # (engine.choose already refuses such an answer)
-    if d.resume["stage"] == "select":
-        _order(plan, request, ctx, [o for o in d.options if o.id in set(chosen)])
-        return
     if d.resume["stage"] == "upto":
-        from app.rules import effects
-
-        # (the answer so far checked as the whole answer is, effects.check_total_power: a page that breaks a total power cap or a party
-        # is refused, never an earlier page the player can no longer change)
-        effects.check_total_power(plan, paged_question(request, ctx), [*request["done"], *chosen])
+        # (the answer so far checked as the whole answer is, effects.check_total_power and the site's own ``CHECKS``: a page that breaks a
+        # total power cap, a party, different names or a total mana value is refused, never an earlier page the player can no longer change)
+        try:
+            _partial(plan, whole, [*request["done"], *chosen])
+        except ActionError as exc:
+            if not request["done"] or _holds(plan, whole, request["done"]):
+                raise
+            _again(plan, request, ctx, str(exc))  # (the pages taken break it already: no answer to this page could mend it)
+            return
+    earlier = bool(request["done"])
+    request.pop("again", None)
+    try:
+        if d.resume["stage"] == "select":
+            _order(plan, request, ctx, [o for o in d.options if o.id in set(chosen)])
+            return
         request["done"] += chosen
-        if len(chosen) < d.max_choices:  # (fewer than a full page, none at all: the player is done)
+        if d.resume["stage"] == "upto" and len(chosen) < d.max_choices:  # (fewer than a full page, none at all: the player is done)
             _finish(plan, request, ctx)
             return
-    else:
-        request["done"] += chosen
+        _ask(plan, request, ctx)
+    except ActionError as exc:
+        if not earlier or isinstance(exc, (Refused, AutomationError)):
+            raise
+        raise Refused(str(exc)) from exc  # -- gaps F -- refused with pages already taken: asked again, never a dead end
+
+
+def _partial(plan: Plan, whole: Any, picks: list[str]) -> None:
+    from app.rules import effects
+
+    effects.check_total_power(plan, whole, picks)
+    if (check := CHECKS.get(str((whole.resume or {}).get("step")))) is not None:
+        check(plan, whole, picks)
+
+
+def _holds(plan: Plan, whole: Any, picks: list[str]) -> bool:
+    try:
+        _partial(plan, whole, picks)
+    except ActionError:
+        return False
+    return True
+
+
+def _again(plan: Plan, request: dict[str, Any], ctx: Any, refusal: str) -> None:
+    """-- gaps F -- the pages taken are dropped and the question asked again from its first page, the refusal said first."""
+    request["done"] = []
+    request["again"] = refusal.rstrip(". ")[:100]
     _ask(plan, request, ctx)
 
 
