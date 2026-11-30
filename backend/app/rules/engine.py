@@ -2079,6 +2079,7 @@ def concede(plan: Plan, _: A.Action) -> None:
     if len(left) == 1:  # 104.2a: at once, overriding "can't win the game" (review of wave 10B)
         plan.note(f"{plan.name(left[0])} is the last player standing")
         r.decision = None
+        r.reconcile = []  # -- gaps J (review 7 m3) -- a finished game keeps no question open
         r.winner = left[0]
         r.priority = left[0]
         return

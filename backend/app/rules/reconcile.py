@@ -88,12 +88,14 @@ def forget(plan: Plan, player: str) -> None:
     """-- gaps H (review 5) -- ``player`` left the game (800.4a): the questions still open about them or their cards go with them (their
     summoning sickness, their land for the turn: nothing the engine needs from them any more). -- gaps J (review 7 m2) -- a card that left the
     game with them is gone from the table (their tokens: leave.leave_game deletes them); and the page already open loses those questions too:
-    it is asked again, the questions left (none left: play goes on, as ``resume_reconcile`` ends)."""
+    it is asked again, the questions left (none left: play goes on, as ``resume_reconcile`` ends). -- gaps J (review 7 m3) -- so do the
+    questions about anyone who left before (never asked of who answers for the turn now)."""
     r = plan.rules
     cards = plan.state.cards
+    live = set(plan.live()) - {player}
     gone = {cid for cid, c in cards.items() if c.owner == player or c.controller == player}
-    r.reconcile = [item for item in r.reconcile
-                   if item.player != player and (item.card is None or (item.card in cards and item.card not in gone))]
+    r.reconcile = [item for item in r.reconcile if (item.player is None or item.player in live)
+                   and (item.card is None or (item.card in cards and item.card not in gone))]
     d = r.decision
     if d is None or d.kind != "reconcile" or {o.group for o in d.options} <= {item.id for item in r.reconcile}:
         return

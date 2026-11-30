@@ -172,3 +172,54 @@ def test_a_page_open_loses_the_questions_of_a_player_who_leaves(cards):
     assert r.reconcile == [] and ox not in r.controlled_since and len(soldiers(s)) == 2
     assert all(r.controlled_since[c].turn == s.state.turn.number for c in soldiers(s))
     check(s)
+
+
+# -- gaps J (review 7 m3) -- a question about a player who left the game earlier goes as anyone leaves (never asked of who answers for the turn
+# now: their facts are moot, 800.4a), and a finished game keeps no question open --------------------------------------------------------------
+def _four(cards):
+    from app.game.factory import DeckCard, PlayerSetup, new_game
+    from app.game.session import GameSession
+
+    def deck():
+        cmd = cards.resolve("Krenko, Mob Boss")
+        return [DeckCard("commander", 1, cmd["name"], cmd["id"]), DeckCard("main", 10, "Forest", cards.resolve("Forest")["id"])]
+
+    return GameSession(new_game([PlayerSetup(n, cards=deck()) for n in ("Alice", "Bob", "Carol", "Dan")], shuffle=False), cards=cards)
+
+
+def test_a_question_about_a_player_who_left_earlier_is_never_asked(cards):
+    """(no such question is made today: one about Bob, put in by hand after he left, stands for any that would be)"""
+    from app.game.rules_state import ReconcileItem
+
+    s = _four(cards)
+    act(s, "p1", type="phase", to="main1")
+    act(s, "p1", type="create_token", player="p1", token={"name": "Soldier", "type_line": "Token Creature — Soldier", "power": "1",
+                                                          "toughness": "1"})
+    act(s, "p1", type="configure", automation="full")
+    assert s.state.rules.decision.kind == "reconcile"
+    act(s, "p2", type="concede")
+    s.state.rules.reconcile.append(ReconcileItem(id="land", player="p2", question="Has Bob played a land this turn?"))
+    act(s, "p1", type="concede")  # (Carol answers for the turn now, 800.4h-j: nothing about Bob is hers to answer)
+    r = s.state.rules
+    assert r.reconcile == [] and (r.decision is None or r.decision.kind != "reconcile") and r.winner is None
+    check(s)
+    s = reloaded(s)
+    assert s.state.rules.reconcile == []
+    check(s)
+
+
+def test_the_game_over_keeps_no_question_open(cards):
+    s = table(cards)
+    act(s, "p1", type="phase", to="main1")
+    act(s, "p1", type="create_token", player="p1", token={"name": "Soldier", "type_line": "Token Creature — Soldier", "power": "1",
+                                                          "toughness": "1"})
+    act(s, "p1", type="configure", automation="full")
+    assert s.state.rules.decision.kind == "reconcile" and len(s.state.rules.reconcile) == 2
+    act(s, "p2", type="concede")
+    r = s.state.rules
+    assert r.winner == "p1" and r.decision is None and r.reconcile == []
+    assert s.view("p1")["rules"]["reconcile"] == [] and s.view("p2")["rules"]["reconcile"] == []
+    check(s)
+    s = reloaded(s)
+    assert s.state.rules.reconcile == [] and s.state.rules.winner == "p1"
+    check(s)
