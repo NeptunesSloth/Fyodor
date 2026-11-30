@@ -239,7 +239,11 @@ WATCHED = frozenset({"events", "lki", "stack", "stack_lki", "controlled_since", 
                      # the bookkeeping each step or trigger moves on (a kept pass that never read it outlives it: a batch of 80
                      # landfall triggers derived the board once more per trigger only because the trigger collector had looked)
                      "batch", "trigger_batch", "once_per_turn", "lands_played", "draws_turn", "recent", "recent_labels", "recent_turn",
-                     "actions", "last_actor"})
+                     "actions", "last_actor",
+                     # -- gaps G2 (review 5 m3) -- two more such stamps: the objects each recent intent made (engine.remember_intent, read
+                     # only by Repeat's stand-ins) and the players whose pass was taken for them (response_call), which the end of an
+                     # intent and each pass change after the checks that kept a pass: every intent derived the board once more
+                     "recent_born", "auto_passed"})
 WATCHED_LOG = frozenset({"facts", "entered"})  # fields of TurnLog (both RulesState.turn_log and .last_turn_log: one key for the two)
 _INCLUDE: dict[str, Any] = {**{name: {name} for name in WATCHED},
                             **{f"log.{name}": {"turn_log": {name}, "last_turn_log": {name}} for name in WATCHED_LOG}}

@@ -1,0 +1,68 @@
+"""Gaps G2 (playtest deck-playtest-3, finding 3): speed-ups that keep every answer exactly as before.
+
+* ``recent_born`` and ``auto_passed`` (stamps the end of an intent and a pass write) are WATCHED: a kept read pass that never read them
+  outlives their change, one that read them does not;
+* the same play with kept read passes and without any gives the same table, log and history (the kept passes are an optimisation only)."""
+
+from __future__ import annotations
+
+from app.rules import layers, read_pass
+from app.rules import plan as plan_mod
+from app.rules.plan import Plan
+from tests.game_helpers import act
+from tests.test_rules_big_boards_round3 import big_table, insect
+from tools import soak
+
+
+def test_recent_born_and_auto_passed_are_watched_stamps(cards):
+    assert {"recent_born", "auto_passed"} <= read_pass.WATCHED
+    s = big_table(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    bug = insect(plan)
+    with plan.reading() as first:
+        assert plan.ch(bug).toughness == "1"
+    assert first.seen is not None and "recent_born" not in first.seen and "auto_passed" not in first.seen
+    plan.rules.recent_born["p1"] = [["x"]]  # what engine.remember_intent writes as an intent ends
+    plan.rules.auto_passed.append("p2")  # what a pass taken for a player writes (response_call)
+    with plan.reading() as again:
+        assert again is first
+        assert plan.rules.auto_passed == ["p2"]  # read while the kept pass is open: noted in it
+    assert "auto_passed" in first.seen
+    plan.rules.auto_passed.append("p3")
+    with plan.reading() as third:
+        assert third is not first  # a pass that read it does not outlive its change
+        assert plan.ch(bug).toughness == "1"
+
+
+def _timeless(v):
+    """``v`` without its wall-clock times (soak.CLOCK_KEYS), at every depth."""
+    if isinstance(v, dict):
+        return {k: _timeless(x) for k, x in v.items() if k not in soak.CLOCK_KEYS}
+    return [_timeless(x) for x in v] if isinstance(v, list) else v
+
+
+def _play(cards, monkeypatch, keep: bool):
+    if not keep:
+        monkeypatch.setattr(plan_mod, "READ_REUSE_FROM", 10 ** 9)
+    count = {"n": 0}
+    real = layers._derive
+
+    def counting(*a, **k):
+        count["n"] += 1
+        return real(*a, **k)
+
+    monkeypatch.setattr(layers, "_derive", counting)
+    with soak.deterministic(1):  # (the same new ids and shuffles in both runs)
+        s = big_table(cards)
+        for _ in range(3):  # passes through the steps of the turn, each an intent on a table of READ_REUSE_FROM+ objects
+            act(s, s.state.rules.priority, type="pass_priority")
+    monkeypatch.undo()
+    actions = _timeless([a.model_dump(mode="json") for a in s.history.actions])
+    return soak.table_digest(s.state), actions, len(s.state.log), count["n"]
+
+
+def test_kept_passes_change_no_outcome(cards, monkeypatch):
+    kept = _play(cards, monkeypatch, True)
+    none = _play(cards, monkeypatch, False)
+    assert kept[:3] == none[:3]  # the table (log included, wall-clock times left out) and every recorded action
+    assert kept[3] < none[3]  # (and the kept passes do save derivations)
