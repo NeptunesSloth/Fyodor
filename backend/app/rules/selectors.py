@@ -120,12 +120,22 @@ class Selector:
 
     def key(self) -> str:
         """Canonical and compact: only fields that differ from the defaults."""
-        base = asdict(_DEFAULT)
-        data = {k: v for k, v in asdict(self).items() if v != base[k]}
-        return PREFIX + json.dumps(data, separators=(",", ":"), sort_keys=True)
+        try:
+            return _key(self)
+        except TypeError:  # (a list or dict passed where a tuple belongs: unhashable, so worked out uncached)
+            return _key.__wrapped__(self)
 
 
 _DEFAULT = Selector()
+_BASE = asdict(_DEFAULT)
+
+
+@lru_cache(maxsize=4096)
+def _key(sel: Selector) -> str:
+    """``Selector.key``, once per distinct selector (frozen: its key never changes). -- big boards (Warden profile) -- two ``asdict``
+    walks per call cost 3 s of a 51 s trigger batch (66,804 calls)."""
+    data = {k: v for k, v in asdict(sel).items() if v != _BASE[k]}
+    return PREFIX + json.dumps(data, separators=(",", ":"), sort_keys=True)
 
 
 def is_plural(phrase: str) -> bool:
