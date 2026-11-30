@@ -157,3 +157,69 @@ def test_a_half_that_cant_be_cast_is_not_listed(cards):
     twice = _put(s, "Twice Upon a Time // Unlikely Meeting", zone="hand")
     mana(s, U=2, C=4)
     assert hints(s)["castable_faces"][twice.id] == [1]  # (no Doctors: only Unlikely Meeting)
+
+
+# -- gaps G1 -- the test opponent casts the one way the hints say: kicked (the gift promised), or the half that can be cast -----------------
+def _bot_casts(s, card_id):
+    """The test opponent's first play of ``card_id``, sent as it would send it (accepted, or the ActionError raised)."""
+    from app.game import bot
+
+    plays = [p for p in bot.decide(bot.observe(s.state, "p1", s.cards), s.cards, {}) if p.get("card_id") == card_id]
+    assert plays, "the test opponent didn't try it"
+    act(s, "p1", **plays[0])
+    return plays[0]
+
+
+def _resolve(s):
+    for _ in range(8):
+        d = s.state.rules.decision
+        if d is not None:
+            pick = ["p2"] if any(o.id == "p2" for o in d.options) else [o.id for o in d.options][:max(1, d.min_choices)] if d.min_choices else []
+            act(s, d.player, type="choose", decision_id=d.id, option_ids=pick)
+        elif s.state.zones.get("stack"):
+            act(s, s.state.rules.priority, type="pass_priority")
+        else:
+            return
+
+
+def test_the_test_opponent_promises_the_gift_when_only_that_cast_has_its_targets(cards, monkeypatch):
+    from app.game import bot
+
+    monkeypatch.setattr(bot, "_worth_casting", lambda b, c: True)  # (a bounce worth casting at a mana rock: the point is how it is cast)
+    s = build(cards, ["Into the Flood Maw"], ["Sol Ring"])
+    maw = _put(s, "Into the Flood Maw", zone="hand")
+    ring = _put(s, "Sol Ring", "p2")
+    mana(s, U=1)
+    sent = _bot_casts(s, maw.id)
+    assert sent.get("optional_costs") == [f"{maw.id}:gift"] and not sent.get("kicker")  # (702.174a: the gift is announced, not a kicker)
+    _resolve(s)
+    assert s.state.cards[ring.id].zone == "p2:hand" and s.state.cards[maw.id].zone == "p1:graveyard"
+    check(s)
+
+
+def test_the_test_opponent_casts_the_half_that_can_be_cast(cards, monkeypatch):
+    from app.game import bot
+
+    monkeypatch.setattr(bot, "_worth_casting", lambda b, c: True)  # (the point is which half it casts)
+    s = build(cards, ["Twice Upon a Time // Unlikely Meeting"])
+    twice = _put(s, "Twice Upon a Time // Unlikely Meeting", zone="hand")
+    mana(s, U=2, C=4)
+    sent = _bot_casts(s, twice.id)
+    assert sent.get("face") == 1
+    _resolve(s)
+    assert s.state.cards[twice.id].zone == "p1:exile"  # (an adventure resolved: exiled, the creature half castable later, 715.4)
+    check(s)
+
+
+def test_the_test_opponent_kicks_a_spell_only_whose_kicked_cast_has_its_targets(cards, monkeypatch):
+    from app.game import bot
+
+    monkeypatch.setattr(bot, "_worth_casting", lambda b, c: True)
+    s = build(cards, ["Galadriel's Dismissal"])
+    g = _put(s, "Galadriel's Dismissal", zone="hand")
+    mana(s, W=4)
+    sent = _bot_casts(s, g.id)
+    assert sent.get("kicker") == 1 and not sent.get("optional_costs")
+    _resolve(s)
+    assert s.state.cards[g.id].zone == "p1:graveyard"
+    check(s)
