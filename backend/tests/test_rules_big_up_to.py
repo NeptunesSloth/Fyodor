@@ -767,3 +767,37 @@ def test_a_refused_select_page_is_kept_like_any_other(cards, monkeypatch):
     _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS + 10, 2 * MAX_OPTION_IDS + 10)])  # (other cards next: a new whole answer, asked again)
     assert s.state.rules.decision.resume["request"]["restarts"] == 2
     check(s)
+
+
+# -- gaps H (review 5 m4) -- a trial answer that fails with an engine error (not a refusal) is logged; it still counts as "not that answer" ------
+def test_a_trial_that_fails_is_logged_and_the_question_asked_again(cards, monkeypatch, caplog):
+    import logging
+
+    def odd_or_broken(plan, d, chosen):
+        if len(chosen) % 2:
+            raise ActionError("Choose an even number of options")
+        if len(chosen) == MAX_OPTION_IDS:
+            raise RuntimeError("a rules engine bug")  # (only the trial, none, gets here)
+        CHOSE.append(len(chosen))
+
+    s = build(cards)
+    _asked(s, cards, monkeypatch, site=odd_or_broken)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    with caplog.at_level(logging.ERROR, logger="app.rules.engine"):
+        _choose(s, ["o260"])
+    d = s.state.rules.decision
+    assert d.resume["request"]["done"] == [] and d.resume["request"]["restarts"] == 1  # (not mendable: asked again, as before)
+    failed = [r for r in caplog.records if r.name == "app.rules.engine" and r.levelno >= logging.ERROR]
+    assert len(failed) == 1 and failed[0].exc_info is not None and "RuntimeError" in caplog.text
+
+
+def test_a_trial_that_is_refused_is_not_logged(cards, monkeypatch, caplog):
+    import logging
+
+    s = build(cards)
+    _asked(s, cards, monkeypatch, site=_refuses_o0)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    with caplog.at_level(logging.DEBUG, logger="app.rules.engine"):
+        _choose(s, ["o260"])  # (the trial, none, is refused too: an answer, not a failure)
+    assert s.state.rules.decision.resume["request"]["restarts"] == 1
+    assert not [r for r in caplog.records if r.name == "app.rules.engine" and r.levelno >= logging.WARNING]

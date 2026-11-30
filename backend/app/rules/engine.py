@@ -19,6 +19,7 @@ automate, decisions, and conceding. Casting, abilities and combat arrive with mi
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import secrets
 from collections.abc import Callable
@@ -110,6 +111,8 @@ from app.rules.leave import leave_game
 from app.rules.plan import Plan, decide, require_no_decision, require_priority, scratch_copy
 from app.rules.targets import as_spell, still_legal
 
+log = logging.getLogger(__name__)
+
 MAIN_PHASES = ("main1", "main2")
 
 NOT_YET: dict[str, str] = {}
@@ -159,7 +162,10 @@ def _page_mendable(state: GameState, intent: A.Action, tries: list[list[str]], *
             with progress.compiling():
                 _compile_intent_spread(state, intent.model_copy(update={"option_ids": option_ids}), actor=actor, info=info,
                                        rng=random.Random(0))
-        except Exception:  # noqa: BLE001 - a trial: refused (or failed) is "not that answer"
+        except ActionError:  # (a trial refused: "not that answer")
+            continue
+        except Exception:  # noqa: BLE001 - -- gaps H (review 5 m4) -- a trial that failed: an engine bug, logged; still "not that answer"
+            log.exception("A trial answer to a page of %s failed", intent.type)
             continue
         return option_ids
     return None
