@@ -565,3 +565,126 @@ def test_a_refused_first_attempt_does_not_make_the_answer_random(cards, monkeypa
     _choose(s, ["o260"])
     assert s.state.rules.decision.resume["request"]["done"] == []  # (asked again from the first page)
     assert s.history.actions[-1].shown != "random"
+
+
+# -- gaps H (review 5 I1) -- answers the server gives (the dummy, through dummy.with_clock as the session sends them; the test opponent; the turn
+# clock) that alternate between refused whole answers never restart a paged question for ever: every whole answer refused is remembered (a bounded
+# list of digests, the same set in any order being the same answer for "up to" and pick pages), and a seat the server plays for is refused plainly
+# after AUTO_RESTARTS restarts -----------------------------------------------------------------------------------------------------------------
+def _asked_of(s, cards, monkeypatch, player, *, mode="upto", least=250, n=320, most=300):
+    from app.rules import engine
+
+    monkeypatch.setitem(engine.RESUME, "gaps_h_o0", _refuses_o0)
+    CHOSE.clear()
+    plan = Plan(s.state, player, cards, None)
+    if mode == "pick":
+        answer_pages.pick(plan, player=player, prompt="Choose some", options=_opts(n), n=least, resume={"step": "gaps_h_o0"})
+    else:
+        answer_pages.choose(plan, player=player, kind="choose_cards", prompt="Choose some", options=_opts(n), min_choices=least,
+                            max_choices=most, resume={"step": "gaps_h_o0"})
+    s.state.rules.decision, s.state.rules.priority = plan.rules.decision, None
+
+
+def _answered_as(s, pid, tries, *, rounds=200, perform=None):
+    """Answer ``pid``'s questions with ``tries`` (the first accepted is the answer) until none is accepted; how many were accepted."""
+    accepted = 0
+    for _ in range(rounds):
+        d = s.state.rules.decision
+        if d is None or d.player != pid:
+            return accepted
+        for payload in tries(s, d):
+            try:
+                (perform or (lambda p: act(s, pid, **p)))(payload)
+                accepted += 1
+                break
+            except ActionError:
+                continue
+        else:
+            return accepted
+    raise AssertionError(f"still answering after {rounds} answers")
+
+
+def _dummy_tries(pid):
+    return lambda s, d: dummy.with_clock(dummy.answers(d, state=s.state, info=s.cards), s.state, pid, s.cards)
+
+
+@pytest.mark.parametrize(("mode", "least"), [("upto", 250), ("upto", 251), ("pick", 251)])
+def test_alternating_server_answers_never_restart_a_paged_question_for_ever(cards, monkeypatch, mode, least):
+    """The reviewer's scenario: page 1 (o0 … o249, which no last page mends) then a small last page. Each answer the dummy and the clock try
+    makes a different whole answer, and each was asked again from the first page whenever it differed from the last one refused."""
+    s = build(cards)
+    _asked_of(s, cards, monkeypatch, "p1", mode=mode, least=least)
+    accepted = _answered_as(s, "p1", _dummy_tries("p1"))
+    d = s.state.rules.decision
+    assert d is not None and d.resume["step"] == PAGES_STEP  # (no answer of theirs is accepted: the table decides)
+    request = d.resume["request"]
+    assert accepted <= 2 * (len(request["refused_digests"]) + 1) and len(request["refused_digests"]) <= answer_pages.REFUSED_KEPT
+    assert accepted < 40
+    check(s)
+
+
+def test_the_same_set_in_another_order_is_the_same_refused_answer(cards, monkeypatch):
+    s = build(cards)
+    _asked_of(s, cards, monkeypatch, "p1", least=0)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    _choose(s, ["o260", "o261"])  # (refused, no last page mends it: asked again from the first page)
+    assert s.state.rules.decision.resume["request"]["restarts"] == 1
+    _choose(s, [f"o{i}" for i in reversed(range(MAX_OPTION_IDS))])
+    with pytest.raises(ActionError, match="Leave o0 out"):
+        _choose(s, ["o261", "o260"])  # (the same whole answer: refused plainly, never asked again once more)
+    d = s.state.rules.decision
+    assert d.resume["request"]["restarts"] == 1 and len(d.resume["request"]["done"]) == MAX_OPTION_IDS
+    _choose(s, ["o262"])  # (a person may still try another whole answer: asked again)
+    assert s.state.rules.decision.resume["request"]["restarts"] == 2
+    check(s)
+    s = reloaded(s)  # (the refused answers kept with the question survive a save)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    with pytest.raises(ActionError, match="Leave o0 out"):
+        _choose(s, ["o262"])  # (refused before the save: refused plainly after it)
+    _choose(s, ["o263"])  # (a new one: asked again)
+    assert s.state.rules.decision.resume["request"]["restarts"] == 3
+    check(s)
+
+
+def _seated(cards, seat):
+    """wave9c_kit.build's table, Bob the target dummy or the test opponent from the start (as the table is made: replay starts there)."""
+    from app.game.factory import PlayerSetup, new_game
+    from app.game.session import GameSession
+    from tests.game_helpers import deck, enable
+
+    alice = deck(cards, "Krenko, Mob Boss", [(9, "Forest")])
+    bob = deck(cards, "Atraxa, Praetors' Voice", [(10, "Island")])
+    state = enable(new_game([PlayerSetup("Alice", cards=alice), PlayerSetup("Bob", cards=bob)], shuffle=False))
+    if seat == "dummy":
+        state.players["p2"].dummy = True
+    elif seat == "bot":
+        state.players["p2"].bot = "simple"
+    s = GameSession(state, cards=cards)
+    act(s, "p1", type="pass_priority")
+    return s
+
+
+@pytest.mark.parametrize("seat", ["dummy", "bot", "clock"])
+def test_a_seat_the_server_answers_for_stops_after_the_restart_cap(cards, monkeypatch, seat):
+    s = _seated(cards, seat)
+    pid = "p1" if seat == "clock" else "p2"
+    _asked_of(s, cards, monkeypatch, pid, mode="pick", least=251)
+    start = len(s.history.actions)
+    if seat == "dummy":
+        s._answer_for_dummy()
+    elif seat == "bot":
+        for _ in range(200):
+            if bot.step(s) is None:
+                break
+        else:
+            raise AssertionError("the test opponent never stops")
+    else:
+        def clock(payload):
+            with answer_pages.automatic():  # (as turn_clock_driver.tick sends them)
+                act(s, pid, **payload)
+
+        _answered_as(s, pid, lambda s, d: clock_defaults.answers(s.state, pid, s.cards), perform=clock)
+    d = s.state.rules.decision
+    assert d is not None and d.player == pid and d.resume["request"]["restarts"] == answer_pages.AUTO_RESTARTS
+    assert len(s.history.actions) - start <= 2 * (answer_pages.AUTO_RESTARTS + 1)
+    check(s)

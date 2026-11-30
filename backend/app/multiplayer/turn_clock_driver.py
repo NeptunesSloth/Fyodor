@@ -35,6 +35,7 @@ from app.game.actions import INTENT_TYPES
 from app.game.errors import ActionError
 from app.game.turn_clock import ClockSettings, TurnClock, waiting_on
 from app.multiplayer import response_call
+from app.rules import answer_pages
 
 if TYPE_CHECKING:
     from app.multiplayer.hub import GameHub, Room
@@ -150,7 +151,8 @@ async def tick(hub: GameHub, room: Room) -> list[str]:
             key = waiting_on(session.state).get(pid)
             for payload in clock_defaults.answers(session.state, pid, session.cards):
                 try:
-                    await hub.perform(room, pid, payload)
+                    with answer_pages.automatic():  # -- gaps H (review 5 I1) -- the server's answer: a paged question isn't asked again for ever
+                        await hub.perform(room, pid, payload)
                 except (ActionError, ValidationError):
                     continue
                 # the revision the table first shows this action at: every broadcast numbers its views room.revision + 1, and none

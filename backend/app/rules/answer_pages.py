@@ -21,7 +21,10 @@ table by ``engine.compile_intent``): the player answers that page again, the pag
 pages taken dropped and the question asked again from the first page, the refusal said in its prompt (``Refused``: the intent runs again
 from the table as it was). -- gaps G1 (review 4 M1) -- the whole answer refused is kept with the question; the same whole answer refused
 again is refused plainly (never asked again once more), so the turn clock, the dummy and the test opponent, whose answers don't change,
-can't go round for ever: they stop and the table decides.
+can't go round for ever: they stop and the table decides. -- gaps H (review 5 I1) -- every whole answer refused is kept, not only the last
+(a bounded list of digests, ``REFUSED_KEPT``; the same set in another order is the same answer to "up to" and pick pages, an order's is its
+exact order), so answers that alternate stop too; and a seat the server answers for (the target dummy, the test opponent, the turn clock:
+``automatic``) is refused plainly once the question was asked again ``AUTO_RESTARTS`` times. A person may still try another whole answer.
 
 Only when every page is answered does the original step run, exactly as one answer would have run it (the same resume, the full option
 list, the full answer): one move, the same hides and the same notes, so what anyone else sees or learns is what the single question
@@ -32,7 +35,10 @@ player leaves; who causes the moves), exactly where the single question kept it.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+import hashlib
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import TYPE_CHECKING, Any
 
 from app.game.actions import MAX_OPTION_IDS
@@ -48,6 +54,42 @@ STEP = PAGES_STEP
 # ActionError): run on every page with the pages already taken, so a page that breaks it is refused while it can be answered again
 CHECKS: dict[str, Callable[[Plan, Any, list[str]], object]] = {}
 AGAIN_KEPT = 120  # the most of the question's own prompt a page asked again keeps (the refusal is said first)
+# -- gaps H (review 5 I1) -- the whole answers refused that a question keeps (digests, the latest), and how many times a seat the server answers
+# for may have it asked again from the first page
+REFUSED_KEPT = 32
+AUTO_RESTARTS = 2
+# (the turn clock answers as the player it acts for: it says so around its actions, ``automatic``; the dummy and the test opponent are seats
+# of their own, autoseat.non_human)
+_AUTOMATIC: ContextVar[bool] = ContextVar("answer_pages_automatic", default=False)
+
+
+@contextmanager
+def automatic() -> Iterator[None]:
+    """-- gaps H -- the actions sent inside are the server's answers for a player (the turn clock's: app/multiplayer/turn_clock_driver.py)."""
+    token = _AUTOMATIC.set(True)
+    try:
+        yield
+    finally:
+        _AUTOMATIC.reset(token)
+
+
+def _automatic(plan: Plan) -> bool:
+    from app.game import autoseat
+
+    return _AUTOMATIC.get() or autoseat.non_human(plan.state, plan.actor)
+
+
+def _digest(request: dict[str, Any], whole: list[str]) -> str:
+    """A refused whole answer, as kept: the same set in any order is one answer to "up to" and pick pages; an order's is its exact order."""
+    key = whole if request.get("mode") == "order" else sorted(whole)
+    return hashlib.sha256(",".join(key).encode()).hexdigest()[:16]
+
+
+def _refused(request: dict[str, Any]) -> list[str]:
+    """The digests of the whole answers refused so far (a question saved before gaps H kept the last one itself, ``refused``)."""
+    kept = [str(k) for k in request.get("refused_digests") or []]
+    old = request.get("refused")
+    return [*kept, _digest(request, [str(i) for i in old])] if isinstance(old, list) and old else kept
 
 
 class Refused(ActionError):
@@ -187,9 +229,13 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
     request, ctx = d.resume["request"], d.resume.get("ctx")
     if (again := plan.pages_refused) is not None:  # -- gaps F -- this answer's whole answer was refused (``Refused``): from the first page
         plan.pages_refused, whole_refused = None, plan.pages_whole
-        if whole_refused and whole_refused == request.get("refused"):
-            raise ActionError(again)  # -- gaps G1 (review 4 M1) -- refused again with the same whole answer: plainly, never asked again once more
-        request["refused"] = whole_refused
+        seen, key = _refused(request), _digest(request, list(whole_refused or []))
+        # -- gaps G1 (review 4 M1), gaps H (review 5 I1) -- a whole answer refused before (any of them, not only the last), or a seat the server
+        # answers for that had it asked again AUTO_RESTARTS times already: refused plainly, never asked again once more
+        if key in seen or (_automatic(plan) and int(request.get("restarts") or 0) >= AUTO_RESTARTS):
+            raise ActionError(again)
+        request.pop("refused", None)
+        request["refused_digests"] = [*seen, key][-REFUSED_KEPT:]
         _again(plan, request, ctx, again)
         return
     whole = paged_question(request, ctx)
