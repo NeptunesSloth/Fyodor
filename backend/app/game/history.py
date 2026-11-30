@@ -143,4 +143,9 @@ class History:
             engine.apply(state, action)
             if i % SNAPSHOT_EVERY == 0:
                 history.snapshots[i] = state.model_dump(mode="json")
+        # -- gaps G2 (playtest 3c) -- and the table the replay ends on, when that is where the save stood: loading a save asks for exactly
+        # that table next (saves.load_payload: state_at(cursor), compared with the saved table), which replayed every action since the
+        # last snapshot a second time (a whole Repeat of hundreds of iterations, when fewer than SNAPSHOT_EVERY actions were recorded).
+        if history.actions and history.cursor == len(history.actions) and history.cursor not in history.snapshots:
+            history.snapshots[history.cursor] = state.model_dump(mode="json")
         return history

@@ -134,3 +134,34 @@ def test_the_records_a_loop_grows_are_watched(cards):
     plan.rules.last_turn_log.left_graveyard.append("p2")
     with plan.reading() as third:
         assert third is not first
+
+
+# -- a loaded save replays its history once (gaps G2, playtest 3c) ---------------------------------------------------------------------
+def test_loading_a_save_replays_its_history_once(cards, monkeypatch):
+    import json
+
+    from app.game import engine
+    from app.storage.saves import load_payload
+
+    with soak.deterministic(2):
+        s = big_table(cards)
+        for _ in range(3):
+            act(s, s.state.rules.priority, type="pass_priority")
+    payload = json.loads(json.dumps({"state": s.state.model_dump(mode="json"), "history": s.history.to_dict()}))
+    n = len(s.history.actions)
+    assert 0 < n < 20  # (no periodic snapshot: before, the load replayed every action twice)
+    applied = {"n": 0}
+    real = engine.apply
+
+    def counting(state, action):
+        applied["n"] += 1
+        return real(state, action)
+
+    monkeypatch.setattr(engine, "apply", counting)
+    state, history = load_payload(payload)
+    assert history is not None and applied["n"] == n  # (replayed once, and found to lead to the saved table)
+    assert state.model_dump(mode="json") == s.state.model_dump(mode="json")
+    assert history.state_at(history.cursor).model_dump(mode="json") == s.state.model_dump(mode="json")
+    monkeypatch.undo()
+    back, _ = history.undo()  # undo after a load still rebuilds the table one action back, by replay from the base
+    assert back.seq == s.state.seq - 1
