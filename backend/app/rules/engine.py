@@ -132,10 +132,13 @@ def compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Card
     runs again with every stack spread into separate tokens, or, when a stack is too big to spread, is refused (docs/TOKEN_STACKS.md)."""
     from app.rules import answer_pages
 
+    used = getattr(rng, "used", None)  # (-- gaps G1 -- the quick-undo Recorder's flag, as the action began)
     with progress.compiling():  # -- resolving progress -- (only the outermost compile is the action's own)
         try:
             return _compile_intent_spread(state, intent, actor=actor, info=info, rng=rng)
         except answer_pages.Refused as refused:
+            if isinstance(used, bool):
+                rng.used = used  # -- gaps G1 -- the refused attempt's randomness was thrown away with it: only the steps kept say "random"
             # -- gaps G1 (review 4 I2) -- another answer to that last page would be accepted: the refusal is plain, the pages taken kept
             if _page_mendable(state, intent, refused.tries, actor=actor, info=info):
                 raise ActionError(str(refused)) from None

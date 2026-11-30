@@ -531,3 +531,37 @@ def test_a_last_page_no_answer_mends_asks_again_from_the_first_page(cards, monke
     _choose(s, [])
     assert sum(s.state.cards[c].zone == "p1:graveyard" for c in on_field) == MAX_OPTION_IDS and s.state.cards[on_field[0]].zone == "p1:battlefield"
     check(s)
+
+
+# -- gaps G1 (review 4 notes) -- what a page stands for is read without building the whole question; a refused first attempt's randomness
+# doesn't make the action "random" for quick undo ------------------------------------------------------------------------------------
+def test_cancelable_reads_a_page_without_building_the_whole_question(cards, monkeypatch):
+    from app.game import rules_state
+
+    monkeypatch.setattr(rules_state, "CANCELLABLE_STEPS", (*rules_state.CANCELLABLE_STEPS, "gaps_f_cancel"))
+    s = build(cards)
+    plan = Plan(s.state, "p1", cards, None)
+    answer_pages.choose(plan, player="p1", kind="choose_cards", prompt="Choose targets", options=_opts(300), min_choices=0,
+                        max_choices=300, resume={"step": "gaps_f_cancel"})
+    page = plan.rules.decision
+
+    def built(*_a, **_k):
+        raise AssertionError("the whole question was built")
+
+    monkeypatch.setattr(rules_state, "paged_question", built)
+    assert rules_state.cancelable(page)
+    plan.rules.decision.resume["request"]["final"]["step"] = "not_cancellable"
+    assert not rules_state.cancelable(page)
+
+
+def test_a_refused_first_attempt_does_not_make_the_answer_random(cards, monkeypatch):
+    def rolls_then_refuses(plan, d, chosen):
+        plan.rng.random()  # (the refused attempt draws a random number; nothing it did is kept)
+        _refuses_o0(plan, d, chosen)
+
+    s = build(cards)
+    _asked(s, cards, monkeypatch, site=rolls_then_refuses)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    _choose(s, ["o260"])
+    assert s.state.rules.decision.resume["request"]["done"] == []  # (asked again from the first page)
+    assert s.history.actions[-1].shown != "random"
