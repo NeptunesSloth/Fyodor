@@ -200,6 +200,8 @@ class Plan:
 
         if len(self.steps) >= self.max_steps:
             raise ActionError("The rules engine stopped: too many steps for one action")
+        if payload.get("type") == "rules_mana" and payload.get("sacrifice") and "sacrifice_moved" not in payload:
+            return self._sacrifice_for_mana(payload, actor)
         from app.rules import (
             token_stacks,  # -- engine token stacks -- a stack changes only as N identical members (docs/TOKEN_STACKS.md)
         )
@@ -336,6 +338,22 @@ class Plan:
 
             clamp(self.state)
         return resolved
+
+    def _sacrifice_for_mana(self, payload: dict[str, Any], actor: str | None) -> A.Action:
+        """-- rakdos loops (finding 3) -- a card sacrificed to pay a mana ability's cost (605.3b, 602.2b → 601.2h) is put into its owner's
+        graveyard like any other: the zone-change replacements apply (614.1a: Yawgmoth's Will's "If a card would be put into your
+        graveyard from anywhere this turn, exile that card instead", Rest in Peace, unearth). The ``rules_mana`` step sacrifices it (the
+        sacrifice event, 701.21a) and the move step after it carries it, through replacements.replace_move as every move does. A token
+        (111.7) and a card no replacement applies to go on as before, in the one step."""
+        from app.rules import replacements
+
+        moved = [cid for cid in payload["sacrifice"] if (c := self.state.cards.get(cid)) is not None and not c.is_token
+                 and c.zone.endswith(":battlefield") and replacements.zone_candidates(self, c)]
+        done = self._do({**payload, "sacrifice_moved": moved}, actor=actor)
+        for owner in dict.fromkeys(self.state.cards[cid].owner for cid in moved):
+            self.do({"type": "move", "card_ids": [cid for cid in moved if self.state.cards[cid].owner == owner],
+                     "to": {"player": owner, "zone": "graveyard"}}, actor=actor)
+        return done
 
     def freeze_departures(self, card_ids: list[str]) -> DepartureBefore:
         """Capture native physical and layered facts before a simultaneous packet starts.

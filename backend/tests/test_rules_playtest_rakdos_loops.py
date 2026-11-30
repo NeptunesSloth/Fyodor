@@ -127,3 +127,48 @@ def test_repeat_keeps_the_iteration_that_wins_the_game(cards):
     assert s.state.rules.winner == "p1" and s.state.players["p2"].life == 0
     assert "repeated the sequence ×3" in last_log(s) and "The game is over" in last_log(s)
     check(s)
+
+
+# -- finding 3: Yawgmoth's Will exiles a card sacrificed to pay a mana ability's cost --------------------------------------------------
+def test_yawgmoths_will_exiles_a_lotus_petal_sacrificed_for_mana(cards):
+    """"If a card would be put into your graveyard from anywhere this turn, exile that card instead." (614.1a) applies to a cost paid
+    while activating a mana ability (605.3b, 602.2b → 601.2h) as to any other move to the graveyard."""
+    s = build(cards, ["Yawgmoth's Will", "Lotus Petal", "Shock"])
+    put(s, "Lotus Petal")
+    to_hand(s, "Yawgmoth's Will")
+    mana(s, B=3)
+    act(s, "p1", type="cast_spell", card_id=card_named(s, "Yawgmoth's Will").id)
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    petal = card_named(s, "Lotus Petal")
+    act(s, "p1", type="activate_ability", card_id=petal.id, ability=0)
+    for _ in range(3):
+        d = s.state.rules.decision
+        if d is None:
+            break
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[d.options[0].id])
+    assert pool(s) == 1
+    assert s.state.cards[petal.id].zone == "p1:exile"
+    check(s)
+
+
+def test_rest_in_peace_exiles_a_lotus_petal_sacrificed_for_mana(cards):
+    """The same root: every zone-change replacement applies to a mana ability's sacrifice (Rest in Peace, 614.1a); a card no replacement
+    applies to still goes to its owner's graveyard in the same step."""
+    s = build(cards, ["Rest in Peace", "Lotus Petal"])
+    petal = card_named(s, "Lotus Petal")
+    put(s, "Lotus Petal")
+    act(s, "p1", type="activate_ability", card_id=petal.id, ability=0)
+    for _ in range(3):
+        if (d := s.state.rules.decision) is None:
+            break
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[d.options[0].id])
+    assert s.state.cards[petal.id].zone == "p1:graveyard"  # (nothing replaces it yet)
+    act(s, "p1", type="move", card_ids=[petal.id], to={"zone": "battlefield", "player": "p1"})
+    put(s, "Rest in Peace")
+    act(s, "p1", type="activate_ability", card_id=petal.id, ability=0)
+    for _ in range(3):
+        if (d := s.state.rules.decision) is None:
+            break
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[d.options[0].id])
+    assert s.state.cards[petal.id].zone == "p1:exile" and pool(s) == 2
+    check(s)

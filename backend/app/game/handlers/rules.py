@@ -67,7 +67,7 @@ def rules_mana(state: GameState, a: A.RulesMana) -> None:
         card.tapped = True
         tapped.append(card)
         # A same-action sacrifice hides this intermediate tap from the final-state diff.
-        if cid in a.sacrifice:
+        if cid in a.sacrifice and cid not in a.sacrifice_moved:  # (one still there: the diff sees its tap)
             emit(state, "tapped", object_id=state.rules.object_id(cid) if state.rules else cid,
                  card=cid, actor=a.actor)
     # -- mana provenance (wave 18B) -- units spent, added, or emptied (the plain pool below is the rest)
@@ -104,7 +104,7 @@ def rules_mana(state: GameState, a: A.RulesMana) -> None:
              player=card.controller)
         if card.is_token:
             ops.delete(state, card)
-        else:
+        elif cid not in a.sacrifice_moved:  # (those: the rules engine's next step moves them, replacements applied)
             ops.move_card(state, card, f"{card.owner}:graveyard")
 
 

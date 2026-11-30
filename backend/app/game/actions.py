@@ -1714,6 +1714,9 @@ class RulesMana(Base):
     player: Id
     tap: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
     sacrifice: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
+    # -- rakdos loops (finding 3) -- sacrificed cards left where they are: the rules engine moves them next, through the zone-change
+    # replacements (614.1a: Yawgmoth's Will, Rest in Peace exile a Lotus Petal sacrificed for mana). Older saves: none.
+    sacrifice_moved: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
     delta: dict[Literal["W", "U", "B", "R", "G", "C"], Annotated[int, Field(ge=-1000, le=1000)]] = Field(default_factory=dict)
     life: int = Field(default=0, ge=0, le=1000)
     empty_all: bool = False
