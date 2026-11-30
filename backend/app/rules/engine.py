@@ -244,11 +244,7 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         what = NOT_YET.get(intent.type, intent.type)
         raise ActionError(f"{what} through the rules engine arrives with the next milestone. "
                           "Use the table tools for now (e.g. drag the card to the stack).")
-    if intent.type in ACTION_INTENTS or intent.type == "pass_priority":
-        miracle.clear(plan)  # -- casting extras (wave 18E) -- 702.94a: the moment to reveal a just-drawn card has passed
-    if intent.type in ACTION_INTENTS:
-        plan.rules.actions += 1  # for "pass until next action"
-        plan.rules.last_actor = actor
+    start_intent(plan, intent)
     said = intent_label(plan, intent)  # (before it happens: a choice's options are gone once it's answered)
     handler(plan, intent)
     if plan.rules.decision is not None and (plan.rules.decision.resume or {}).get('step') == 'restore_global_word71':
@@ -295,6 +291,18 @@ def compile_first_turn(state: GameState, info: CardInfo, rng: Any) -> list[dict[
     plan.rules.engine_version = RULES_ENGINE_VERSION
     plan.do({"type": "rules_sync", "rules": plan.rules.model_dump(mode="json")})
     return plan.steps
+
+
+def start_intent(plan: Plan, intent: A.Action) -> None:
+    """What every intent starts with, sent by a player or replayed by REPEAT (repeat_sequence): each replayed action must do exactly what
+    it does played by hand. Nobody keeps priority yet (``plan.hold``: HOLD PRIORITY is kept by the cast or activation that sets it, for
+    that intent only, 117.3c), and its resolutions are counted afresh (runaway chains)."""
+    plan.hold, plan.chain = None, None
+    if intent.type in ACTION_INTENTS or intent.type == "pass_priority":
+        miracle.clear(plan)  # -- casting extras (wave 18E) -- 702.94a: the moment to reveal a just-drawn card has passed
+    if intent.type in ACTION_INTENTS:
+        plan.rules.actions += 1  # for "pass until next action"
+        plan.rules.last_actor = plan.actor
 
 
 def begin(plan: Plan) -> None:
@@ -536,7 +544,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                 elif plan.rules.decision is not None:
                     raise _Stop("it needed a choice")
                 intent = A.parse_action(payload)
-                plan.chain = None  # (-- runaway chains -- each repeated intent counts its own resolutions, as it would played by hand)
+                start_intent(plan, intent)  # (-- rakdos loops (finding 1) -- as played by hand: a held priority ends with its intent)
                 INTENTS[intent.type](plan, intent)
                 settle(plan)
                 if plan.rules.decision is not None and (i + 1 == len(seq) or seq[i + 1]["type"] != "choose"):
