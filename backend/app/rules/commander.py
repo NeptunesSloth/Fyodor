@@ -262,14 +262,17 @@ def pair_problem(a: dict[str, Any], b: dict[str, Any]) -> str | None:
     """Why these two cards can't be designated together as commanders (None if they can)."""
     pa, pb = pairings(a), pairings(b)
     name_a, name_b = str(a.get("name") or ""), str(b.get("name") or "")
+    # -- gaps E -- 702.124j: "a 'partner with [name]' ability with the other's name": the name its face reads. A reversible printing
+    # ("Okaun, Eye of Chaos // Okaun, Eye of Chaos") is one card printed on both sides, named by its face (as _front reads it)
+    face_a, face_b = str(_front(a).get("name") or name_a), str(_front(b).get("name") or name_b)
     kinds_a, kinds_b = {p.kind for p in pa}, {p.kind for p in pb}
     if "partner" in kinds_a and "partner" in kinds_b:
         return None
     texts_a = {p.detail for p in pa if p.kind == "partner_text"}
     if texts_a & {p.detail for p in pb if p.kind == "partner_text"}:
         return None
-    if any(p.kind == "partner_with" and p.detail == name_b for p in pa) and \
-            any(p.kind == "partner_with" and p.detail == name_a for p in pb):
+    if any(p.kind == "partner_with" and p.detail == face_b for p in pa) and \
+            any(p.kind == "partner_with" and p.detail == face_a for p in pb):
         return None
     if ("choose_background" in kinds_a and "background" in kinds_b) or ("choose_background" in kinds_b and "background" in kinds_a):
         return None

@@ -23,6 +23,14 @@ from app.decks.parser import DeckTextTooLarge, format_deck_text, parse_deck_text
         ("1x Sol Ring (cmm) 410 [Ramp,Artifact] ^Have,#37d67a^", 1, "Sol Ring", "cmm", "410"),
         ("1 Atraxa, Praetors' Voice", 1, "Atraxa, Praetors' Voice", None, None),
         ("  2   Llanowar Elves  ", 2, "Llanowar Elves", None, None),
+        # -- gaps E -- a quote that belongs to the name is kept (Eternal Bargain, C13); quotes around a name are not
+        ('1 Kongming, "Sleeping Dragon"', 1, 'Kongming, "Sleeping Dragon"', None, None),
+        ('1 Kongming, "Sleeping Dragon" (C13) 21', 1, 'Kongming, "Sleeping Dragon"', "c13", "21"),
+        ('1 "Kongming, "Sleeping Dragon""', 1, 'Kongming, "Sleeping Dragon"', None, None),
+        ('1 "Sol Ring"', 1, "Sol Ring", None, None),
+        ("1 'Sol Ring'", 1, "Sol Ring", None, None),
+        ('1 "Sol Ring', 1, "Sol Ring", None, None),
+        ('1 Sol Ring"', 1, "Sol Ring", None, None),
     ],
 )
 def test_parse_line_variants(line, qty, name, set_code, number):
