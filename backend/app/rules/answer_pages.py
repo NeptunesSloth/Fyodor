@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 STEP = PAGES_STEP
 # -- gaps F (review I1) -- step -> a check of a partial answer against a rule of the whole answer that more picks can never mend (raises
 # ActionError): run on every page with the pages already taken, so a page that breaks it is refused while it can be answered again
-CHECKS: dict[str, Callable[[Plan, Any, list[str]], None]] = {}
+CHECKS: dict[str, Callable[[Plan, Any, list[str]], object]] = {}
 AGAIN_KEPT = 120  # the most of the question's own prompt a page asked again keeps (the refusal is said first)
 
 

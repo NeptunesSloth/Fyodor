@@ -405,7 +405,7 @@ def _hints(state: GameState, viewer: str, info: CardInfo) -> dict[str, Any]:
 
     # -- gaps F -- the half of a split card or an adventure that can be cast now (card id → its face indices: the table offers only those),
     # and the cards only a kicked cast (a gift promised) of which has its targets (the table casts them kicked: CastSpell.kicker 1)
-    if faces := {cid: found for cid in out["castable"] if (found := cast_faces(state, viewer, state.cards[cid], info)) is not None}:
+    if faces := {cid: halves for cid in out["castable"] if (halves := cast_faces(state, viewer, state.cards[cid], info)) is not None}:
         out["castable_faces"] = faces
     if kicked := [cid for cid in out["castable"] if not chars.is_two_spell_card(state.cards[cid], info)
                   and kicked_only(state, viewer, state.cards[cid], chars.as_cast(state.cards[cid], info, None), info)]:

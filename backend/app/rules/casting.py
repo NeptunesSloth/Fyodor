@@ -3445,7 +3445,7 @@ def ability_target_problem(state: GameState, player: str, card: CardInstance, ch
     prev, plan.actor = plan.actor, player
     try:
         definition = per_opponent.for_cast(plan, card.id, definition)
-        if definition.get("modes"):
+        if definition is not None and definition.get("modes"):
             # -- gaps F -- 602.2b → 601.2b, 700.2a: a modal ability none of whose modes can be chosen (Phoenix Down with no creature card in
             # the graveyard and no Skeleton, Spirit or Zombie) can't be activated: modal_abilities.announce refuses it, so the hint doesn't
             # offer it (the modes chosen before for "choose one that hasn't been chosen" can't be chosen either)
