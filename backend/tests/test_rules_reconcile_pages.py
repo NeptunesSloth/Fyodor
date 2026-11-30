@@ -142,3 +142,33 @@ def test_a_question_about_someone_still_playing_is_asked_of_who_answers_for_the_
     act(s, "p2", type="choose", decision_id=d.id, option_ids=["land:no"])
     assert s.state.rules.reconcile == [] and (s.state.rules.decision is None or s.state.rules.decision.kind != "reconcile")
     check(s)
+
+
+# -- gaps J (review 7 m2) -- a player who isn't the turn player leaves while the page is open: their questions go (``forget``) and so do they
+# from the page already asked (asked again without them), so the turn player never answers about a card that left the game -----------------
+def test_a_page_open_loses_the_questions_of_a_player_who_leaves(cards):
+    s = table(cards, players=3)
+    act(s, "p1", type="phase", to="main1")
+    act(s, "p1", type="create_token", player="p1", count=2,
+        token={"name": "Soldier", "type_line": "Token Creature — Soldier", "power": "1", "toughness": "1"})
+    act(s, "p2", type="create_token", player="p2", token={"name": "Ox", "type_line": "Token Creature — Ox", "power": "2", "toughness": "2"})
+    ox = next(cid for cid, c in s.state.cards.items() if c.name == "Ox")
+    act(s, "p1", type="move", card_ids=[ox], to={"zone": "battlefield", "player": "p1"})  # (Alice took Bob's Ox by hand)
+    assert s.state.cards[ox].controller == "p1" and s.state.cards[ox].owner == "p2"
+    act(s, "p1", type="configure", automation="full")
+    d = s.state.rules.decision
+    assert d.kind == "reconcile" and f"sick:{ox}" in {o.group for o in d.options}
+    act(s, "p2", type="concede")
+    r = s.state.rules
+    d = r.decision
+    assert d is not None and d.kind == "reconcile" and d.player == "p1"
+    assert f"sick:{ox}" not in {item.id for item in r.reconcile}
+    assert {o.group for o in d.options} == {item.id for item in r.reconcile} and d.min_choices == d.max_choices == len(r.reconcile) == 3
+    check(s)
+    s = reloaded(s)
+    d = s.state.rules.decision
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=_first_answers(d, "new"))
+    r = s.state.rules
+    assert r.reconcile == [] and ox not in r.controlled_since and len(soldiers(s)) == 2
+    assert all(r.controlled_since[c].turn == s.state.turn.number for c in soldiers(s))
+    check(s)
