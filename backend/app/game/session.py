@@ -184,11 +184,13 @@ class GameSession:
                     self._dummy_gave_up = None
                     return
                 pid, tries = todo
-                for payload in tries:
+                each = dummy.Tries(tries)  # (-- gaps H (review 5 m1) -- an answer a refusal says would mend the page: tried next)
+                for payload in each:
                     try:
                         self.perform(pid, payload, host=True)
                         break
-                    except (ActionError, ValidationError):
+                    except (ActionError, ValidationError) as exc:
+                        each.refused(payload, exc)
                         continue
                     except Exception:  # noqa: BLE001 - the player's own action is already applied: never fail it for the dummy
                         log.exception("The target dummy's answer failed: %s", payload.get("type"))

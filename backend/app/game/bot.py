@@ -184,10 +184,14 @@ def step(session: GameSession) -> str | None:
             tries += [p for p in dummy.answers(session.state.rules.decision, state=session.state, info=info) if p not in tries]
         except Exception:  # noqa: BLE001 - -- gaps F (review M4) -- never fail over a fallback: the answers so far remain
             log.exception("The target dummy's answers couldn't be worked out for the test opponent")
-    for payload in tries:
+    from app.game import dummy
+
+    each = dummy.Tries(tries)  # (-- gaps H (review 5 m1) -- an answer a refusal says would mend the page: tried next)
+    for payload in each:
         try:
             session.perform_bot(pid, payload)
-        except (ActionError, ValidationError):
+        except (ActionError, ValidationError) as exc:
+            each.refused(payload, exc)
             continue
         except Exception:  # noqa: BLE001 - an engine failure on one try: the next one
             log.exception("The test opponent's %s failed", payload.get("type"))

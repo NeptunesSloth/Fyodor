@@ -140,18 +140,18 @@ def compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Card
             if isinstance(used, bool):
                 rng.used = used  # -- gaps G1 -- the refused attempt's randomness was thrown away with it: only the steps kept say "random"
             # -- gaps G1 (review 4 I2) -- another answer to that last page would be accepted: the refusal is plain, the pages taken kept
-            if _page_mendable(state, intent, refused.tries, actor=actor, info=info):
-                raise ActionError(str(refused)) from None
+            if (mends := _page_mendable(state, intent, refused.tries, actor=actor, info=info)) is not None:
+                raise answer_pages.Mendable(str(refused), mends) from None  # (-- gaps H (review 5 m1) -- the answer found, for the server's seats)
             # -- gaps F (review I1) -- the whole answer of a paged question was refused once its last page was in, and the pages taken can't
             # be changed: the answer runs again from the table as it was, and the question is asked again from its first page
             return _compile_intent_spread(state, intent, actor=actor, info=info, rng=rng, pages_refused=str(refused),
                                           pages_whole=refused.whole)
 
 
-def _page_mendable(state: GameState, intent: A.Action, tries: list[list[str]], *, actor: str, info: CardInfo) -> bool:
-    """-- gaps G1 (review 4 I2) -- would one of ``tries`` (other answers to the same page) be accepted? Each is compiled from the table as it
-    was (its own scratch copy, its own random source: the action's isn't touched; one level deeper, so the resolving progress never shows
-    it), and thrown away."""
+def _page_mendable(state: GameState, intent: A.Action, tries: list[list[str]], *, actor: str, info: CardInfo) -> list[str] | None:
+    """-- gaps G1 (review 4 I2) -- the first of ``tries`` (other answers to the same page) that would be accepted, or None. Each is compiled
+    from the table as it was (its own scratch copy, its own random source: the action's isn't touched; one level deeper, so the resolving
+    progress never shows it), and thrown away."""
     import random
 
     for option_ids in tries:
@@ -161,8 +161,8 @@ def _page_mendable(state: GameState, intent: A.Action, tries: list[list[str]], *
                                        rng=random.Random(0))
         except Exception:  # noqa: BLE001 - a trial: refused (or failed) is "not that answer"
             continue
-        return True
-    return False
+        return option_ids
+    return None
 
 
 def _compile_intent_spread(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any,

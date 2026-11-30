@@ -32,6 +32,7 @@ pass; the dummy's turns are skipped anyway), or once the game is over.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from app.game.control import decider_of
@@ -86,6 +87,29 @@ def _to_answer(state: GameState, pid: str, info: CardInfo | None) -> tuple[str, 
     if r.priority == pid:
         return pid, [{"type": "pass_priority"}]
     return None
+
+
+class Tries:
+    """-- gaps H (review 5 m1) -- the answers a seat the server answers for tries in turn (the target dummy, the test opponent, the turn
+    clock): a refusal that names an answer to the same page it would accept (``answer_pages.Mendable``: a whole answer refused once its last
+    page was in, which another last page mends) puts that answer next, instead of giving up on a question an answer exists to."""
+
+    def __init__(self, tries: list[dict[str, Any]]) -> None:
+        self.queue = list(tries)
+        self._at = 0
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        while self._at < len(self.queue):
+            self._at += 1
+            yield self.queue[self._at - 1]
+
+    def refused(self, payload: dict[str, Any], exc: Exception) -> None:
+        answer = getattr(exc, "answer", None)
+        if not isinstance(answer, list) or payload.get("type") != "choose":
+            return
+        mended = {**payload, "option_ids": list(answer)}
+        if mended not in self.queue:
+            self.queue.insert(self._at, mended)
 
 
 def with_clock(tries: list[dict[str, Any]], state: GameState, pid: str, info: CardInfo | None) -> list[dict[str, Any]]:

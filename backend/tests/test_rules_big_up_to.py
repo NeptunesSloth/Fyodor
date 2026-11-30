@@ -688,3 +688,45 @@ def test_a_seat_the_server_answers_for_stops_after_the_restart_cap(cards, monkey
     assert d is not None and d.player == pid and d.resume["request"]["restarts"] == answer_pages.AUTO_RESTARTS
     assert len(s.history.actions) - start <= 2 * (answer_pages.AUTO_RESTARTS + 1)
     check(s)
+
+
+# -- gaps H (review 5 m1) -- a last page another answer would mend is refused plainly; the server's seats then send the answer the trial found
+# (answer_pages.Mendable.answer) instead of giving up: the page's last options, which neither the dummy nor the clock would try --------------------
+def _needs_o319(plan, d, chosen):
+    if "o319" not in chosen:
+        raise ActionError("Choose o319")
+    CHOSE.append(len(chosen))
+
+
+def _asked_o319(s, cards, monkeypatch, player):
+    from app.rules import engine
+
+    monkeypatch.setitem(engine.RESUME, "gaps_h_o319", _needs_o319)
+    CHOSE.clear()
+    plan = Plan(s.state, player, cards, None)
+    answer_pages.pick(plan, player=player, prompt="Choose some", options=_opts(320), n=260, resume={"step": "gaps_h_o319"})
+    s.state.rules.decision, s.state.rules.priority = plan.rules.decision, None
+
+
+@pytest.mark.parametrize("seat", ["dummy", "bot"])
+def test_a_seat_the_server_answers_for_sends_the_answer_that_mends_the_last_page(cards, monkeypatch, seat):
+    s = _seated(cards, seat)
+    _asked_o319(s, cards, monkeypatch, "p2")
+    if seat == "dummy":
+        s._answer_for_dummy()
+    else:
+        for _ in range(10):
+            if bot.step(s) is None:
+                break
+    d = s.state.rules.decision
+    assert (d is None or d.resume.get("step") != PAGES_STEP) and CHOSE[-1] == 260  # (the first 250, then o310 … o319; the trial ran it too)
+    check(s)
+
+
+def test_the_refusal_names_the_answer_only_to_the_server(cards, monkeypatch):
+    s = build(cards)
+    _asked_o319(s, cards, monkeypatch, "p1")
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    with pytest.raises(answer_pages.Mendable) as refused:
+        _choose(s, [f"o{i}" for i in range(250, 260)])
+    assert str(refused.value) == "Choose o319" and refused.value.answer == [f"o{i}" for i in range(310, 320)]

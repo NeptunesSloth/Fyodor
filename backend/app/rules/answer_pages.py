@@ -103,6 +103,16 @@ class Refused(ActionError):
         self.whole = whole or []
 
 
+class Mendable(ActionError):
+    """-- gaps H (review 5 m1) -- a whole answer refused once its last page was in, which another answer to that page would mend: the refusal
+    is plain (its message, never the answer), and ``answer`` (the answer to that page a trial found accepted) is for the server's own seats
+    only (``dummy.Tries``: the dummy, the test opponent and the turn clock send it next instead of giving up)."""
+
+    def __init__(self, message: str, answer: list[str]) -> None:
+        super().__init__(message)
+        self.answer = list(answer)
+
+
 def order(plan: Plan, *, player: str, prompt: str, options: list[DecisionOption], resume: dict[str, Any]) -> None:
     """Ask ``player`` to order all ``options``; ``resume`` (the step) receives the full order."""
     n = len(options)
