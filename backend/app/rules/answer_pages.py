@@ -283,7 +283,9 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
             raise
         # -- gaps F -- refused with pages already taken: asked again, never a dead end; -- gaps G1 -- unless another answer to this page
         # would be accepted (``tries``, compiled by engine.compile_intent on the table as it was)
-        refused = [*before, *chosen] if d.resume["stage"] != "select" else []
+        # -- gaps H (review 5 m2) -- the whole answer kept for every page, a select page's too (the order given so far, then the cards chosen
+        # to come next, a set: sorted), so the same answers again are refused plainly and other ones are asked again
+        refused = [*before, *(sorted(chosen) if d.resume["stage"] == "select" else chosen)]
         raise Refused(str(exc), tries=_tries(d, chosen), whole=refused) from exc
 
 

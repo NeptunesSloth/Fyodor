@@ -730,3 +730,40 @@ def test_the_refusal_names_the_answer_only_to_the_server(cards, monkeypatch):
     with pytest.raises(answer_pages.Mendable) as refused:
         _choose(s, [f"o{i}" for i in range(250, 260)])
     assert str(refused.value) == "Choose o319" and refused.value.answer == [f"o{i}" for i in range(310, 320)]
+
+
+# -- gaps H (review 5 m2) -- a refusal while choosing the next cards of a big order (the "select" page) keeps its whole answer too, so the same
+# answers again are refused plainly instead of asking the question again from its first page for ever ------------------------------------------
+def test_a_refused_select_page_is_kept_like_any_other(cards, monkeypatch):
+    from app.rules import engine
+
+    real = answer_pages._order
+
+    def refusing(plan, request, ctx, options):  # (a select page whose next order can't be asked, once a page is taken: the stand-in refusal)
+        if request["done"]:
+            raise ActionError("Those can't come next")
+        return real(plan, request, ctx, options)
+
+    monkeypatch.setattr(answer_pages, "_order", refusing)
+    monkeypatch.setitem(engine.RESUME, "gaps_h_order", lambda plan, d, chosen: CHOSE.append(len(chosen)))
+    s = build(cards)
+    plan = Plan(s.state, "p1", cards, None)
+    answer_pages.order(plan, player="p1", prompt="Order them", options=_opts(520), resume={"step": "gaps_h_order"})
+    s.state.rules.decision, s.state.rules.priority = plan.rules.decision, None
+
+    def round_(start=MAX_OPTION_IDS):
+        _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])  # (the next 250)
+        _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])  # (their order)
+        _choose(s, [f"o{i}" for i in range(start, start + MAX_OPTION_IDS)])  # (the next 250: refused)
+
+    round_()
+    d = s.state.rules.decision
+    assert d.resume["request"]["done"] == [] and d.resume["request"]["restarts"] == 1 and d.prompt.startswith("Those can't come next")
+    with pytest.raises(ActionError, match="Those can't come next"):
+        round_()  # (the same whole answer: refused plainly)
+    assert s.state.rules.decision.resume["request"]["restarts"] == 1
+    d = s.state.rules.decision  # (the select page refused plainly: answered again, the order given kept)
+    assert d.resume["stage"] == "select" and len(d.resume["request"]["done"]) == MAX_OPTION_IDS
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS + 10, 2 * MAX_OPTION_IDS + 10)])  # (other cards next: a new whole answer, asked again)
+    assert s.state.rules.decision.resume["request"]["restarts"] == 2
+    check(s)
