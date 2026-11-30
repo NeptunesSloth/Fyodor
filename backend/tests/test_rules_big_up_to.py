@@ -399,6 +399,29 @@ def test_the_server_seats_answer_a_page_asked_again(cards, monkeypatch, who):
     assert s.state.rules.decision is None or s.state.rules.decision.id != d.id
 
 
+def test_the_dummy_never_loops_on_a_question_of_at_least_260_no_last_page_mends(cards, monkeypatch):
+    """-- gaps G1 (review 4 M1) -- min 260: the dummy's first page (o0 … o249) always breaks the rule. The question is asked again once; the
+    same whole answer again is refused plainly and the dummy stops (the table decides): no endless loop, no endless history."""
+    s = build(cards)
+    _asked(s, cards, monkeypatch, least=260, site=_refuses_o0)
+    accepted = 0
+    for _ in range(12):
+        d = s.state.rules.decision
+        if d is None:
+            break
+        for payload in dummy.answers(d, state=s.state, info=s.cards):
+            try:
+                act(s, "p1", **payload)
+                accepted += 1
+                break
+            except ActionError:
+                continue
+        else:
+            break
+    assert accepted == 3 and s.state.rules.decision is not None  # (page 1, page 2 asked again, page 1 again; then refused)
+    assert s.state.rules.decision.resume["request"]["restarts"] == 1
+
+
 # -- gaps F (review M3) -- a paged question with a minimum: no page asks for less than the minimum still needs ---------------------------
 def test_a_paged_question_with_a_minimum_asks_for_what_is_still_needed(cards, monkeypatch):
     s = build(cards)
@@ -501,6 +524,7 @@ def test_a_last_page_no_answer_mends_asks_again_from_the_first_page(cards, monke
     _choose(s, on_field[MAX_OPTION_IDS:MAX_OPTION_IDS + 1])  # (none would be refused too: the first page already has the first Forest)
     d = s.state.rules.decision
     assert d.resume["step"] == PAGES_STEP and d.resume["request"]["done"] == [] and d.prompt.startswith("Keep the first Forest")
+    assert d.resume["request"]["restarts"] == 1
     check(s)
     s = reloaded(s)
     _choose(s, on_field[1:MAX_OPTION_IDS + 1])

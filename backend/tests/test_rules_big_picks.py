@@ -139,8 +139,9 @@ def test_a_long_prompt_keeps_its_page_text_and_whole_card_names(cards, mode):
     assert "(250 of 300 so far)" in d.prompt and "‹" not in d.prompt and len(d.prompt) <= 300
 
 
-# -- gaps G1 (review 4 I2) -- a whole answer refused once the last page is in: asked again from the first page only when no answer to the
-# last page could be accepted ---------------------------------------------------------------------------------------------------------------------------
+# -- gaps G1 (review 4 I2, M1) -- a whole answer refused once the last page is in: asked again from the first page only when no answer to the
+# last page could be accepted; a refused whole answer given again after that is refused plainly (the dummy, the clock and the test opponent
+# never loop) ---------------------------------------------------------------------------------------------------------------------------
 def _exile_refuses(s, monkeypatch, rule):
     """The real step the pages stand for (Nefarious Lich's exile), refusing the whole answers ``rule`` names (replay applies the recorded
     steps, so the refusal is only met while the answer is compiled)."""
@@ -177,4 +178,57 @@ def test_a_pick_page_another_answer_mends_is_refused_plainly(cards, monkeypatch)
     s = reloaded(s)
     act(s, "p1", type="choose", decision_id=page.id, option_ids=yard[YARD - (DAMAGE - MAX_OPTION_IDS):])
     assert sum(s.state.cards[c].zone == "p1:exile" for c in yard) == DAMAGE
+    check(s)
+
+
+def test_a_pick_page_no_answer_mends_asks_again_then_the_same_answer_is_refused_plainly(cards, monkeypatch):
+    from app.game.errors import ActionError
+
+    s = lich_takes_300(cards)
+    yard = _page_ids(s)
+    _exile_refuses(s, monkeypatch, lambda chosen: yard[0] in chosen)
+    act(s, "p1", type="choose", decision_id=s.state.rules.decision.id, option_ids=yard[:MAX_OPTION_IDS])
+    act(s, "p1", type="choose", decision_id=s.state.rules.decision.id, option_ids=yard[MAX_OPTION_IDS:DAMAGE])
+    d = s.state.rules.decision
+    assert d.resume["request"]["done"] == [] and "again" in d.prompt and d.resume["request"]["restarts"] == 1
+    check(s)
+    s = reloaded(s)
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=yard[:MAX_OPTION_IDS])
+    page = s.state.rules.decision
+    with pytest.raises(ActionError, match="exiled together"):  # (the same whole answer again: refused, not asked again once more)
+        act(s, "p1", type="choose", decision_id=page.id, option_ids=yard[MAX_OPTION_IDS:DAMAGE])
+    assert s.state.rules.decision.id == page.id
+    act(s, "p1", type="choose", decision_id=page.id, option_ids=yard[MAX_OPTION_IDS + 1:DAMAGE + 1])  # (another whole answer: asked again)
+    assert s.state.rules.decision.resume["request"]["done"] == [] and s.state.rules.decision.resume["request"]["restarts"] == 2
+    check(s)
+
+
+@pytest.mark.parametrize("who", ["dummy", "clock", "bot"])
+def test_the_server_seats_never_loop_on_a_whole_answer_no_last_page_mends(cards, monkeypatch, who):
+    """(review 4 M1) a question of 300 picks: the seat's first page always holds the card the whole answer may not have. It is asked again
+    once; the same whole answer again is refused plainly, and the seat stops (the table decides), never an endless loop."""
+    from app.game import bot, dummy
+    from app.game.errors import ActionError
+
+    s = lich_takes_300(cards)
+    yard = _page_ids(s)
+    _exile_refuses(s, monkeypatch, lambda chosen: yard[0] in chosen)
+    accepted = 0
+    for _ in range(12):
+        d = s.state.rules.decision
+        if d is None or d.kind != "choose_cards":
+            break
+        tries = {"dummy": lambda d=d: dummy.answers(d, state=s.state, info=s.cards),
+                 "clock": lambda: clock_defaults.answers(s.state, "p1", s.cards),
+                 "bot": lambda: bot.decide(bot.observe(s.state, "p1", s.cards), s.cards, {})}[who]()
+        for payload in tries:
+            try:
+                act(s, "p1", **payload)
+                accepted += 1
+                break
+            except ActionError:
+                continue
+        else:
+            break  # (nothing accepted: the seat stops, the table decides)
+    assert accepted <= 4, "the seat kept answering a question asked again and again"
     check(s)

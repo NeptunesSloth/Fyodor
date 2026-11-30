@@ -141,7 +141,8 @@ def compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Card
                 raise ActionError(str(refused)) from None
             # -- gaps F (review I1) -- the whole answer of a paged question was refused once its last page was in, and the pages taken can't
             # be changed: the answer runs again from the table as it was, and the question is asked again from its first page
-            return _compile_intent_spread(state, intent, actor=actor, info=info, rng=rng, pages_refused=str(refused))
+            return _compile_intent_spread(state, intent, actor=actor, info=info, rng=rng, pages_refused=str(refused),
+                                          pages_whole=refused.whole)
 
 
 def _page_mendable(state: GameState, intent: A.Action, tries: list[list[str]], *, actor: str, info: CardInfo) -> bool:
@@ -162,23 +163,25 @@ def _page_mendable(state: GameState, intent: A.Action, tries: list[list[str]], *
 
 
 def _compile_intent_spread(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any,
-                           pages_refused: str | None = None) -> list[dict[str, Any]]:
+                           pages_refused: str | None = None, pages_whole: list[str] | None = None) -> list[dict[str, Any]]:
     from app.rules import token_stacks
 
     try:
-        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=False, pages_refused=pages_refused)
+        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=False, pages_refused=pages_refused,
+                               pages_whole=pages_whole)
     except token_stacks.StackGate as gate:
         big = [state.cards[cid] for cid in token_stacks.stacks(state) if state.cards[cid].quantity > token_stacks.INDIVIDUAL_LIMIT]
         if big:
             raise ActionError(token_stacks.refusal(big, [gate.message])) from None
     try:
-        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=True, pages_refused=pages_refused)
+        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=True, pages_refused=pages_refused,
+                               pages_whole=pages_whole)
     except token_stacks.StackGate as gate:
         raise ActionError(f"The rules engine can't do this exactly: {gate.message} Pause automation and do it by hand.") from None
 
 
 def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any, force_spread: bool,
-                    pages_refused: str | None = None) -> list[dict[str, Any]]:
+                    pages_refused: str | None = None, pages_whole: list[str] | None = None) -> list[dict[str, Any]]:
     if not automation_on(state):
         raise ActionError("Rules automation is off at this table. Use the table tools, or ask the host to turn it on.")
     assert state.rules is not None
@@ -208,7 +211,7 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         except ValueError as exc:
             raise ActionError(str(exc)) from None
     plan = Plan(state, actor, info, rng)
-    plan.pages_refused = pages_refused  # (-- gaps F -- read by answer_pages.resume)
+    plan.pages_refused, plan.pages_whole = pages_refused, pages_whole  # (-- gaps F, G1 -- read by answer_pages.resume)
     from app.rules import text_global_word71
 
     progress.adopt(plan)  # -- resolving progress -- the tables may watch this plan's resolutions as it goes

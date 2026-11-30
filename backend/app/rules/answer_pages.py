@@ -19,7 +19,9 @@ last page is in (a rule no page can see) is -- gaps G1 (review 4 I2) -- refused 
 accepted (the smallest answer the page allows, else other answers among its options: ``Refused.tries``, each compiled on a copy of the
 table by ``engine.compile_intent``): the player answers that page again, the pages taken kept. Only when none of those is accepted are the
 pages taken dropped and the question asked again from the first page, the refusal said in its prompt (``Refused``: the intent runs again
-from the table as it was). So the turn clock, the dummy and the test opponent always end it.
+from the table as it was). -- gaps G1 (review 4 M1) -- the whole answer refused is kept with the question; the same whole answer refused
+again is refused plainly (never asked again once more), so the turn clock, the dummy and the test opponent, whose answers don't change,
+can't go round for ever: they stop and the table decides.
 
 Only when every page is answered does the original step run, exactly as one answer would have run it (the same resume, the full option
 list, the full answer): one move, the same hides and the same notes, so what anyone else sees or learns is what the single question
@@ -53,9 +55,10 @@ class Refused(ActionError):
     compiles each answer of ``tries`` to the same page from the table as it was: one accepted, and the refusal is plain (that page can be
     answered again); none, and the answer runs again from that table and the question is asked again from its first page."""
 
-    def __init__(self, message: str, *, tries: list[list[str]] | None = None) -> None:
+    def __init__(self, message: str, *, tries: list[list[str]] | None = None, whole: list[str] | None = None) -> None:
         super().__init__(message)
         self.tries = tries or []
+        self.whole = whole or []
 
 
 def order(plan: Plan, *, player: str, prompt: str, options: list[DecisionOption], resume: dict[str, Any]) -> None:
@@ -183,7 +186,10 @@ def _finish(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
 def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
     request, ctx = d.resume["request"], d.resume.get("ctx")
     if (again := plan.pages_refused) is not None:  # -- gaps F -- this answer's whole answer was refused (``Refused``): from the first page
-        plan.pages_refused = None
+        plan.pages_refused, whole_refused = None, plan.pages_whole
+        if whole_refused and whole_refused == request.get("refused"):
+            raise ActionError(again)  # -- gaps G1 (review 4 M1) -- refused again with the same whole answer: plainly, never asked again once more
+        request["refused"] = whole_refused
         _again(plan, request, ctx, again)
         return
     whole = paged_question(request, ctx)
@@ -205,7 +211,7 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
                 raise
             _again(plan, request, ctx, str(exc))  # (the pages taken break it already: no answer to this page could mend it)
             return
-    earlier = bool(request["done"])
+    earlier, before = bool(request["done"]), list(request["done"])
     request.pop("again", None)
     try:
         if d.resume["stage"] == "select":
@@ -221,7 +227,8 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
             raise
         # -- gaps F -- refused with pages already taken: asked again, never a dead end; -- gaps G1 -- unless another answer to this page
         # would be accepted (``tries``, compiled by engine.compile_intent on the table as it was)
-        raise Refused(str(exc), tries=_tries(d, chosen)) from exc
+        whole = [*before, *chosen] if d.resume["stage"] != "select" else []
+        raise Refused(str(exc), tries=_tries(d, chosen), whole=whole) from exc
 
 
 def _tries(d: Any, chosen: list[str]) -> list[list[str]]:
@@ -268,6 +275,7 @@ def _again(plan: Plan, request: dict[str, Any], ctx: Any, refusal: str) -> None:
 
     request["done"] = []
     request["again"] = shown(plan.state, refusal).rstrip(". ")[:100]  # (a ‹granter#…› reference read as its name, as the prompt is)
+    request["restarts"] = int(request.get("restarts") or 0) + 1  # -- gaps G1 (review 4 M1) -- how many times it was asked again
     _ask(plan, request, ctx)
 
 
