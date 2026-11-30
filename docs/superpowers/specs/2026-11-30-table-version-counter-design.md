@@ -64,3 +64,9 @@ board toward growing linearly.
 
 ## Left to the builder
 Exact hook mechanism (pydantic `__setattr__` vs descriptors), the container classes, which nested models need the hook, test layout.
+
+## Outcome (2026-11-30)
+
+Shelved before step 2. Profiling after the G2 batch showed the counter could save about 5 s of 51 s on the Soul Warden
+case (80 creatures) and 0.6 s of 3.9 s on a 300-permanent board, while every write would get slower and copies would cost
+about twice as much. Step 1 was built and reverted (21530742). The owner chose to fix the measured hot spots instead.
