@@ -246,6 +246,8 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
                           "Use the table tools for now (e.g. drag the card to the stack).")
     start_intent(plan, intent)
     said = intent_label(plan, intent)  # (before it happens: a choice's options are gone once it's answered)
+    d = plan.rules.decision
+    asked = question_key(d) if intent.type == "choose" and d is not None and d.id == getattr(intent, "decision_id", None) else None
     handler(plan, intent)
     if plan.rules.decision is not None and (plan.rules.decision.resume or {}).get('step') == 'restore_global_word71':
         # Another unknown layer-3 source is still awaiting manual restoration.
@@ -255,7 +257,7 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         return plan.steps
     settle(plan)
     if intent.type != "repeat_sequence":
-        remember_intent(plan, intent, said)
+        remember_intent(plan, intent, said, asked)
     from app.rules import linked_exile_look
 
     linked_exile_look.refresh(plan)
@@ -428,13 +430,13 @@ RECENT_BORN = 64  # -- gaps G1 -- the most new objects remembered for one intent
 RANDOM_STEPS = frozenset({"shuffle", "roll", "coin", "mulligan", "reset_deck"})
 
 
-def remember_intent(plan: Plan, intent: A.Action, label: str | None = None) -> None:
+def remember_intent(plan: Plan, intent: A.Action, label: str | None = None, question: str | None = None) -> None:
     r = plan.rules
     turn = plan.state.turn.number
     if r.recent_turn != turn:
         r.recent, r.recent_labels, r.recent_born, r.recent_turn = {}, {}, {}, turn
     mine = r.recent.setdefault(plan.actor, [])
-    mine.append(intent.model_dump(mode="json", exclude={"r", "actor", "ts"}))
+    mine.append(intent.model_dump(mode="json", exclude={"r", "actor", "ts"}) | ({"q": question} if question else {}))
     del mine[:-RECENT_LIMIT]
     # -- gaps G1 (review 4 M3) -- the objects this intent made (an older save's intents: none known)
     start = getattr(plan, "cards_at_start", None)
@@ -509,8 +511,9 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     seq = r.recent.get(plan.actor, [])[-a.count:] if r.recent_turn == plan.state.turn.number else []
     if len(seq) < a.count:
         raise ActionError("Do the whole sequence once first (this turn), then repeat it")
-    if seq and seq[0]["type"] == "choose":
-        raise ActionError("Start the sequence with an action, not with a choice")
+    answers = bool(seq) and seq[0]["type"] == "choose"  # -- rakdos loops (finding 6) -- a loop of answers (Dualcaster Mage + Twinflame)
+    if answers and (r.decision is None or r.decision.player != plan.actor):
+        raise ActionError("Start the sequence with an action, or repeat a loop of answers while its first question is asked")
     if any(p["type"] in ("concede", "repeat_sequence") or p["type"] in PREF_INTENTS for p in seq):
         raise ActionError("That sequence can't be repeated automatically")
     if all(p["type"] == "pass_priority" for p in seq):  # -- rakdos loops (finding 5) -- passes alone: nothing to repeat but letting go
@@ -523,7 +526,13 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     seq = [dict(p) for p in seq]  # (-- gaps F -- a choice of an object made anew each time is carried to the next iteration: _same_roles)
     names: dict[str, str] = {}
     born = r.recent_born.get(plan.actor, [])  # (-- gaps G1 -- the objects the recorded run made: only those may be stood in for)
-    made = {cid for ids in born[-a.count:] for cid in ids} if len(born) == len(r.recent.get(plan.actor, [])) else set()
+    aligned = len(born) == len(r.recent.get(plan.actor, []))
+    made = {cid for ids in born[-a.count:] for cid in ids} if aligned else set()
+    # -- rakdos loops (finding 6) -- the objects each intent of the previous iteration made (at first: the recorded run's), and the roles of
+    # the recorded choices that named an object made the period before the recorded run (the Dualcaster Mage token the last copy made)
+    previous = [list(ids) for ids in born[-a.count:]] if aligned else [[] for _ in seq]
+    roles = _previous_roles(plan, seq, [[] for _ in range(max(0, 2 * a.count - len(born)))] + [list(ids) for ids in born[-2 * a.count:-a.count]]
+                            if aligned else [])
     for _ in range(a.times):
         if _until_met(plan, a):
             reason = "the condition was reached"
@@ -531,6 +540,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
         snapshot, mark = scratch_copy(plan.state), len(plan.steps)
         carried: dict[int, list[str]] = {}
         where = _step_of(plan)
+        made_now: list[list[str]] = []
         try:
             for i, payload in enumerate(seq):
                 if _game_over(plan):  # -- rakdos loops (finding 2) -- this iteration ended the game (104.2a, 104.3a): it is kept
@@ -540,23 +550,31 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                     if d is None:
                         raise _Stop("a choice from the first time didn't come up")
                     wanted = list(payload.get("option_ids") or [])
-                    if d.player != plan.actor:
+                    if d.player != plan.actor or (payload.get("q") and question_key(d) != payload["q"]):
                         raise _Stop("it needed a different choice")
-                    if not set(wanted) <= {o.id for o in d.options}:
+                    if any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
+                        wanted = _stand_in(plan, d, wanted, roles, i, previous)
+                        if wanted is None:
+                            raise _Stop("it needed a different choice")
+                    elif not set(wanted) <= {o.id for o in d.options}:
                         same = _same_roles(plan, d, wanted, set(snapshot.cards), names, made)
                         if same is None:
                             raise _Stop("it needed a different choice")
                         wanted = carried[i] = same
-                    payload = {**payload, "option_ids": wanted, "decision_id": d.id}
+                    payload = {**{k: v for k, v in payload.items() if k != "q"}, "option_ids": wanted, "decision_id": d.id}
                 elif plan.rules.decision is not None:
                     raise _Stop("it needed a choice")
                 intent = A.parse_action(payload)
                 start_intent(plan, intent)  # (-- rakdos loops (finding 1) -- as played by hand: a held priority ends with its intent)
+                before = set(plan.state.cards)
                 INTENTS[intent.type](plan, intent)
                 settle(plan)
+                made_now.append([cid for cid in plan.state.cards if cid not in before][:RECENT_BORN])
                 if _step_of(plan) != where and not _game_over(plan):  # -- rakdos loops (finding 5) -- the repeat stays in the step it began in:
                     raise _Stop("it would end this step")  # an iteration that ends it (passes with nothing left to resolve) is undone
-                if plan.rules.decision is not None and (i + 1 == len(seq) or seq[i + 1]["type"] != "choose"):
+                # (a loop of answers ends on its first question asked again: the next iteration answers it)
+                following = seq[i + 1] if i + 1 < len(seq) else seq[0] if answers else None
+                if plan.rules.decision is not None and (following is None or following["type"] != "choose"):
                     raise _Stop("it needed a choice")
             if any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):
                 raise _Stop("it isn't deterministic")
@@ -569,6 +587,8 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
             break
         for i, ids in carried.items():
             seq[i] = {**seq[i], "option_ids": ids}
+        if len(made_now) == len(seq):
+            previous = made_now
         done += 1
         if _game_over(plan):
             reason = _game_over(plan)
@@ -578,6 +598,50 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     folded = len(plan.state.log) - log_start
     plan.do({"type": "rules_log", "text": f"{plan.name(plan.actor)} repeated the sequence ×{done}"
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
+
+
+def question_key(d: Decision) -> str:
+    """-- rakdos loops (finding 6) -- the question a recorded answer was given to, as REPEAT compares it: its kind, its step and its prompt
+    (numbers aside: "Choose 2 targets" is the same question asked again). Kept with the player's own recorded intents only."""
+    return f"{d.kind}|{(d.resume or {}).get('step', '')}|{re.sub(r'[0-9]+', '#', d.prompt or '')}"[:300]
+
+
+def _previous_roles(plan: Plan, seq: list[dict[str, Any]], before: list[list[str]]) -> dict[tuple[int, str], tuple[int, str, int]]:
+    """-- rakdos loops (finding 6) -- for each recorded answer (its index in ``seq``, the object it named) that named an object made in the
+    period just before the recorded run (``before``: the objects each intent of that period made, aligned with ``seq``): which intent
+    made it, its name, and which of the objects of that name that intent made it was. Dualcaster Mage + Twinflame: "choose the new
+    Dualcaster token" names the token the last copy of the previous iteration made (400.7: a new object each time)."""
+    out: dict[tuple[int, str], tuple[int, str, int]] = {}
+    if len(before) != len(seq):
+        return out
+    for i, payload in enumerate(seq):
+        if payload["type"] != "choose":
+            continue
+        for w in payload.get("option_ids") or []:
+            j = next((j for j, ids in enumerate(before) if w in ids), None)
+            if j is None or not (name := _last_name(plan, w)):
+                continue
+            out[(i, w)] = (j, name, [c for c in before[j] if _last_name(plan, c) == name].index(w))
+    return out
+
+
+def _stand_in(plan: Plan, d: Decision, wanted: list[str], roles: dict[tuple[int, str], tuple[int, str, int]], i: int,
+              previous: list[list[str]]) -> list[str] | None:
+    """The answer with each object named by role replaced by the object the previous iteration made in its place (the same intent, the
+    same name, the same place among the objects of that name it made), or None when there is none or it isn't offered."""
+    offered = {o.id for o in d.options}
+    out: list[str] = []
+    for w in wanted:
+        if (i, w) in roles:
+            j, name, m = roles[(i, w)]
+            same = [c for c in previous[j] if _last_name(plan, c) == name] if j < len(previous) else []
+            if m >= len(same):
+                return None
+            w = same[m]
+        if w not in offered or w in out:
+            return None
+        out.append(w)
+    return out
 
 
 def _step_of(plan: Plan) -> tuple[int, str, str]:

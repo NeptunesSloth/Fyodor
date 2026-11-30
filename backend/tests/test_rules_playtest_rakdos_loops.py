@@ -246,3 +246,94 @@ def test_a_molten_duplication_token_with_haste_is_not_hinted_summoning_sick(card
     act(s, "p1", type="activate_ability", card_id=token.id, ability=0)
     assert s.state.cards[token.id].tapped
     check(s)
+
+
+# -- finding 6: a loop of answers (Dualcaster Mage + Twinflame) ------------------------------------------------------------------------
+def dualcasters(s):
+    return [c.id for c in s.state.cards.values() if c.name == "Dualcaster Mage" and c.zone == "p1:battlefield"]
+
+
+def dualcaster_iteration(s, twinflame):
+    """One loop by hand: the new Dualcaster Mage's trigger targets Twinflame (601.2c), it resolves (a copy of Twinflame, 707.10), the copy
+    gets the newest Dualcaster Mage as its new target (707.10c), and resolves: a token copy of it enters, and its trigger asks again."""
+    d = s.state.rules.decision
+    assert d is not None and twinflame in {o.id for o in d.options}, d and d.prompt
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[twinflame])
+    for _ in range(10):
+        d = s.state.rules.decision
+        if d is not None:
+            break
+        act(s, "p1", type="pass_priority")
+    assert d is not None and "keep its target" in d.prompt, d and d.prompt
+    newest = dualcasters(s)[-1]
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[newest])
+    for _ in range(10):
+        if s.state.rules.decision is not None:
+            break
+        act(s, "p1", type="pass_priority")
+    return newest
+
+
+def test_repeat_carries_a_loop_of_answers_to_the_newest_dualcaster_token(cards):
+    """Twinflame on the stack, Dualcaster Mage flashed in: each Dualcaster's trigger copies Twinflame and the copy targets the newest
+    Dualcaster (a new object each time, 400.7), whose token copy triggers again. Done twice by hand, the two answers are repeated ×5
+    from the question they begin with; each repeated copy targets the token the previous iteration made, not an older one."""
+    s = build(cards, ["Twinflame", "Dualcaster Mage", "Llanowar Elves"])
+    put(s, "Llanowar Elves")
+    to_hand(s, "Twinflame", "Dualcaster Mage")
+    mana(s, R=6)
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    twinflame, mage = card_named(s, "Twinflame"), card_named(s, "Dualcaster Mage")
+    act(s, "p1", type="cast_spell", card_id=twinflame.id, targets=[card_named(s, "Llanowar Elves").id], target_counts=[1])
+    act(s, "p1", type="cast_spell", card_id=mage.id)
+    act(s, "p1", type="set_prefs", hold_priority=False)
+    for _ in range(5):
+        if s.state.rules.decision is not None:
+            break
+        act(s, "p1", type="pass_priority")
+    chosen = [dualcaster_iteration(s, twinflame.id) for _ in range(2)]
+    assert chosen[0] == mage.id and s.state.cards[chosen[1]].is_token
+    recent = s.state.rules.recent["p1"]
+    count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "choose" and p["option_ids"] == [twinflame.id])
+    # (the token the recorded answer named is gone: what each repeated answer names is the token the iteration before made, 400.7)
+    act(s, "p1", type="move", card_ids=[chosen[1]], to={"zone": "exile", "player": "p1"})
+    before = dualcasters(s)
+    act(s, "p1", type="repeat_sequence", count=count, times=5)
+    assert "repeated the sequence ×5" in last_log(s) and "stopped" not in last_log(s)
+    made = [cid for cid in dualcasters(s) if cid not in before]
+    assert len(made) == 5
+    d = s.state.rules.decision  # (the newest token's trigger asks its target: the next iteration's first question)
+    assert d is not None and twinflame.id in {o.id for o in d.options}
+    check(s)
+
+
+def test_a_loop_of_answers_is_repeated_only_while_its_question_is_asked(cards):
+    from app.game.errors import ActionError
+
+    s = build(cards, ["Twinflame", "Dualcaster Mage", "Llanowar Elves"])
+    put(s, "Llanowar Elves")
+    to_hand(s, "Twinflame", "Dualcaster Mage")
+    mana(s, R=6)
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    twinflame, mage = card_named(s, "Twinflame"), card_named(s, "Dualcaster Mage")
+    act(s, "p1", type="cast_spell", card_id=twinflame.id, targets=[card_named(s, "Llanowar Elves").id], target_counts=[1])
+    act(s, "p1", type="cast_spell", card_id=mage.id)
+    act(s, "p1", type="set_prefs", hold_priority=False)
+    for _ in range(5):
+        if s.state.rules.decision is not None:
+            break
+        act(s, "p1", type="pass_priority")
+    dualcaster_iteration(s, twinflame.id)
+    d = s.state.rules.decision
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[twinflame.id])  # (and then keep the copy's target: the loop ends)
+    for _ in range(10):
+        if (d := s.state.rules.decision) is not None:
+            act(s, "p1", type="choose", decision_id=d.id, option_ids=["keep"])
+            continue
+        if not s.state.zones.get("stack"):
+            break
+        act(s, "p1", type="pass_priority")
+    recent = s.state.rules.recent["p1"]
+    count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "choose" and p["option_ids"] == [twinflame.id])
+    with pytest.raises(ActionError, match="while its first question is asked"):
+        act(s, "p1", type="repeat_sequence", count=count, times=3)

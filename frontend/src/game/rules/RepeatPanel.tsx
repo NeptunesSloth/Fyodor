@@ -20,7 +20,9 @@ const isChoice = (label: string) => label.startsWith("Choose:");
 
 /**
  * Where the loop most likely starts. If the newest actions are the same block done twice, that block; otherwise the newest action
- * that isn't an answer or a pass (a loop starts with an action: a choice belongs to the action before it).
+ * that isn't an answer or a pass (a loop usually starts with an action: a choice belongs to the action before it). A loop of answers
+ * (Dualcaster Mage + Twinflame: each new token's trigger asks again) starts at an answer the player picks; the server repeats it only
+ * while its first question is asked.
  */
 export function defaultStart(labels: string[]): number {
   const n = labels.length;
@@ -45,7 +47,7 @@ export function repeatAction(total: number, start: number, times: number, until:
 export function RepeatButton({ view, me, disabled }: { view: GameView; me: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const labels = view.rules?.repeatable ?? [];
-  if (!labels.some((l) => !isChoice(l))) return null;
+  if (!labels.length) return null;  // (a loop of answers is repeatable too: the server checks its question is asked)
   return (
     <>
       <button className="tt-btn ghost" data-testid="open-repeat" disabled={disabled} onClick={() => setOpen(true)}
@@ -100,8 +102,9 @@ export function RepeatPanel({ view, me, labels, onClose }: { view: GameView; me:
             const choice = isChoice(label);
             return (
               <li key={i} className={`${i >= start ? "in" : ""}${i === start ? " first" : ""}${choice ? " choice" : ""}`}>
-                <button type="button" disabled={choice} aria-pressed={i === start}
-                  title={choice ? "An answer belongs to the action before it" : "Start the loop here"} onClick={() => setStart(i)}>
+                <button type="button" aria-pressed={i === start}
+                  title={choice ? "Start a loop of answers here (repeated while this question is asked again)" : "Start the loop here"}
+                  onClick={() => setStart(i)}>
                   <span className="repeat-mark" aria-hidden>{i === start ? "▶" : i > start ? "│" : ""}</span>
                   {label}
                 </button>
