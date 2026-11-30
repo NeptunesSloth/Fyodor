@@ -405,6 +405,7 @@ def sync_step(plan: Plan) -> None:
 # -- repeating a sequence ------------------------------------------------------------------
 MAX_REPEAT_STEPS = 50000
 RECENT_LIMIT = 30
+RECENT_BORN = 64  # -- gaps G1 -- the most new objects remembered for one intent (more: the rest can't be matched, the repeat stops there)
 RANDOM_STEPS = frozenset({"shuffle", "roll", "coin", "mulligan", "reset_deck"})
 
 
@@ -412,10 +413,15 @@ def remember_intent(plan: Plan, intent: A.Action, label: str | None = None) -> N
     r = plan.rules
     turn = plan.state.turn.number
     if r.recent_turn != turn:
-        r.recent, r.recent_labels, r.recent_turn = {}, {}, turn
+        r.recent, r.recent_labels, r.recent_born, r.recent_turn = {}, {}, {}, turn
     mine = r.recent.setdefault(plan.actor, [])
     mine.append(intent.model_dump(mode="json", exclude={"r", "actor", "ts"}))
     del mine[:-RECENT_LIMIT]
+    # -- gaps G1 (review 4 M3) -- the objects this intent made (an older save's intents: none known)
+    start = getattr(plan, "cards_at_start", None)
+    born = r.recent_born.setdefault(plan.actor, [])
+    born[:] = [[] for _ in range(len(mine) - 1 - len(born))] + born[-(len(mine) - 1):] if len(mine) > 1 else []
+    born.append([cid for cid in plan.state.cards if start is not None and cid not in start][:RECENT_BORN])
     said = r.recent_labels.setdefault(plan.actor, [])
     said.append(label or intent.type.replace("_", " ").capitalize())
     del said[:-RECENT_LIMIT]
@@ -493,6 +499,8 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     done, reason = 0, ""
     seq = [dict(p) for p in seq]  # (-- gaps F -- a choice of an object made anew each time is carried to the next iteration: _same_roles)
     names: dict[str, str] = {}
+    born = r.recent_born.get(plan.actor, [])  # (-- gaps G1 -- the objects the recorded run made: only those may be stood in for)
+    made = {cid for ids in born[-a.count:] for cid in ids} if len(born) == len(r.recent.get(plan.actor, [])) else set()
     for _ in range(a.times):
         if _until_met(plan, a):
             reason = "the condition was reached"
@@ -509,7 +517,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                     if d.player != plan.actor:
                         raise _Stop("it needed a different choice")
                     if not set(wanted) <= {o.id for o in d.options}:
-                        same = _same_roles(plan, d, wanted, set(snapshot.cards), names)
+                        same = _same_roles(plan, d, wanted, set(snapshot.cards), names, made)
                         if same is None:
                             raise _Stop("it needed a different choice")
                         wanted = carried[i] = same
@@ -541,18 +549,24 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
 
 
-def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], names: dict[str, str]) -> list[str] | None:
+def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], names: dict[str, str],
+                made: set[str] | None = None) -> list[str] | None:
     """-- gaps F (playtest 3 finding 9) -- the answer a repeated choice gives when an object it chose the time before no longer exists and a
     new one stands in its place: Isochron Scepter's copy of the imprinted card (707.12) is a new object each time (400.7), so "cast the copy"
     names a new option each iteration. Each chosen object not offered now is matched to the one option that stands for it: an object made
     during this iteration (not on the table as it began), controlled by the player repeating, with the same name. No such option, or more than one, and there is no telling which
-    the player meant: None (the repeat stops, as before). Deterministic: read from the table and the options only."""
+    the player meant: None (the repeat stops, as before). -- gaps G1 (review 4 M3) -- only an object that was itself made during the
+    recorded run (``made``: RulesState.recent_born) or stood in for one in an earlier iteration (``names``) is matched: a chosen object that
+    was on the table before the run and is gone stops the repeat, never silently replaced by a new object of its name. Deterministic: read
+    from the table and the options only."""
     offered = {o.id for o in d.options}
     out: list[str] = []
     for w in wanted:
         if w in offered:
             out.append(w)
             continue
+        if w not in names and (made is None or w not in made):
+            return None
         name = names.get(w) or _last_name(plan, w)
         if not name:
             return None

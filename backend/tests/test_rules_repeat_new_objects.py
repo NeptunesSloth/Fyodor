@@ -107,3 +107,52 @@ def test_a_choice_with_no_one_option_standing_for_it_still_stops_the_repeat(card
     assert engine._same_roles(plan, two, ["gone"], set(s.state.cards) - {known}, {"gone": name}) is None  # (two: ambiguous)
     assert engine._same_roles(plan, d, ["gone"], set(), {}) is None  # (no name known for it)
 
+
+
+# -- gaps G1 (review 4 M3) -- only an object the recorded run itself made is stood in for: a chosen object that was on the table before the
+# run and is gone stops the repeat, never silently replaced by a new object of its name ------------------------------------------------
+def test_the_copy_chosen_by_hand_is_recorded_as_made_in_the_run(cards):
+    s = scepter_loop(cards)
+    recent, born = s.state.rules.recent["p1"], s.state.rules.recent_born["p1"]
+    assert len(born) == len(recent)
+    copy_chosen = recent[-1]["option_ids"][0]
+    assert recent[-1]["type"] == "choose" and copy_chosen in {cid for ids in born for cid in ids}
+    assert copy_chosen not in born[-1]  # (made by the activation before it, not by the choice)
+    check(s)
+
+
+def test_a_gone_object_from_before_the_run_is_never_stood_in_for(cards):
+    s = build(cards)
+    plan = Plan(s.state, "p1", cards, None)
+    old, new = [cid for cid, c in s.state.cards.items() if c.name == "Forest"][:2]
+    d = Decision(id="d", player="p1", kind="choose_cards", prompt="Choose", options=[DecisionOption(id=new, label="Forest", card_id=new)],
+                 resume={"step": "x"})
+    before = set(s.state.cards) - {new}  # (``new`` stands for an object made during this iteration, the only one of that name offered)
+    assert engine._same_roles(plan, d, [old], before, {}, {old}) == [new]  # (``old`` was itself made in the recorded run)
+    assert engine._same_roles(plan, d, [old], before, {}, set()) is None  # (``old`` was on the table before the run: stop)
+    assert engine._same_roles(plan, d, [old], before, {}) is None
+
+
+def test_an_older_save_without_the_record_stops_the_repeat_as_before(cards):
+    """A table saved before the record existed (no ``recent_born``): nothing chosen is known to be made in the run, so a recorded object
+    that is gone stops the repeat ("it needed a different choice"), as it did before gaps F."""
+    from app.game.errors import ActionError
+    from app.game.history import History
+    from app.game.session import GameSession
+
+    s = scepter_loop(cards)
+    saved = s.history.to_dict()
+
+    def strip(x):
+        if isinstance(x, dict):
+            return {k: strip(v) for k, v in x.items() if k != "recent_born"}
+        if isinstance(x, list):
+            return [strip(v) for v in x]
+        return x
+
+    old = GameSession(History.from_dict(strip(saved)).rebuild(), cards=s.cards)
+    assert not old.state.rules.recent_born
+    count = 4
+    with pytest.raises(ActionError, match="needed a different choice"):
+        act(old, "p1", type="repeat_sequence", count=count, times=5)
+    check(old)

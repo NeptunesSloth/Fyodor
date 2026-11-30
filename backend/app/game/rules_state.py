@@ -1953,6 +1953,9 @@ class RulesState(BaseModel):
     recent: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     recent_labels: dict[str, list[str]] = Field(default_factory=dict)  # the same intents in words, for its own player only ("Cast Sol Ring")
     recent_turn: int = 0
+    # -- gaps G1 (review 4 M3) -- for each of ``recent``'s intents, the objects it made (card ids not on the table as it began; at most
+    # RECENT_BORN): a repeated choice is matched to a new object only for an object itself made in the recorded run (engine._same_roles)
+    recent_born: dict[str, list[list[str]]] = Field(default_factory=dict)
     # Cast / play permissions granted by effects, cost modifiers with a duration, and which top
     # library cards are revealed by permanents on the table (app/rules/permissions.py).
     permissions: list[Permission] = Field(default_factory=list)
