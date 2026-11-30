@@ -227,8 +227,8 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
             raise
         # -- gaps F -- refused with pages already taken: asked again, never a dead end; -- gaps G1 -- unless another answer to this page
         # would be accepted (``tries``, compiled by engine.compile_intent on the table as it was)
-        whole = [*before, *chosen] if d.resume["stage"] != "select" else []
-        raise Refused(str(exc), tries=_tries(d, chosen), whole=whole) from exc
+        refused = [*before, *chosen] if d.resume["stage"] != "select" else []
+        raise Refused(str(exc), tries=_tries(d, chosen), whole=refused) from exc
 
 
 def _tries(d: Any, chosen: list[str]) -> list[list[str]]:
