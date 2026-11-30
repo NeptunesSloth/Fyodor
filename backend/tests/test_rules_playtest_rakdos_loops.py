@@ -104,10 +104,9 @@ def by_hand_until(s, done, limit=20):
     raise AssertionError("never got there")
 
 
-def test_repeat_keeps_the_iteration_that_wins_the_game(cards):
-    """Ruby Medallion, Reiterate with buyback copying a held Seething Song (mana-neutral), and a Wizard token from Vivi's Persistence
-    that deals 1 damage to each opponent whenever Alice casts a noncreature spell: one damage a loop. Bob at 3 life: the third
-    repeated iteration wins the game (104.3a, 704.5a); it is applied, not rolled back, and the repeat stops there."""
+def wizard_loop(cards):
+    """Ruby Medallion, Reiterate with buyback copying a held Seething Song (mana-neutral), a Wizard token from Vivi's Persistence that
+    deals 1 damage to each opponent whenever Alice casts a noncreature spell; the loop played once by hand. Returns (session, count)."""
     s = build(cards, ["Ruby Medallion", "Seething Song", "Reiterate", "Vivi's Persistence"])
     put(s, "Ruby Medallion")
     to_hand(s, "Seething Song", "Reiterate", "Vivi's Persistence")
@@ -122,11 +121,31 @@ def test_repeat_keeps_the_iteration_that_wins_the_game(cards):
     by_hand_until(s, lambda: s.state.zones["stack"] == [song.id])
     recent = s.state.rules.recent["p1"]
     count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "cast_spell")
+    return s, count
+
+
+def test_repeat_keeps_the_iteration_that_wins_the_game(cards):
+    """Ruby Medallion, Reiterate with buyback copying a held Seething Song (mana-neutral), and a Wizard token from Vivi's Persistence
+    that deals 1 damage to each opponent whenever Alice casts a noncreature spell: one damage a loop. Bob at 3 life: the third
+    repeated iteration wins the game (104.3a, 704.5a); it is applied, not rolled back, and the repeat stops there."""
+    s, count = wizard_loop(cards)
     act(s, "p1", type="set_life", player="p2", value=3)
     act(s, "p1", type="repeat_sequence", count=count, times=10)
     assert s.state.rules.winner == "p1" and s.state.players["p2"].life == 0
     assert "repeated the sequence ×3" in last_log(s) and "The game is over" in last_log(s)
     check(s)
+
+
+def test_the_winning_iteration_is_kept_even_if_it_did_something_random(cards, monkeypatch):
+    """A game won is final (104.2a): the iteration that won is kept even if it also did something random (a shuffle, a roll), which
+    would otherwise undo an iteration ("it isn't deterministic"). Simulated: every mana step counts as random here."""
+    from app.rules import engine
+
+    s, count = wizard_loop(cards)
+    act(s, "p1", type="set_life", player="p2", value=1)
+    monkeypatch.setattr(engine, "RANDOM_STEPS", frozenset({*engine.RANDOM_STEPS, "rules_mana"}))
+    act(s, "p1", type="repeat_sequence", count=count, times=10)
+    assert s.state.rules.winner == "p1" and "repeated the sequence ×1" in last_log(s)
 
 
 # -- finding 3: Yawgmoth's Will exiles a card sacrificed to pay a mana ability's cost --------------------------------------------------

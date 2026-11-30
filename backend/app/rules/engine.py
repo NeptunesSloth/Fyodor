@@ -579,7 +579,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                     raise _Stop("it needed a choice")
             if _step_of(plan) != ends and not _game_over(plan):  # -- rakdos loops (finding 5) -- each iteration ends where the recorded one
                 raise _Stop("it would end this step")  # did (732.2a: a loop may span steps; one that passes the turn away is undone)
-            if any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):
+            if not _game_over(plan) and any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):  # (a game won is final: kept)
                 raise _Stop("it isn't deterministic")
         except (ActionError, _Stop) as exc:
             plan.state, plan.steps = snapshot, plan.steps[:mark]
