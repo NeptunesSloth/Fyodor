@@ -70,6 +70,10 @@ def leave_game(plan: Plan, player: str) -> None:
         r.payment_outer = None
     if r.decision is not None and r.decision.player == player:
         r.decision = None
+    if r.reconcile:  # -- gaps H (review 5) -- the reconciliation questions still open about them go with them (engine._settle_decision asks
+        from app.rules import reconcile  # the rest, if any, of who answers for the turn now)
+
+        reconcile.forget(plan, player)
     if r.priority == player:
         r.priority = None
     successor = plan.active if plan.active != player else plan.after(player)

@@ -96,3 +96,49 @@ def test_the_turn_clock_leaves_every_page_to_the_table(cards):
     act(s, "p1", type="choose", decision_id=d.id, option_ids=_first_answers(d, "old"))
     assert s.state.rules.decision.kind == "reconcile" and clock_defaults.answers(s.state, "p1", s.cards) == []
     check(s)
+
+
+# -- gaps H (review 5, pre-existing) -- the turn player leaves between the pages: the questions still open were about them and their
+# creatures (their summoning sickness, their land for the turn), so none is left behind half-asked; the game goes on with the others -----------
+def test_the_turn_player_leaving_between_the_pages_leaves_no_question_open(cards):
+    s = table(cards, players=3)
+    act(s, "p1", type="phase", to="main1")
+    for _ in range(2):
+        act(s, "p1", type="create_token", player="p1", count=CREATURES // 2,
+            token={"name": "Soldier", "type_line": "Token Creature — Soldier", "power": "1", "toughness": "1"})
+    act(s, "p1", type="configure", automation="full")
+    d = s.state.rules.decision
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=_first_answers(d, "new"))
+    assert s.state.rules.decision.kind == "reconcile" and s.state.rules.reconcile
+    act(s, "p1", type="concede")
+    r = s.state.rules
+    assert r.reconcile == [] and s.view("p2")["rules"]["reconcile"] == []
+    assert r.decision is None or r.decision.kind != "reconcile"
+    assert r.winner is None and (r.decision is not None or r.priority in ("p2", "p3"))  # (the turn goes on without them, 800.4j)
+    check(s)
+    s = reloaded(s)
+    assert s.state.rules.reconcile == []
+    check(s)
+
+
+def test_a_question_about_someone_still_playing_is_asked_of_who_answers_for_the_turn(cards):
+    """(no question of reconciliation is about anyone but the turn player today: one about Bob, put in by hand, stands for any that would be)"""
+    from app.game.rules_state import ReconcileItem
+
+    s = table(cards, players=3)
+    act(s, "p1", type="phase", to="main1")
+    for _ in range(2):
+        act(s, "p1", type="create_token", player="p1", count=CREATURES // 2,
+            token={"name": "Soldier", "type_line": "Token Creature — Soldier", "power": "1", "toughness": "1"})
+    act(s, "p1", type="configure", automation="full")
+    d = s.state.rules.decision
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=_first_answers(d, "new"))
+    s.state.rules.reconcile.append(ReconcileItem(id="land", player="p2", question="Has Bob played a land this turn?"))
+    act(s, "p1", type="concede")
+    r = s.state.rules
+    assert [item.player for item in r.reconcile] == ["p2"]
+    d = r.decision
+    assert d is not None and d.kind == "reconcile" and d.player == "p2" and {o.id for o in d.options} == {"land:yes", "land:no"}
+    act(s, "p2", type="choose", decision_id=d.id, option_ids=["land:no"])
+    assert s.state.rules.reconcile == [] and (s.state.rules.decision is None or s.state.rules.decision.kind != "reconcile")
+    check(s)

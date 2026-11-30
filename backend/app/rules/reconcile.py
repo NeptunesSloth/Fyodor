@@ -84,6 +84,24 @@ def _ask(plan: Plan, questions: list[tuple[ReconcileItem, list[DecisionOption]]]
            options=[o for _, opts in page for o in opts], min_choices=len(page), max_choices=len(page), resume={"step": "reconcile"})
 
 
+def forget(plan: Plan, player: str) -> None:
+    """-- gaps H (review 5) -- ``player`` left the game (800.4a): the questions still open about them or their cards go with them (their
+    summoning sickness, their land for the turn: nothing the engine needs from them any more)."""
+    r = plan.rules
+    gone = {cid for cid, c in plan.state.cards.items() if c.owner == player or c.controller == player}
+    r.reconcile = [item for item in r.reconcile if item.player != player and (item.card is None or item.card not in gone)]
+
+
+def ask_rest(plan: Plan) -> bool:
+    """-- gaps H (review 5) -- the reconciliation question was dropped as its player left: the questions still open (``forget`` took
+    theirs) are asked of who answers for the turn now (800.4h-j: ``Plan.turn_player``). False: none is left."""
+    r = plan.rules
+    if not r.reconcile or r.decision is not None:
+        return False
+    _ask(plan, [(item, _options(item)) for item in r.reconcile])
+    return True
+
+
 def _derive(plan: Plan) -> None:
     """Everything that follows from the table alone."""
     r = plan.rules

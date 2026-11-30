@@ -2123,6 +2123,12 @@ def _settle_decision(plan: Plan, d: Decision, leaver: str) -> None:
                 combat.blocks_declared(plan)
         return
     r.decision = None  # (leave_game dropped it already)
+    if resume.get("step") == "reconcile":  # -- gaps H (review 5) -- turning automation on: the questions still open (leave_game took theirs)
+        from app.rules import reconcile  # are asked of who answers for the turn now; none left: play goes on
+
+        if reconcile.ask_rest(plan):
+            return
+        r.passed = []
     if resolving:
         from app.rules import repeated_graveyard_offer89
 
