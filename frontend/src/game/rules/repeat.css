@@ -7,7 +7,7 @@
 }
 .repeat-steps li.in button { color: var(--text, #efe6d4); background: color-mix(in srgb, var(--brass, #c9a25c) 10%, transparent); }
 .repeat-steps li.first button { box-shadow: inset 2px 0 0 var(--brass, #c9a25c); }
-.repeat-steps li.choice button { padding-left: 26px; font-style: italic; cursor: default; }
+.repeat-steps li.choice button { padding-left: 26px; font-style: italic; }
 .repeat-steps li button:not(:disabled):hover { background: color-mix(in srgb, var(--brass, #c9a25c) 18%, transparent); }
 .repeat-steps li button:focus-visible { outline: 2px solid var(--brass, #c9a25c); outline-offset: -2px; }
 .repeat-mark { width: 12px; flex: none; color: var(--brass, #c9a25c); font-size: 11px; text-align: center; }

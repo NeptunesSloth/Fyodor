@@ -34,6 +34,12 @@ export function defaultStart(labels: string[]): number {
   return Math.max(0, n - 1);
 }
 
+/** Is there anything to repeat: an action or an answer (a loop of answers is repeated from its question, the server checks it is asked);
+ * passes alone are not (the server refuses them: RESOLVE and PASS UNTIL let the stack resolve). */
+export function canRepeat(labels: string[]): boolean {
+  return labels.some((l) => l !== "Pass priority");
+}
+
 /** The repeat_sequence intent for the actions from ``start`` to the newest. */
 export function repeatAction(total: number, start: number, times: number, until: Until): Record<string, unknown> {
   const count = Math.max(1, total - start);
@@ -47,7 +53,7 @@ export function repeatAction(total: number, start: number, times: number, until:
 export function RepeatButton({ view, me, disabled }: { view: GameView; me: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   const labels = view.rules?.repeatable ?? [];
-  if (!labels.length) return null;  // (a loop of answers is repeatable too: the server checks its question is asked)
+  if (!canRepeat(labels)) return null;
   return (
     <>
       <button className="tt-btn ghost" data-testid="open-repeat" disabled={disabled} onClick={() => setOpen(true)}

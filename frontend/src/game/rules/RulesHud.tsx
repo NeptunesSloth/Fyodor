@@ -411,6 +411,8 @@ export function TurnDial() {
             </div>
           </>
         )}
+        {/* a loop of answers (Dualcaster Mage + Twinflame) is repeated from its question: REPEAT while you decide */}
+        {deciding && !over && <div className="td-more"><RepeatButton view={view} me={me} disabled={busy} /></div>}
         {auto && !mine && !watching && !out && !over && <ResponseCallButton view={view} me={me} />}
         {!auto && !watching && !out && (
           <>
