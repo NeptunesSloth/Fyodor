@@ -199,3 +199,30 @@ def test_cling_to_dust_cast_by_escape_cannot_target_itself(cards):
     by_hand_until(s, lambda: not s.state.zones.get("stack"))
     assert s.state.cards[forests[0]].zone == "p1:exile" and s.state.cards[cling.id].zone == "p1:graveyard"  # (escape: back to the graveyard)
     check(s)
+
+
+# -- finding 5: Repeat never walks the player out of the step it began in ---------------------------------------------------------------
+def test_repeat_refuses_passes_alone_and_stops_before_leaving_the_step(cards):
+    """Passing priority alone isn't a loop (RESOLVE / PASS UNTIL let the stack resolve), and an iteration whose passes would end the step
+    (500.2: all pass with an empty stack) is undone: the repeat stays in the step it began in, and the mana in the pool stays (500.4)."""
+    from app.game.errors import ActionError
+
+    s = build(cards, ["Seething Song"])
+    songs = [card_named(s, "Seething Song").id]
+    act(s, "p1", type="move", card_ids=songs, to={"zone": "hand", "player": "p1"})
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    mana(s, R=3)
+    act(s, "p1", type="cast_spell", card_id=songs[0])
+    act(s, "p1", type="pass_priority")  # (Seething Song resolves: five red, still Alice's main phase)
+    assert s.state.turn.phase == "main1" and pool(s) == 5 and not s.state.zones.get("stack")
+    with pytest.raises(ActionError, match="Passing priority alone"):
+        act(s, "p1", type="repeat_sequence", count=1, times=100)
+    act(s, "p1", type="pass_priority")  # (by hand: the main phase ends)
+    phase = s.state.turn.phase
+    assert phase != "main1"
+    mana(s, R=3)
+    act(s, "p1", type="move", card_ids=[songs[0]], to={"zone": "hand", "player": "p1"})  # (the recorded cast's card, back in hand)
+    with pytest.raises(ActionError, match="it would end this step"):  # (cast, pass: resolves; pass: the step would end)
+        act(s, "p1", type="repeat_sequence", count=3, times=5)
+    assert s.state.turn.phase == phase and pool(s) == 3 and s.state.cards[songs[0]].zone == "p1:hand"
+    check(s)

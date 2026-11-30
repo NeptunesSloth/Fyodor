@@ -513,6 +513,10 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
         raise ActionError("Start the sequence with an action, not with a choice")
     if any(p["type"] in ("concede", "repeat_sequence") or p["type"] in PREF_INTENTS for p in seq):
         raise ActionError("That sequence can't be repeated automatically")
+    if all(p["type"] == "pass_priority" for p in seq):  # -- rakdos loops (finding 5) -- passes alone: nothing to repeat but letting go
+        raise ActionError("Passing priority alone isn't repeated: use RESOLVE or PASS UNTIL to let the stack resolve")
+    if why := _game_over(plan):
+        raise ActionError(why)
     plan.max_steps = MAX_REPEAT_STEPS
     log_start = len(plan.state.log)
     done, reason = 0, ""
@@ -526,6 +530,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
             break
         snapshot, mark = scratch_copy(plan.state), len(plan.steps)
         carried: dict[int, list[str]] = {}
+        where = _step_of(plan)
         try:
             for i, payload in enumerate(seq):
                 if _game_over(plan):  # -- rakdos loops (finding 2) -- this iteration ended the game (104.2a, 104.3a): it is kept
@@ -549,6 +554,8 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                 start_intent(plan, intent)  # (-- rakdos loops (finding 1) -- as played by hand: a held priority ends with its intent)
                 INTENTS[intent.type](plan, intent)
                 settle(plan)
+                if _step_of(plan) != where and not _game_over(plan):  # -- rakdos loops (finding 5) -- the repeat stays in the step it began in:
+                    raise _Stop("it would end this step")  # an iteration that ends it (passes with nothing left to resolve) is undone
                 if plan.rules.decision is not None and (i + 1 == len(seq) or seq[i + 1]["type"] != "choose"):
                     raise _Stop("it needed a choice")
             if any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):
@@ -571,6 +578,11 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     folded = len(plan.state.log) - log_start
     plan.do({"type": "rules_log", "text": f"{plan.name(plan.actor)} repeated the sequence ×{done}"
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
+
+
+def _step_of(plan: Plan) -> tuple[int, str, str]:
+    turn = plan.state.turn
+    return turn.number, turn.phase, turn.active_player
 
 
 def _game_over(plan: Plan) -> str:
