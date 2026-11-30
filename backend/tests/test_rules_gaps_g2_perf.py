@@ -66,3 +66,24 @@ def test_kept_passes_change_no_outcome(cards, monkeypatch):
     none = _play(cards, monkeypatch, False)
     assert kept[:3] == none[:3]  # the table (log included, wall-clock times left out) and every recorded action
     assert kept[3] < none[3]  # (and the kept passes do save derivations)
+
+
+# -- the scratch copy shares the log's entries (gaps G2, playtest 3a) ------------------------------------------------------------------
+def test_the_scratch_copy_shares_the_log_entries_and_a_fold_copies_them(cards):
+    from app.game import actions as A
+    from app.game.handlers.rules import rules_log
+    from app.rules.plan import scratch_copy
+
+    s = big_table(cards)
+    state = s.state
+    for i in range(3):
+        rules_log(state, A.RulesLog(actor="p1", text=f"line {i}"))
+    copy = scratch_copy(state)
+    assert copy.log is not state.log and copy.log == state.log
+    assert all(a is b for a, b in zip(copy.log, state.log, strict=True))  # (the entries are shared, not pickled again)
+    assert copy.cards is not state.cards and copy.rules is not state.rules  # (everything else is copied as before)
+    assert copy.model_dump_json() == state.model_dump_json()
+    was = state.model_dump_json()
+    rules_log(copy, A.RulesLog(actor="p1", text="summary", fold=2))  # folds the two lines before it, on the copy only
+    assert [e.folded for e in copy.log[-3:]] == [True, True, False]
+    assert not any(e.folded for e in state.log) and state.model_dump_json() == was  # the table the copy was made of is unchanged

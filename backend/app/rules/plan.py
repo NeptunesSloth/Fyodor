@@ -68,11 +68,21 @@ class DepartureBefore(BaseModel):
 def scratch_copy(state: GameState) -> GameState:
     """An independent copy of the table for an intent to work on (what ``model_copy(deep=True)`` makes). -- big boards (playtest B3/B4) --
     a pickle round trip makes the same copy (every field, the private attributes, shared references kept shared) in about half the time
-    of a deep copy, which every intent paid in full: a table of 200 tokens holds a megabyte of rules state."""
+    of a deep copy, which every intent paid in full: a table of 200 tokens holds a megabyte of rules state.
+
+    -- gaps G2 (playtest 3a) -- the copy shares the log's entries (its own list, the same LogEntry objects): an intent only appends to the
+    log, and the one table action that changes an earlier entry (handlers/rules.rules_log, folding the lines a summary replaces) puts a
+    changed copy in its place instead of changing it. Pickling every entry of a long log (2,000 lines and their parts) was most of the
+    cost of an action late in a game or a long loop. The table itself is never changed: the copy is pickled from a shallow copy of it
+    whose log is empty."""
+    shell = state.model_copy()  # (its own field dict; the private attributes and every field value are the table's, pickled below)
+    shell.__dict__["log"] = []  # (through the field dict: the fields set are left as they were, as in the table)
     try:
-        return pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
+        copy = pickle.loads(pickle.dumps(shell, protocol=pickle.HIGHEST_PROTOCOL))
     except Exception:  # (anything a pickle can't carry: the deep copy, as before)
         return state.model_copy(deep=True)
+    copy.__dict__["log"] = list(state.log)
+    return copy
 
 class Plan:
     """A scratch copy of the table plus the table actions carried out on it so far."""
