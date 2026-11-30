@@ -89,11 +89,14 @@ def test_into_the_time_vortex_cascades_rebounds_and_cascades_again(cards):
 
 def test_a_sentence_that_starts_with_a_keywords_word_is_not_a_keyword_only_spell():
     """Storm Seeker's only line is a sentence ("Storm Seeker deals damage to target player equal to the number of cards in that player's
-    hand."), which the ability splitter reads as the keyword storm: it is not resolved as a spell with nothing to do."""
+    hand."): it is not resolved as a spell with nothing to do. (-- gaps F -- the ability splitter no longer reads it as the keyword storm
+    either: it is that sentence, carried out, tests/test_rules_keyword_word_sentences.py.)"""
     from tests.fixtures.cards import card as make
 
     seeker = make("Storm Seeker", set_code="tst", number="SK1", mana_cost="{3}{G}", cmc=4.0, type_line="Instant",
                   oracle_text="Storm Seeker deals damage to target player equal to the number of cards in that player's hand.",
                   colors=["G"], color_identity=["G"], keywords=[])
     data = {**seeker, "faces": []}
-    assert scripts.spell_definition(printed_from_data(data)) is None
+    ch = printed_from_data(data)
+    assert not scripts._keywords_only(ch)
+    assert [a.kind for a in ch.abilities] == ["spell"]

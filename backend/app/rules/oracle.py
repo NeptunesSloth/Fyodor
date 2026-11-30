@@ -68,7 +68,11 @@ KEYWORDS = frozenset({
 })
 
 _FORMS = {"awaken": r"awaken \d+—.*", "escalate": r"escalate(?: \{.*|—.*)", "dredge": r"dredge \d+", "fuse": "fuse",
-          "aftermath": "aftermath", "gravestorm": "gravestorm", "increment": "increment", "unleash": "unleash"}
+          "aftermath": "aftermath", "gravestorm": "gravestorm", "increment": "increment", "unleash": "unleash",
+          # -- gaps F -- a card's name or a flavor word that begins with a keyword's word: "Storm Seeker deals damage to target player …",
+          # "Storm of Steel deals 2 damage …" (702.40a storm has no parameter), "Fear Gas — Wraith can't be blocked." (207.2d; 702.36a
+          # fear neither), "Trample over planeswalkers" (702.19c: its own keyword, not trample)
+          "storm": "storm", "fear": "fear", "trample": "trample"}
 _PARAM = re.compile(r"(\{[^}]*\}|\d+|—.*$|\bfrom\b.*$| with .*$|walk$)")
 
 
