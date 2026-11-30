@@ -377,3 +377,61 @@ def test_the_server_seats_answer_a_page_asked_again(cards, monkeypatch, who):
         raise AssertionError("no answer accepted")
     assert s.state.rules.decision is None or s.state.rules.decision.id != d.id
 
+
+
+# -- gaps F (review M3) -- a paged question with a minimum: no page asks for less than the minimum still needs ---------------------------
+def test_a_paged_question_with_a_minimum_asks_for_what_is_still_needed(cards, monkeypatch):
+    s = build(cards)
+    _asked(s, cards, monkeypatch, least=260)
+    d = s.state.rules.decision
+    assert d.min_choices == d.max_choices == MAX_OPTION_IDS
+    with pytest.raises(ActionError):
+        _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS - 1)])
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    d = s.state.rules.decision
+    assert (d.min_choices, d.max_choices) == (10, 50) and "none to finish" not in d.prompt
+    with pytest.raises(ActionError):
+        _choose(s, [])
+    with pytest.raises(ActionError):
+        _choose(s, [f"o{i}" for i in range(250, 259)])
+    _choose(s, [f"o{i}" for i in range(250, 260)])
+    assert s.state.rules.decision is None and _last_note(s) == "chose 260"
+
+
+
+# -- gaps F (review M1, M2) -- what a page stands for: the zero-modes lock and a cancellable announcement ------------------------------
+@pytest.mark.parametrize("how", ["choose", "pick", "order"])
+def test_the_zero_modes_lock_is_kept_through_the_pages(cards, how):
+    from app.game.rules_state import whole_decision
+
+    s = build(cards)
+    plan = Plan(s.state, "p1", cards, None)
+    plan.locked_zero_modes = "spell-oid"
+    if how == "choose":
+        answer_pages.choose(plan, player="p1", kind="choose_cards", prompt="Pay", options=_opts(300), min_choices=0, max_choices=300,
+                            resume={"step": "payment_sources"})
+    elif how == "pick":
+        answer_pages.pick(plan, player="p1", prompt="Pay", options=_opts(300), n=300, resume={"step": "payment_sources"})
+    else:
+        answer_pages.order(plan, player="p1", prompt="Order", options=_opts(300), resume={"step": "payment_sources"})
+    d = plan.rules.decision
+    assert d.resume["step"] == PAGES_STEP and whole_decision(d).resume["zero_modes_object"] == "spell-oid"
+
+
+def test_a_page_of_a_cancellable_announcement_can_be_cancelled(cards, monkeypatch):
+    from app.game import rules_state
+    from app.rules import engine
+
+    got = []
+    monkeypatch.setattr(rules_state, "CANCELLABLE_STEPS", (*rules_state.CANCELLABLE_STEPS, "gaps_f_cancel"))
+    monkeypatch.setitem(engine.RESUME, "gaps_f_cancel", lambda plan, d, chosen: got.append(list(chosen)))
+    s = build(cards)
+    plan = Plan(s.state, "p1", cards, None)
+    answer_pages.choose(plan, player="p1", kind="choose_cards", prompt="Choose targets", options=_opts(300), min_choices=0,
+                        max_choices=300, resume={"step": "gaps_f_cancel"})
+    s.state.rules.decision, s.state.rules.priority = plan.rules.decision, None
+    assert rules_state.cancelable(s.state.rules.decision)
+    _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+    assert rules_state.cancelable(s.state.rules.decision)
+    _choose(s, ["cancel"])
+    assert got == [["cancel"]]

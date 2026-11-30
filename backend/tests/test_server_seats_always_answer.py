@@ -167,3 +167,27 @@ def test_every_decision_kind_gets_an_answer(cards, monkeypatch, kind, seat):
         s._answer_for_dummy()
     d = s.state.rules.decision
     assert d is None or d.id != f"gapsE{kind}", f"{seat} left {kind} unanswered"
+
+
+def test_a_failing_dummy_fallback_never_breaks_the_test_opponent(cards, monkeypatch, caplog):
+    """-- gaps F (review M4) -- the dummy's answers are the bot's last fallback: if working them out fails, the bot's own answers and the
+    clock's remain, and the failure is logged (as dummy.with_clock does for the clock's)."""
+    from app.game import dummy
+    from app.rules import engine
+
+    own = dummy.answers
+
+    def broken(d, *, state=None, **kw):  # (the bot's last fallback reads the table: that call fails; its policy's own use of them stays)
+        if state is not None:
+            raise RuntimeError("no dummy answers")
+        return own(d, **kw)
+
+    monkeypatch.setitem(engine.RESUME, "gaps_e_noop", _noop)
+    monkeypatch.setattr(dummy, "answers", broken)
+    s = _two_seats(cards, "simple")
+    turn_on(s, "full")
+    s.state.rules.decision = _question("choose_cards", "p2")
+    s.state.rules.priority = None
+    assert bot.step(s) is not None
+    assert s.state.rules.decision is None or s.state.rules.decision.id != "gapsEchoose_cards"
+    assert "dummy" in caplog.text

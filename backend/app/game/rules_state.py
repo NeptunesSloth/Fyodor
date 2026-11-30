@@ -51,7 +51,7 @@ def cancelable(d: Any) -> bool:
     """Can this decision be answered ["cancel"]? (-- review (wave 24D) -- not a free cast begun as an effect resolves (608.2g): the
     resolution that offered it is over, so cancelling would strand the card and keep its grant; its own "no" is the way out.
     -- review (wave 29B) -- unless its end is recorded, ``abandon``: casting._announcing, permissions.free_cast_abandoned.)"""
-    resume = getattr(d, "resume", None) or {}
+    resume = getattr(whole_decision(d), "resume", None) or {}  # (-- gaps F (review M2) -- a page: the question it stands for)
     return resume.get("step") in CANCELLABLE_STEPS and (not (resume.get("intent") or {}).get("free") or bool(resume.get("abandon")))
 
 

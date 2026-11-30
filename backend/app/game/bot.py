@@ -180,7 +180,10 @@ def step(session: GameSession) -> str | None:
         from app.game import dummy
 
         tries = dummy.with_clock(tries, session.state, pid, info)
-        tries += [p for p in dummy.answers(session.state.rules.decision, state=session.state, info=info) if p not in tries]
+        try:
+            tries += [p for p in dummy.answers(session.state.rules.decision, state=session.state, info=info) if p not in tries]
+        except Exception:  # noqa: BLE001 - -- gaps F (review M4) -- never fail over a fallback: the answers so far remain
+            log.exception("The target dummy's answers couldn't be worked out for the test opponent")
     for payload in tries:
         try:
             session.perform_bot(pid, payload)

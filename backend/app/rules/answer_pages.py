@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING, Any
 
 from app.game.actions import MAX_OPTION_IDS
 from app.game.errors import ActionError, AutomationError
-from app.game.rules_state import PAGES_STEP, DecisionOption, paged_question
+from app.game.rules_state import PAGES_STEP, DecisionOption, cancelable, paged_question
 from app.rules.plan import decide
 
 if TYPE_CHECKING:
@@ -103,7 +103,9 @@ def _request(plan: Plan, mode: str, player: str, prompt: str, options: list[Deci
     # (the card names a ‹granter#…› reference stands for are put in first, as the one question would show them, and only then is it cut:
     # never a reference cut in half)
     return {"mode": mode, "kind": kind, "player": player, "prompt": shown(plan.state, prompt)[:PROMPT_KEPT], "n": n, "done": [],
-            "options": [o.model_dump(mode="json") for o in options], "final": {k: v for k, v in resume.items() if k != "ctx"}}
+            "options": [o.model_dump(mode="json") for o in options], "final": {k: v for k, v in resume.items() if k != "ctx"}
+            # -- gaps F (review M1) -- the zero-modes lock decide() puts in a question's resume (casting._rerun reads it), kept for the whole
+            | ({"zero_modes_object": plan.locked_zero_modes} if plan.locked_zero_modes else {})}
 
 
 def _ask(plan: Plan, request: dict[str, Any], ctx: Any) -> None:
@@ -178,6 +180,11 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
         _again(plan, request, ctx, again)
         return
     whole = paged_question(request, ctx)
+    if chosen == ["cancel"] and cancelable(whole):  # -- gaps F (review M2) -- the announcement the pages stand for is cancelled
+        from app.rules.engine import RESUME as STEPS
+
+        STEPS[str((whole.resume or {})["step"])](plan, whole, chosen)
+        return
     offered = {o.id for o in d.options}
     if len(set(chosen)) != len(chosen) or not set(chosen) <= offered:
         return  # (engine.choose already refuses such an answer)
