@@ -137,3 +137,44 @@ def test_a_long_prompt_keeps_its_page_text_and_whole_card_names(cards, mode):
     answer_pages._ask(plan, request, None)
     d = plan.rules.decision
     assert "(250 of 300 so far)" in d.prompt and "‹" not in d.prompt and len(d.prompt) <= 300
+
+
+# -- gaps G1 (review 4 I2) -- a whole answer refused once the last page is in: asked again from the first page only when no answer to the
+# last page could be accepted ---------------------------------------------------------------------------------------------------------------------------
+def _exile_refuses(s, monkeypatch, rule):
+    """The real step the pages stand for (Nefarious Lich's exile), refusing the whole answers ``rule`` names (replay applies the recorded
+    steps, so the refusal is only met while the answer is compiled)."""
+    from app.game.errors import ActionError
+    from app.rules import engine
+
+    step = s.state.rules.decision.resume["request"]["final"]["step"]
+    real = engine.RESUME[step]
+
+    def refusing(plan, d, chosen):
+        if rule(chosen):
+            raise ActionError("Those cards can't be exiled together")
+        return real(plan, d, chosen)
+
+    monkeypatch.setitem(engine.RESUME, step, refusing)
+
+
+def _page_ids(s):
+    return [o.id for o in s.state.rules.decision.options]
+
+
+def test_a_pick_page_another_answer_mends_is_refused_plainly(cards, monkeypatch):
+    from app.game.errors import ActionError
+
+    s = lich_takes_300(cards)
+    yard = _page_ids(s)
+    _exile_refuses(s, monkeypatch, lambda chosen: yard[MAX_OPTION_IDS] in chosen)
+    act(s, "p1", type="choose", decision_id=s.state.rules.decision.id, option_ids=yard[:MAX_OPTION_IDS])
+    page = s.state.rules.decision
+    with pytest.raises(ActionError, match="exiled together"):  # (the last 50 of the 60 left would be accepted)
+        act(s, "p1", type="choose", decision_id=page.id, option_ids=yard[MAX_OPTION_IDS:DAMAGE])
+    assert s.state.rules.decision.id == page.id and s.state.rules.decision.resume["request"]["done"] == yard[:MAX_OPTION_IDS]
+    check(s)
+    s = reloaded(s)
+    act(s, "p1", type="choose", decision_id=page.id, option_ids=yard[YARD - (DAMAGE - MAX_OPTION_IDS):])
+    assert sum(s.state.cards[c].zone == "p1:exile" for c in yard) == DAMAGE
+    check(s)

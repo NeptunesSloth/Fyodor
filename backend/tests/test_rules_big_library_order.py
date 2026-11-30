@@ -125,3 +125,64 @@ def test_page_arithmetic(cards, n, pages):
         assert asked == pages and len(got) == 1 and sorted(got[0]) == sorted(o.id for o in options)
     finally:
         RESUME.pop("probe_done", None)
+
+
+# -- gaps G1 (review 4 I2) -- an order refused once its last page is in: asked again from the first page only when no order of the last page
+# could be accepted (the order offered, and that order reversed, tried on a copy of the table) ----------------------------------------
+def _bottom_refuses(s, monkeypatch, rule):
+    """The real step the pages stand for (Mindmoil's bottom order), refusing the whole orders ``rule`` names (replay applies the recorded
+    steps, so the refusal is only met while the answer is compiled)."""
+    from app.game.errors import ActionError
+    from app.rules import engine
+
+    step = s.state.rules.decision.resume["request"]["final"]["step"]
+    real = engine.RESUME[step]
+
+    def refusing(plan, d, chosen):
+        if rule(chosen):
+            raise ActionError("That order can't be used")
+        return real(plan, d, chosen)
+
+    monkeypatch.setitem(engine.RESUME, step, refusing)
+
+
+def _first_pages(s, hand):
+    d = s.state.rules.decision
+    first = hand[:MAX_OPTION_IDS]
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=first)
+    act(s, "p1", type="choose", decision_id=s.state.rules.decision.id, option_ids=first)
+    return first, [o.id for o in s.state.rules.decision.options]
+
+
+def test_an_order_page_another_order_mends_is_refused_plainly(cards, monkeypatch):
+    from app.game.errors import ActionError
+
+    s, hand = mindmoil(cards)
+    rest = hand[MAX_OPTION_IDS:]
+    _bottom_refuses(s, monkeypatch, lambda order: order[-1] == rest[-1])
+    _first_pages(s, hand)
+    page = s.state.rules.decision
+    with pytest.raises(ActionError, match="order can't be used"):
+        act(s, "p1", type="choose", decision_id=page.id, option_ids=rest)
+    assert s.state.rules.decision.id == page.id and len(s.state.rules.decision.resume["request"]["done"]) == MAX_OPTION_IDS
+    check(s)
+    s = reloaded(s)
+    act(s, "p1", type="choose", decision_id=page.id, option_ids=list(reversed(rest)))
+    assert set(hand) <= set(s.state.zones["p1:library"][-HAND:])
+    check(s)
+
+
+def test_an_order_page_no_order_mends_asks_again_from_the_first_page(cards, monkeypatch):
+    s, hand = mindmoil(cards)
+    _bottom_refuses(s, monkeypatch, lambda order: order[0] == hand[0])
+    _, rest = _first_pages(s, hand)
+    act(s, "p1", type="choose", decision_id=s.state.rules.decision.id, option_ids=rest)
+    d = s.state.rules.decision
+    assert d.kind == "choose_cards" and d.resume["request"]["done"] == [] and "again" in d.prompt
+    check(s)
+    s = reloaded(s)
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=hand[1:MAX_OPTION_IDS + 1])
+    act(s, "p1", type="choose", decision_id=s.state.rules.decision.id, option_ids=hand[1:MAX_OPTION_IDS + 1])
+    act(s, "p1", type="choose", decision_id=s.state.rules.decision.id, option_ids=[o.id for o in s.state.rules.decision.options])
+    assert set(hand) <= set(s.state.zones["p1:library"][-HAND:])
+    check(s)

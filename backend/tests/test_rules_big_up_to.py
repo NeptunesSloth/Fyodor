@@ -326,10 +326,17 @@ def _refuses_odd(plan, d, chosen):
 CHOSE: list[int] = []  # (how many each accepted whole answer named)
 
 
-def _asked(s, cards, monkeypatch, *, least=0, most=300, n=320, step="gaps_f_even"):
+def _refuses_o0(plan, d, chosen):
+    """-- gaps G1 -- a step whose rule no last page can mend once a page with o0 is taken."""
+    if "o0" in chosen:
+        raise ActionError("Leave o0 out")
+    CHOSE.append(len(chosen))
+
+
+def _asked(s, cards, monkeypatch, *, least=0, most=300, n=320, step="gaps_f_even", site=_refuses_odd):
     from app.rules import engine
 
-    monkeypatch.setitem(engine.RESUME, step, _refuses_odd)
+    monkeypatch.setitem(engine.RESUME, step, site)
     CHOSE.clear()
     plan = Plan(s.state, "p1", cards, None)
     answer_pages.choose(plan, player="p1", kind="choose_cards", prompt="Choose some", options=_opts(n), min_choices=least,
@@ -344,15 +351,28 @@ def _last_note(s):
 
 def test_a_whole_answer_refused_after_the_last_page_is_asked_again_from_the_first(cards, monkeypatch):
     s = build(cards)
-    _asked(s, cards, monkeypatch)
+    _asked(s, cards, monkeypatch, site=_refuses_o0)
     _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
-    _choose(s, ["o260"])  # (251: odd; the pages already taken can't be changed, so they are dropped)
+    _choose(s, ["o260"])  # (none would be refused too: the pages already taken can't be changed, so they are dropped)
     d = s.state.rules.decision
     assert d is not None and d.resume["step"] == PAGES_STEP and d.resume["request"]["done"] == []
     assert len(d.options) == 320 and d.max_choices == MAX_OPTION_IDS
-    assert d.prompt.startswith("Choose an even number of options") and "again" in d.prompt
+    assert d.prompt.startswith("Leave o0 out") and "again" in d.prompt
+    _choose(s, [f"o{i}" for i in range(1, MAX_OPTION_IDS + 1)])
+    assert "Leave o0" not in s.state.rules.decision.prompt  # (the refusal is said once)
+    _choose(s, ["o260", "o261"])
+    assert s.state.rules.decision is None and _last_note(s) == "chose 252"
+
+
+def test_an_odd_whole_answer_a_smaller_last_page_mends_is_refused_plainly(cards, monkeypatch):
+    """-- gaps G1 (review 4 I2) -- 250 then 1 is odd, but 250 then none is not: the page is answered again, the first page kept."""
+    s = build(cards)
+    _asked(s, cards, monkeypatch)
     _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
-    assert "Choose an even" not in s.state.rules.decision.prompt  # (the refusal is said once)
+    page = s.state.rules.decision
+    with pytest.raises(ActionError, match="even number"):
+        _choose(s, ["o260"])
+    assert s.state.rules.decision.id == page.id and len(page.resume["request"]["done"]) == MAX_OPTION_IDS
     _choose(s, ["o260", "o261"])
     assert s.state.rules.decision is None and _last_note(s) == "chose 252"
 
@@ -360,10 +380,11 @@ def test_a_whole_answer_refused_after_the_last_page_is_asked_again_from_the_firs
 @pytest.mark.parametrize("who", ["clock", "dummy", "bot"])
 def test_the_server_seats_answer_a_page_asked_again(cards, monkeypatch, who):
     s = build(cards)
-    _asked(s, cards, monkeypatch)
+    _asked(s, cards, monkeypatch, site=_refuses_o0)
     _choose(s, [f"o{i}" for i in range(MAX_OPTION_IDS)])
     _choose(s, ["o260"])
     d = s.state.rules.decision
+    assert d.resume["request"]["done"] == []
     tries = {"clock": lambda: clock_defaults.answers(s.state, "p1", s.cards),
              "dummy": lambda: dummy.answers(d, state=s.state, info=s.cards),
              "bot": lambda: bot.decide(bot.observe(s.state, "p1", s.cards), s.cards, {})}[who]()
@@ -376,7 +397,6 @@ def test_the_server_seats_answer_a_page_asked_again(cards, monkeypatch, who):
     else:
         raise AssertionError("no answer accepted")
     assert s.state.rules.decision is None or s.state.rules.decision.id != d.id
-
 
 
 # -- gaps F (review M3) -- a paged question with a minimum: no page asks for less than the minimum still needs ---------------------------
@@ -435,3 +455,55 @@ def test_a_page_of_a_cancellable_announcement_can_be_cancelled(cards, monkeypatc
     assert rules_state.cancelable(s.state.rules.decision)
     _choose(s, ["cancel"])
     assert got == [["cancel"]]
+
+
+# -- gaps G1 (review 4 I2) -- a whole answer refused once its last page is in is asked again from the first page only when no answer to the
+# last page could be accepted (the smallest answer that page allows, tried on a copy of the table); otherwise the refusal is plain and the
+# pages already taken are kept -----------------------------------------------------------------------------------------------------
+def _site_refuses(s, monkeypatch, rule, message="That whole answer can't be accepted"):
+    """The real step the pages stand for (Scapeshift's sacrifice), refusing the whole answers ``rule`` names. (Replay applies the recorded
+    steps, so the refusal is only ever met while the answer is compiled.)"""
+    from app.rules import engine
+
+    step = s.state.rules.decision.resume["request"]["final"]["step"]
+    real = engine.RESUME[step]
+
+    def refusing(plan, d, chosen):
+        if rule(chosen):
+            raise ActionError(message)
+        return real(plan, d, chosen)
+
+    monkeypatch.setitem(engine.RESUME, step, refusing)
+
+
+def test_a_last_page_another_answer_mends_is_refused_plainly_and_the_pages_are_kept(cards, monkeypatch):
+    s = scapeshift(cards)
+    on_field = _forests(s, "p1:battlefield")
+    _site_refuses(s, monkeypatch, lambda chosen: len(chosen) % 2 == 1, "Sacrifice an even number of lands")
+    _choose(s, on_field[:MAX_OPTION_IDS])
+    page = s.state.rules.decision
+    with pytest.raises(ActionError, match="even number"):  # (251: none, 250, would be accepted: the player answers this page again)
+        _choose(s, on_field[MAX_OPTION_IDS:MAX_OPTION_IDS + 1])
+    d = s.state.rules.decision
+    assert d.id == page.id and d.resume["request"]["done"] == on_field[:MAX_OPTION_IDS] and "again" not in d.prompt
+    check(s)
+    s = reloaded(s)  # (a save on the page refused)
+    _choose(s, on_field[MAX_OPTION_IDS:MAX_OPTION_IDS + 2])
+    assert sum(s.state.cards[c].zone == "p1:graveyard" for c in on_field) == MAX_OPTION_IDS + 2
+    check(s)
+
+
+def test_a_last_page_no_answer_mends_asks_again_from_the_first_page(cards, monkeypatch):
+    s = scapeshift(cards)
+    on_field = _forests(s, "p1:battlefield")
+    _site_refuses(s, monkeypatch, lambda chosen: on_field[0] in chosen, "Keep the first Forest")
+    _choose(s, on_field[:MAX_OPTION_IDS])
+    _choose(s, on_field[MAX_OPTION_IDS:MAX_OPTION_IDS + 1])  # (none would be refused too: the first page already has the first Forest)
+    d = s.state.rules.decision
+    assert d.resume["step"] == PAGES_STEP and d.resume["request"]["done"] == [] and d.prompt.startswith("Keep the first Forest")
+    check(s)
+    s = reloaded(s)
+    _choose(s, on_field[1:MAX_OPTION_IDS + 1])
+    _choose(s, [])
+    assert sum(s.state.cards[c].zone == "p1:graveyard" for c in on_field) == MAX_OPTION_IDS and s.state.cards[on_field[0]].zone == "p1:battlefield"
+    check(s)

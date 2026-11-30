@@ -15,9 +15,11 @@ page at a time, the way ``graveyard_order`` pages its big orders.
 -- gaps F (review I1) -- a page is never answered into a dead end. A site whose whole answer obeys a rule that only grows harder with more
 picks (different names, a total mana value, a shared land type: ``CHECKS``, registered by the site) has that rule checked on every page,
 with the pages already taken: a page that breaks it is refused while it can still be answered again. A whole answer refused only once the
-last page is in (a rule no page can see) can't be fixed by any answer to that page, as the pages taken can't be changed: the answer is
-accepted, the pages taken are dropped and the question is asked again from the first page, the refusal said in its prompt (``Refused``:
-the intent runs again from the table as it was, ``engine.compile_intent``). So the turn clock, the dummy and the test opponent always end it.
+last page is in (a rule no page can see) is -- gaps G1 (review 4 I2) -- refused plainly when another answer to that page would be
+accepted (the smallest answer the page allows, else other answers among its options: ``Refused.tries``, each compiled on a copy of the
+table by ``engine.compile_intent``): the player answers that page again, the pages taken kept. Only when none of those is accepted are the
+pages taken dropped and the question asked again from the first page, the refusal said in its prompt (``Refused``: the intent runs again
+from the table as it was). So the turn clock, the dummy and the test opponent always end it.
 
 Only when every page is answered does the original step run, exactly as one answer would have run it (the same resume, the full option
 list, the full answer): one move, the same hides and the same notes, so what anyone else sees or learns is what the single question
@@ -47,8 +49,13 @@ AGAIN_KEPT = 120  # the most of the question's own prompt a page asked again kee
 
 
 class Refused(ActionError):
-    """-- gaps F -- the whole answer of a paged question was refused once its last page was in: no answer to that page could be accepted.
-    ``engine.compile_intent`` runs the answer again from the table as it was, and the question is asked again from its first page."""
+    """-- gaps F -- the whole answer of a paged question was refused once its last page was in. -- gaps G1 -- ``engine.compile_intent``
+    compiles each answer of ``tries`` to the same page from the table as it was: one accepted, and the refusal is plain (that page can be
+    answered again); none, and the answer runs again from that table and the question is asked again from its first page."""
+
+    def __init__(self, message: str, *, tries: list[list[str]] | None = None) -> None:
+        super().__init__(message)
+        self.tries = tries or []
 
 
 def order(plan: Plan, *, player: str, prompt: str, options: list[DecisionOption], resume: dict[str, Any]) -> None:
@@ -212,7 +219,31 @@ def resume(plan: Plan, d: Any, chosen: list[str]) -> None:
     except ActionError as exc:
         if not earlier or isinstance(exc, (Refused, AutomationError)):
             raise
-        raise Refused(str(exc)) from exc  # -- gaps F -- refused with pages already taken: asked again, never a dead end
+        # -- gaps F -- refused with pages already taken: asked again, never a dead end; -- gaps G1 -- unless another answer to this page
+        # would be accepted (``tries``, compiled by engine.compile_intent on the table as it was)
+        raise Refused(str(exc), tries=_tries(d, chosen)) from exc
+
+
+def _tries(d: Any, chosen: list[str]) -> list[list[str]]:
+    """-- gaps G1 (review 4 I2) -- other answers to page ``d`` that may mend a whole answer refused with ``chosen``: the smallest answer an
+    "up to" page allows ("none" once the minimum is met, else the fewest it needs: some of ``chosen``, the first or the last options), the
+    first and the last options of a page of exact picks, and an order's offered order and its reverse. A sample, not every answer: when none
+    of them is accepted, the question is asked again from the first page, as before."""
+    ids = [o.id for o in d.options if o.group != "seen"]
+    need = max(0, d.min_choices)
+    if d.resume["stage"] == "order":
+        out = [ids, ids[::-1]]
+    elif d.resume["stage"] == "select":
+        out = []  # (choosing which cards come next refuses nothing: the order of the rest is still to be given)
+    elif need == 0:
+        out = [[]]
+    else:
+        out = [chosen[:need], ids[:need], ids[-need:]]
+    seen: list[list[str]] = []
+    for answer in out:
+        if answer != chosen and answer not in seen and d.min_choices <= len(answer) <= d.max_choices:
+            seen.append(answer)
+    return seen
 
 
 def _partial(plan: Plan, whole: Any, picks: list[str]) -> None:
