@@ -553,9 +553,10 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                     if d.player != plan.actor or (payload.get("q") and question_key(d) != payload["q"]):
                         raise _Stop("it needed a different choice")
                     if any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
-                        wanted = _stand_in(plan, d, wanted, roles, i, previous)
-                        if wanted is None:
+                        stood = _stand_in(plan, d, wanted, roles, i, previous)
+                        if stood is None:
                             raise _Stop("it needed a different choice")
+                        wanted = stood
                     elif not set(wanted) <= {o.id for o in d.options}:
                         same = _same_roles(plan, d, wanted, set(snapshot.cards), names, made)
                         if same is None:
