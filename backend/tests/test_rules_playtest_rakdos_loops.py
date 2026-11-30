@@ -172,3 +172,30 @@ def test_rest_in_peace_exiles_a_lotus_petal_sacrificed_for_mana(cards):
         act(s, "p1", type="choose", decision_id=d.id, option_ids=[d.options[0].id])
     assert s.state.cards[petal.id].zone == "p1:exile" and pool(s) == 2
     check(s)
+
+
+# -- finding 4: a spell cast from a graveyard is not its own target -----------------------------------------------------------------
+def test_cling_to_dust_cast_by_escape_cannot_target_itself(cards):
+    """Cling to Dust ("Exile target card from a graveyard.") cast with escape from Alice's graveyard: it is on the stack as its targets are
+    chosen (601.2a, 601.2c), and a spell is never its own target (115.5). The other graveyard cards are offered; itself is neither
+    offered nor accepted."""
+    from app.game.errors import ActionError
+
+    s = build(cards, ["Cling to Dust"], forests=12)
+    cling = card_named(s, "Cling to Dust")
+    forests = [c.id for c in s.state.cards.values() if c.name == "Forest" and c.owner == "p1"][:7]
+    act(s, "p1", type="move", card_ids=[cling.id, *forests], to={"zone": "graveyard", "player": "p1"})
+    mana(s, B=4)
+    with pytest.raises(ActionError):
+        act(s, "p1", type="cast_spell", card_id=cling.id, targets=[cling.id])
+    act(s, "p1", type="cast_spell", card_id=cling.id)
+    d = s.state.rules.decision
+    assert d is not None and cling.id not in {o.id for o in d.options} and forests[0] in {o.id for o in d.options}
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[forests[0]])
+    for _ in range(5):  # (escape's "exile five other cards from your graveyard")
+        if (d := s.state.rules.decision) is None:
+            break
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[o.id for o in d.options][:max(d.min_choices, d.max_choices or 1)])
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    assert s.state.cards[forests[0]].zone == "p1:exile" and s.state.cards[cling.id].zone == "p1:graveyard"  # (escape: back to the graveyard)
+    check(s)

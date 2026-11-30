@@ -158,7 +158,12 @@ def legal_targets(plan: Plan, selector: str, chooser: str, source: Characteristi
     question, so each candidate's hexproof / "can't be the target" statics are read once, not once per candidate (Kiki-Jiki's
     "target nonlegendary creature you control" among 200 copies)."""
     with plan.reading():
-        return _legal_targets(plan, selector, chooser, source, source_card, attacker, source_object=source_object)
+        found = _legal_targets(plan, selector, chooser, source, source_card, attacker, source_object=source_object)
+    if source is not None and source.is_spell and source_card is not None and source_card in found:
+        # -- rakdos loops (finding 4) -- 115.5: a spell is never its own target. Its targets are chosen once it is on the stack (601.2a,
+        # 601.2c), so a card cast from a graveyard (Cling to Dust's escape) isn't a "card in a graveyard" it could choose
+        found = [t for t in found if t != source_card]
+    return found
 
 
 def _legal_targets(plan: Plan, selector: str, chooser: str, source: Characteristics | None = None,
