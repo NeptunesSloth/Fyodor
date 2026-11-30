@@ -401,6 +401,15 @@ def _hints(state: GameState, viewer: str, info: CardInfo) -> dict[str, Any]:
                              and summoning_sick(state, state.cards[cid])  # (cheap first: big boards)
                              and not can_use_tap_abilities(state, state.cards[cid], chars.of(state.cards[cid], info), info)]
     out["castable"] = [cid for cid in candidates if castable(state, viewer, state.cards[cid], info, announce=True)]  # (soak: modes and targets too)
+    from app.rules.casting import cast_faces, kicked_only
+
+    # -- gaps F -- the half of a split card or an adventure that can be cast now (card id → its face indices: the table offers only those),
+    # and the cards only a kicked cast (a gift promised) of which has its targets (the table casts them kicked: CastSpell.kicker 1)
+    if faces := {cid: found for cid in out["castable"] if (found := cast_faces(state, viewer, state.cards[cid], info)) is not None}:
+        out["castable_faces"] = faces
+    if kicked := [cid for cid in out["castable"] if not chars.is_two_spell_card(state.cards[cid], info)
+                  and kicked_only(state, viewer, state.cards[cid], chars.as_cast(state.cards[cid], info, None), info)]:
+        out["kicked_only"] = kicked
     # -- exile markers -- which card exiled each exiled card this viewer may cast or play now ("Exiled with Ian Malcolm", 607.2a): the
     # source's name only, and only while the viewer can see the source (everyone saw it exile them); never its id
     if r is not None and r.exiled_with:

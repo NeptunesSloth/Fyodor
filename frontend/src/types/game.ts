@@ -562,6 +562,8 @@ export interface RulesHints {
   has_priority?: boolean;
   playable_lands?: string[];
   castable?: string[];
+  castable_faces?: Record<string, number[]>; // -- gaps F -- a castable split card or adventure → the halves castable now (709.3, 715.3: Murderous Rider at instant speed, only Swift End)
+  kicked_only?: string[]; // -- gaps F -- castable cards only a kicked cast (a gift promised) of which has its targets now (601.2c): cast them with `kicker: 1`
   free_castable?: string[]; // a permission lets you cast these without paying their mana costs
   alt_castable?: Record<string, { id: string; label: string; x?: boolean }[]>; // alternative costs (118.9): card id → costs it can be cast for now (x: the cost has {X}, 107.3a)
   optional_costs?: Record<string, { id: string; label: string; face?: number }[]>; // optional additional costs (Defiler of Vigor): card id → sources (face: the half of a split card or adventure)

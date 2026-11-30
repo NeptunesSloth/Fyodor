@@ -148,6 +148,14 @@ describe("dropFromHand: a card with two halves or two faces asks which, as its m
     expect(sent).toEqual([{ type: "cast_spell", card_id: "a1", face: 1, ask_optional: true, x: 10, y: 20 }]);
   });
 
+  it("greys the half the server doesn't list as castable now (castable_faces: Murderous Rider at instant speed, gaps F)", () => {
+    const v = withHand();
+    useGame.setState({ view: { ...v, rules: { ...v.rules!, hints: { ...v.rules!.hints, castable_faces: { a1: [1] } } } } as GameView });
+    expect(dropFromHand(["a1"], { zone: "stack" })).toBe(true);
+    const rows = useMenu.getState().menu!.items as { label: string; disabled?: boolean }[];
+    expect(rows.map((r) => !!r.disabled)).toEqual([true, false]);
+  });
+
   it("a split card asks which half", () => {
     expect(dropFromHand(["s1"], { zone: "stack" })).toBe(true);
     expect(labels()).toEqual(["Cast Fire {1}{R}", "Cast Ice {1}{U}"]);

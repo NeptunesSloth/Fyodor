@@ -3339,6 +3339,12 @@ def castable(state: GameState, player: str, card: CardInstance, info: CardInfo, 
             continue  # (wave 3$) the additional cost can't be paid: not offered
         if announce and not manual and announce_problem(state, player, card, ch, info) is not None:
             continue  # -- hint/cast agreement (soak) -- cast_spell would refuse it: no mode or no legal target
+        # -- gaps F -- only the kicked cast (or the one with the gift promised) has its targets (Galadriel's Dismissal with no creature, Into
+        # the Flood Maw with no creature an opponent controls): castable only if that cast is, with the kicker paid (702.33a, 601.2f)
+        must_kick = announce and not manual and kicked_only(state, player, card, ch, info)
+        kicker_paid = 1 if must_kick and costs.kicker_cost(ch.abilities) is not None else 0
+        if kicker_paid and (parts := kicker_parts(ch, 1)) is not None and additional_problem(permissions._view(state, player, info), parts, card, player):
+            continue
         grant = cast_grant(state, player, card, ch, info)
         from app.rules import permission_spell_keywords, wave110a_grants, wave110g_cards
 
@@ -3371,7 +3377,7 @@ def castable(state: GameState, player: str, card: CardInstance, info: CardInfo, 
                     return [*(offering.reduce(cost, paid) for paid in paid_offerings), *([] if off_only else [cost])]
 
                 selected_costs: list[bool | None] = []
-                cost_ways = spell_cost_ways(state, card, ch, info=info, player=player, free=grant is not None and grant.free,
+                cost_ways = spell_cost_ways(state, card, ch, info=info, player=player, free=grant is not None and grant.free, kicker=kicker_paid,
                                                     alternative=M.parse_cost(grant.alt_mana) if grant is not None and grant.alt_mana else None,
                                                     flashback_choice=fb_index, targets=_hint_targets(ch), reduce=grant.generic_less if grant is not None else 0,  # (wave 110G)
                                                     additional=tuple(([mode_cost] if mode_cost is not None else []) +
@@ -3388,6 +3394,23 @@ def castable(state: GameState, player: str, card: CardInstance, info: CardInfo, 
                                reserve=(extra.life if extra is not None else 0) + (grant_extra.life if grant_extra is not None else 0) + (fb_more.life if fb_more is not None else 0) + life_due):
                         return True
     return False
+
+
+def kicked_only(state: GameState, player: str, card: CardInstance, ch: Characteristics, info: CardInfo) -> bool:
+    """-- gaps F -- a spell whose targets depend on its kicker or gift (702.33g, kicked_instead) only the kicked cast of which has its
+    targets now (601.2c: the plain cast would be refused). The hints say so (``kicked_only``), so the table casts it kicked."""
+    if not any("kicked" in g for g in scripts.target_groups(scripts.spell_definition(ch))):
+        return False
+    view = permissions._view(state, player, info)
+    return free_cast_problem(view, player, card, ch) is not None and free_cast_problem(view, player, card, ch, kicked=1) is None
+
+
+def cast_faces(state: GameState, player: str, card: CardInstance, info: CardInfo) -> list[int] | None:
+    """-- gaps F -- the halves of a split card or an adventure (709.3, 715.3) ``player`` could cast now (the hint, ``castable``'s checks),
+    so the table offers the right one (Murderous Rider at instant speed: only Swift End); None for a card cast one way."""
+    if not chars.is_two_spell_card(card, info):
+        return None
+    return [face for face in (0, 1) if castable(state, player, card, info, announce=True, face=face)]
 
 
 def announce_problem(state: GameState, player: str, card: CardInstance, ch: Characteristics, info: CardInfo) -> str | None:
@@ -3416,12 +3439,25 @@ def ability_target_problem(state: GameState, player: str, card: CardInstance, ch
     if state.rules is not None and state.rules.card_mode(card.id) == "manual":
         return None
     definition = scripts.definitions(ch).get(ab.index)
-    if definition is None or definition.get("kind") != "activated" or definition.get("modes"):
+    if definition is None or definition.get("kind") != "activated":
         return None
     plan = Plan.view(state, player, info)
     prev, plan.actor = plan.actor, player
     try:
         definition = per_opponent.for_cast(plan, card.id, definition)
+        if definition.get("modes"):
+            # -- gaps F -- 602.2b → 601.2b, 700.2a: a modal ability none of whose modes can be chosen (Phoenix Down with no creature card in
+            # the graveyard and no Skeleton, Spirit or Zombie) can't be activated: modal_abilities.announce refuses it, so the hint doesn't
+            # offer it (the modes chosen before for "choose one that hasn't been chosen" can't be chosen either)
+            from app.rules import modal_abilities
+
+            modal = definition["modal"]
+            done = modal_abilities.chosen_before(state.rules, plan.oid(card), ab.index, modal["memory"], state.turn.number, card.face)                 if state.rules is not None else ()
+            allowed = choosable_modes(plan, definition, card.id, done)
+            least = 0 if modal.get("x") else modal["min"]
+            if not allowed or (not modal["repeat"] and len(allowed) < least):
+                return f"{ch.name or 'Its'}’s ability has no mode you can choose"
+            return None
         specs = scripts.target_groups(definition)
         if not specs:
             return None

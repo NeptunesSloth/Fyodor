@@ -93,6 +93,30 @@ describe("automation intents", () => {
     expect(sent).toEqual([{ type: "cast_spell", card_id: "r1", kicker: 1 }]);
   });
 
+  it("greys the plain cast when only the kicked cast has its targets now (the hints' kicked_only, gaps F)", async () => {
+    const { useMenu } = await import("../../components/ContextMenu");
+    const base = view({ ...RULES, hints: { castable: ["r1"], kicked_only: ["r1"] } });
+    const v = { ...base, cards: { ...base.cards, r1: card("r1", "p1:hand", "rite") } } as unknown as GameView;
+    useGame.setState({ view: v });
+    expect(dropAsIntent(["r1"], { zone: "stack" })).toBe(true);
+    const rows = useMenu.getState().menu!.items as { label: string; disabled?: boolean }[];
+    expect(rows.map((r) => [r.label, !!r.disabled])).toEqual([["Cast without kicker", true], ["Cast with Kicker {5}", false]]);
+    const menu = rulesMenu(v.cards.r1!, v, "p1").filter((i): i is Exclude<MenuItem, "separator"> => i !== "separator");
+    expect(menu.find((i) => i.label === "Cast")?.disabled).toBe(true);
+    expect(menu.find((i) => i.label === "Cast with Kicker {5}")?.disabled).toBeFalsy();
+  });
+
+  it("casts a gift card with the gift promised when only that cast has its targets (Into the Flood Maw, gaps F)", () => {
+    useCardCache.setState({ cards: { ...useCardCache.getState().cards, maw: { id: "maw", name: "Into the Flood Maw", type_line: "Instant",
+      oracle_text: "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand." } as CardData } });
+    const base = view({ ...RULES, hints: { castable: ["g1"], kicked_only: ["g1"] } });
+    const v = { ...base, cards: { ...base.cards, g1: card("g1", "p1:hand", "maw") } } as unknown as GameView;
+    const cast = rulesMenu(v.cards.g1!, v, "p1").find((i): i is Exclude<MenuItem, "separator"> => i !== "separator" && i.label.startsWith("Cast"))!;
+    expect(cast.label).toBe("Cast (with the gift promised)");
+    cast.onClick!();
+    expect(sent).toEqual([{ type: "cast_spell", card_id: "g1", kicker: 1 }]);
+  });
+
   it("opens the kicker chooser where the card was clicked or dropped (second pass S1)", async () => {
     const { useMenu } = await import("../../components/ContextMenu");
     const base = view({ ...RULES, hints: { castable: ["r1"] } });
