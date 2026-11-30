@@ -337,3 +337,54 @@ def test_a_loop_of_answers_is_repeated_only_while_its_question_is_asked(cards):
     count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "choose" and p["option_ids"] == [twinflame.id])
     with pytest.raises(ActionError, match="while its first question is asked"):
         act(s, "p1", type="repeat_sequence", count=count, times=3)
+
+
+# -- review: a loop may span steps (732.2a) -------------------------------------------------------------------------------------------
+def test_repeat_carries_an_extra_combat_loop_across_steps(cards):
+    """Aggravated Assault + Sword of Feast and Famine on Llanowar Elves: activate in a main phase (an additional combat and main phase
+    follow, 505.1a), attack, the Sword untaps the lands, and the loop ends in the next main phase, where the recorded run ended. Each
+    repeated iteration crosses the combat steps and ends there too, so it is kept."""
+    s = build(cards, ["Aggravated Assault", "Sword of Feast and Famine", "Llanowar Elves", *["Mountain"] * 5], forests=12)
+    put(s, "Aggravated Assault", "Sword of Feast and Famine", "Llanowar Elves")
+    lands = [c.id for c in s.state.cards.values() if c.owner == "p1" and c.name == "Mountain"] +         [c.id for c in s.state.cards.values() if c.owner == "p1" and c.name == "Forest" and c.zone == "p1:library"][:2]
+    act(s, "p1", type="move", card_ids=lands, to={"zone": "battlefield", "player": "p1"})
+    bob_hand = s.state.zones.get("p2:hand", [])
+    if bob_hand:  # (nothing for the Sword's discard to ask Bob: the loop is Alice's alone)
+        act(s, "p2", type="move", card_ids=list(bob_hand), to={"zone": "library", "player": "p2"})
+    act(s, "p2", type="set_prefs", response="off")  # (Bob lets everything resolve)
+    for _ in range(60):  # (to Alice's next turn: the Elves have been under her control since its start, 302.6)
+        if s.state.turn.active_player == "p1" and s.state.turn.number > 1 and s.state.turn.phase == "main1":
+            break
+        if (d := s.state.rules.decision) is not None:
+            act(s, d.player, type="choose", decision_id=d.id, option_ids=[o.id for o in d.options][:max(d.min_choices, 0)])
+            continue
+        act(s, s.state.rules.priority, type="pass_priority")
+    assert s.state.turn.active_player == "p1" and s.state.turn.phase == "main1"
+    bob_hand = s.state.zones.get("p2:hand", [])
+    if bob_hand:
+        act(s, "p2", type="move", card_ids=list(bob_hand), to={"zone": "library", "player": "p2"})
+    elves, sword = card_named(s, "Llanowar Elves"), card_named(s, "Sword of Feast and Famine")
+    act(s, "p1", type="activate_ability", card_id=sword.id, ability=2, targets=[elves.id])  # (Equip {2})
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    assert s.state.cards[sword.id].attached_to == elves.id
+
+    def loop():
+        act(s, "p1", type="activate_ability", card_id=card_named(s, "Aggravated Assault").id, ability=0)
+        for _ in range(30):
+            d = s.state.rules.decision
+            if d is not None and d.kind == "declare_attackers":
+                act(s, "p1", type="declare_attackers", attackers=[{"card_id": elves.id, "target": "p2"}])
+                break
+            assert d is None, d.prompt
+            act(s, "p1", type="pass_priority")
+        by_hand_until(s, lambda: s.state.turn.phase == "main2" and s.state.rules.priority == "p1" and not s.state.zones.get("stack"))
+
+    loop()
+    loop()
+    life = s.state.players["p2"].life
+    recent = s.state.rules.recent["p1"]
+    count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "activate_ability")
+    act(s, "p1", type="repeat_sequence", count=count, times=3)
+    assert "repeated the sequence ×3" in last_log(s) and "stopped" not in last_log(s)
+    assert s.state.players["p2"].life == life - 9 and s.state.turn.phase == "main2"
+    check(s)

@@ -533,13 +533,13 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     previous = [list(ids) for ids in born[-a.count:]] if aligned else [[] for _ in seq]
     roles = _previous_roles(plan, seq, [[] for _ in range(max(0, 2 * a.count - len(born)))] + [list(ids) for ids in born[-2 * a.count:-a.count]]
                             if aligned else [])
+    ends = _step_of(plan)  # (the step and turn the recorded sequence ended in: the table as Repeat is asked)
     for _ in range(a.times):
         if _until_met(plan, a):
             reason = "the condition was reached"
             break
         snapshot, mark = scratch_copy(plan.state), len(plan.steps)
         carried: dict[int, list[str]] = {}
-        where = _step_of(plan)
         made_now: list[list[str]] = []
         try:
             for i, payload in enumerate(seq):
@@ -563,7 +563,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                             raise _Stop("it needed a different choice")
                         wanted = carried[i] = same
                     payload = {**{k: v for k, v in payload.items() if k != "q"}, "option_ids": wanted, "decision_id": d.id}
-                elif plan.rules.decision is not None:
+                elif plan.rules.decision is not None and not _declares(plan, payload):
                     raise _Stop("it needed a choice")
                 intent = A.parse_action(payload)
                 start_intent(plan, intent)  # (-- rakdos loops (finding 1) -- as played by hand: a held priority ends with its intent)
@@ -571,12 +571,13 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                 INTENTS[intent.type](plan, intent)
                 settle(plan)
                 made_now.append([cid for cid in plan.state.cards if cid not in before][:RECENT_BORN])
-                if _step_of(plan) != where and not _game_over(plan):  # -- rakdos loops (finding 5) -- the repeat stays in the step it began in:
-                    raise _Stop("it would end this step")  # an iteration that ends it (passes with nothing left to resolve) is undone
                 # (a loop of answers ends on its first question asked again: the next iteration answers it)
                 following = seq[i + 1] if i + 1 < len(seq) else seq[0] if answers else None
-                if plan.rules.decision is not None and (following is None or following["type"] != "choose"):
+                if plan.rules.decision is not None and (following is None or not (following["type"] == "choose"
+                                                                                  or _declares(plan, following))):
                     raise _Stop("it needed a choice")
+            if _step_of(plan) != ends and not _game_over(plan):  # -- rakdos loops (finding 5) -- each iteration ends where the recorded one
+                raise _Stop("it would end this step")  # did (732.2a: a loop may span steps; one that passes the turn away is undone)
             if any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):
                 raise _Stop("it isn't deterministic")
         except (ActionError, _Stop) as exc:
@@ -643,6 +644,12 @@ def _stand_in(plan: Plan, d: Decision, wanted: list[str], roles: dict[tuple[int,
             return None
         out.append(w)
     return out
+
+
+def _declares(plan: Plan, payload: dict[str, Any]) -> bool:
+    """Does the recorded intent answer the pending decision as an action of its own (the attack declaration, 508.1, 509.1)?"""
+    d = plan.rules.decision
+    return d is not None and d.player == plan.actor and payload["type"] == d.kind and d.kind in ("declare_attackers", "declare_blockers")
 
 
 def _step_of(plan: Plan) -> tuple[int, str, str]:
