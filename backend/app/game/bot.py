@@ -173,7 +173,15 @@ def step(session: GameSession) -> str | None:
     except Exception:  # noqa: BLE001 - the policy must never break the table: it passes / answers the smallest way instead
         log.exception("The test opponent couldn't work out its move")
         tries = _safe(observe(state, pid, info), info)
-    for payload in tries[: MAX_TRIES + 4]:
+    tries = tries[: MAX_TRIES + 4]
+    if session.state.rules is not None and session.state.rules.decision is not None:
+        # -- gaps E -- then the turn clock's defaults (the blocks a requirement demands, 509.1c: "must be blocked if able"), then the target
+        # dummy's: never no answer while one of them is accepted (the table would wait for it forever)
+        from app.game import dummy
+
+        tries = dummy.with_clock(tries, session.state, pid, info)
+        tries += [p for p in dummy.answers(session.state.rules.decision, state=session.state, info=info) if p not in tries]
+    for payload in tries:
         try:
             session.perform_bot(pid, payload)
         except (ActionError, ValidationError):
