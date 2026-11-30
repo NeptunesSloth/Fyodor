@@ -91,3 +91,39 @@ def test_repeat_with_hold_priority_plays_each_action_as_by_hand(cards):
     assert "repeated the sequence ×5" in last_log(s) and "stopped" not in last_log(s)
     assert s.state.zones["stack"] == [song.id] and pool(s) == before + 5
     check(s)
+
+
+# -- finding 2: the iteration that ends the game is kept -------------------------------------------------------------------------------
+def by_hand_until(s, done, limit=20):
+    """Pass (answering nothing: no question comes up in these loops) until ``done()``."""
+    for _ in range(limit):
+        if done():
+            return
+        assert s.state.rules.decision is None
+        act(s, "p1", type="pass_priority")
+    raise AssertionError("never got there")
+
+
+def test_repeat_keeps_the_iteration_that_wins_the_game(cards):
+    """Ruby Medallion, Reiterate with buyback copying a held Seething Song (mana-neutral), and a Wizard token from Vivi's Persistence
+    that deals 1 damage to each opponent whenever Alice casts a noncreature spell: one damage a loop. Bob at 3 life: the third
+    repeated iteration wins the game (104.3a, 704.5a); it is applied, not rolled back, and the repeat stops there."""
+    s = build(cards, ["Ruby Medallion", "Seething Song", "Reiterate", "Vivi's Persistence"])
+    put(s, "Ruby Medallion")
+    to_hand(s, "Seething Song", "Reiterate", "Vivi's Persistence")
+    mana(s, B=4, R=7)
+    act(s, "p1", type="cast_spell", card_id=card_named(s, "Vivi's Persistence").id)
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    song, reiterate = card_named(s, "Seething Song"), card_named(s, "Reiterate")
+    act(s, "p1", type="cast_spell", card_id=song.id)
+    by_hand_until(s, lambda: s.state.zones["stack"] == [song.id])
+    act(s, "p1", type="cast_spell", card_id=reiterate.id, buyback=True, targets=[song.id])
+    by_hand_until(s, lambda: s.state.zones["stack"] == [song.id])
+    recent = s.state.rules.recent["p1"]
+    count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "cast_spell")
+    act(s, "p1", type="set_life", player="p2", value=3)
+    act(s, "p1", type="repeat_sequence", count=count, times=10)
+    assert s.state.rules.winner == "p1" and s.state.players["p2"].life == 0
+    assert "repeated the sequence ×3" in last_log(s) and "The game is over" in last_log(s)
+    check(s)

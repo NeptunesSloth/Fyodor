@@ -528,6 +528,8 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
         carried: dict[int, list[str]] = {}
         try:
             for i, payload in enumerate(seq):
+                if _game_over(plan):  # -- rakdos loops (finding 2) -- this iteration ended the game (104.2a, 104.3a): it is kept
+                    break
                 if payload["type"] == "choose":  # the same answer to the same question, as the player gave it the first time
                     d = plan.rules.decision
                     if d is None:
@@ -561,11 +563,22 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
         for i, ids in carried.items():
             seq[i] = {**seq[i], "option_ids": ids}
         done += 1
+        if _game_over(plan):
+            reason = _game_over(plan)
+            break
     if done == 0 and not (a.until is not None and reason == "the condition was reached"):
         raise ActionError(f"The sequence can't be repeated: {reason or 'nothing to do'}")
     folded = len(plan.state.log) - log_start
     plan.do({"type": "rules_log", "text": f"{plan.name(plan.actor)} repeated the sequence ×{done}"
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
+
+
+def _game_over(plan: Plan) -> str:
+    """Why the game is over (the words require_priority refuses an action with), or "" while it goes on."""
+    r = plan.rules
+    if r.draw_reason is not None:
+        return "The game is over: draw"
+    return f"The game is over: {plan.name(r.winner)} won" if r.winner is not None else ""
 
 
 def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], names: dict[str, str],
