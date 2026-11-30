@@ -192,3 +192,19 @@ def test_a_kept_pass_that_read_the_cast_id_cache_notes_casts(cards):
     with plan.reading() as again:
         assert again is not first  # a pass that read the cache does not outlive the change
         assert plan.rules.turn_log.cast_ids() == {"perm-1"}
+
+
+# -- the statics table key reads what each cast became (gaps G2, review 6 item 2) -----------------------------------------------------
+def test_the_table_key_changes_when_a_cast_note_becomes_a_permanent(cards):
+    s = big_table(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    _cast_note(plan, "spell-1")
+    before = layers._table_key(plan.state)
+    note = plan.rules.turn_log.casts[-1]
+    note.became = "perm-1"  # what history.note_became writes in place as the spell resolves (608.3)
+    plan.rules.turn_log._cast_ids = None
+    after = layers._table_key(plan.state)
+    assert after != before  # ("~ was cast this turn" answers differently: never served the verdict cached under the old key)
+    note.became = None
+    plan.rules.turn_log._cast_ids = None
+    assert layers._table_key(plan.state) == before
