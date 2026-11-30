@@ -108,10 +108,11 @@ export function rulesMenu(card: GameCard, view: GameView, me: string): MenuItem[
     items.push({ label: `Play land from ${zone}`, onClick: () => void send({ type: "play_land", card_id: card.id }) });
   } else if (mine && (zone === "hand" || zone === "command")) {
     // -- gaps F -- only the kicked cast has its targets now (601.2c): a kicker card's plain Cast is greyed (its "Cast with Kicker" rows cast
-    // it); a gift card's Cast promises the gift (CastSpell.kicker 1: the server asks which opponent)
+    // it); any other card's Cast pays the optional cost the server reads as its kicker (CastSpell.kicker 1), named for what it is
+    // (-- gaps G1 --: a gift promised, a bargain, "you may pay {…}")
     const kickedOnly = !!hints.kicked_only?.includes(card.id);
     if (kickedOnly && !kickerLine(oracle)) {
-      items.push({ label: "Cast (with the gift promised)", onClick: () => void send({ type: "cast_spell", card_id: card.id, kicker: 1 }) });
+      items.push({ label: optionalCastLabel(oracle), onClick: () => void send({ type: "cast_spell", card_id: card.id, kicker: 1 }) });
     } else {
       items.push({ label: "Cast", disabled: !hints.castable?.includes(card.id) || kickedOnly, onClick: () => void send({ type: "cast_spell", card_id: card.id }) });
     }
@@ -382,4 +383,14 @@ export function rulesMenu(card: GameCard, view: GameView, me: string): MenuItem[
     });
   }
   return items.length ? [...items, "separator" as const] : [];
+}
+
+/** -- gaps G1 (review 4 M2) -- the Cast row of a card only whose kicked cast has its targets now, when that "kicker" isn't a Kicker line:
+ * the optional cost it pays, from the card's own text (702.174a gift, 702.166a bargain, 601.2b "you may pay {…}" as an additional cost). */
+export function optionalCastLabel(oracle: string): string {
+  if (/^gift /im.test(oracle)) return "Cast (with the gift promised)";
+  if (/^bargain\b/im.test(oracle)) return "Cast (bargained)";
+  const pay = /^as an additional cost to cast this spell, you may pay ((?:\{[^}]+\})+)/im.exec(oracle);
+  if (pay) return `Cast (paying ${pay[1]} more)`;
+  return "Cast (with its optional cost)";
 }

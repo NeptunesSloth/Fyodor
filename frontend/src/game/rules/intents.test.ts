@@ -117,6 +117,20 @@ describe("automation intents", () => {
     expect(sent).toEqual([{ type: "cast_spell", card_id: "g1", kicker: 1 }]);
   });
 
+  it.each([
+    ["bargain", "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTorch the Tower deals 2 damage to target creature or planeswalker. If this spell was bargained, instead it deals 3 damage to that permanent and you scry 1.", "Cast (bargained)"],
+    ["you may pay", "As an additional cost to cast this spell, you may pay {2}{R}.\nReturn target creature card from your graveyard to your hand. If the additional cost was paid, put that card onto the battlefield instead.", "Cast (paying {2}{R} more)"],
+    ["another optional cost", "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying", "Cast (with its optional cost)"],
+  ])("names a kicked-only card's Cast by its own optional cost, not a gift (%s, gaps G1 review 4 M2)", (_, oracle, label) => {
+    useCardCache.setState({ cards: { ...useCardCache.getState().cards, opt: { id: "opt", name: "Optional", type_line: "Instant", oracle_text: oracle } as CardData } });
+    const base = view({ ...RULES, hints: { castable: ["g2"], kicked_only: ["g2"] } });
+    const v = { ...base, cards: { ...base.cards, g2: card("g2", "p1:hand", "opt") } } as unknown as GameView;
+    const cast = rulesMenu(v.cards.g2!, v, "p1").find((i): i is Exclude<MenuItem, "separator"> => i !== "separator" && i.label.startsWith("Cast"))!;
+    expect(cast.label).toBe(label);
+    cast.onClick!();
+    expect(sent).toEqual([{ type: "cast_spell", card_id: "g2", kicker: 1 }]);
+  });
+
   it("opens the kicker chooser where the card was clicked or dropped (second pass S1)", async () => {
     const { useMenu } = await import("../../components/ContextMenu");
     const base = view({ ...RULES, hints: { castable: ["r1"] } });
