@@ -223,6 +223,12 @@ def statics(state: GameState, info: CardInfo) -> list[Static]:
     memo = _T.memo  # -- review (wave 5R) -- one derive reads the table up to four times: its key once
     if memo is not None and memo[0] is state and memo[1] is info and memo[2] is not None:
         return memo[2]
+    # -- gaps G2 (playtest 3d) -- a reader outside any derivation (memo None, nothing part-way: what ``derive`` checks before it uses the
+    # pass's table) in a read pass over exactly this table: the table the pass's derivations read (``derive`` keeps it in the pass). A cast
+    # check of each graveyard card (casting.from_graveyard: Yixlid Jailer, group_layers.graveyard_wiped) worked the key out from every
+    # card in the game, once per card per check: the square of the table at every priority stop of a big trigger batch.
+    if memo is None and (sc := read_pass.current(state, info)) is not None and sc.table is not None and settled():
+        return sc.table
     r = state.rules
     live = {p for p in state.seat_order if not state.players[p].left} - (set(r.conceded) | set(r.lost) if r else set())
     # -- copy system (wave 2F): statics are read from copiable values (613.2c: a Clone of an anthem

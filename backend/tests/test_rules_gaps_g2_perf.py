@@ -87,3 +87,27 @@ def test_the_scratch_copy_shares_the_log_entries_and_a_fold_copies_them(cards):
     rules_log(copy, A.RulesLog(actor="p1", text="summary", fold=2))  # folds the two lines before it, on the copy only
     assert [e.folded for e in copy.log[-3:]] == [True, True, False]
     assert not any(e.folded for e in state.log) and state.model_dump_json() == was  # the table the copy was made of is unchanged
+
+
+# -- a reader outside a derivation reads the pass's statics table (gaps G2, playtest 3d) ----------------------------------------------
+def test_a_reader_outside_a_derivation_reads_the_statics_table_of_the_pass(cards, monkeypatch):
+    s = big_table(cards)
+    plan = Plan(s.state, "p1", s.cards, None)
+    bug = insect(plan)
+    fresh = layers.statics(plan.state, plan.info)  # (no pass: worked out)
+    keys = {"n": 0}
+    real = layers._recipes_json
+
+    def counting(recipes):
+        keys["n"] += 1
+        return real(recipes)
+
+    monkeypatch.setattr(layers, "_recipes_json", counting)
+    with plan.reading() as sc:
+        plan.ch(bug)  # a derivation keeps the table in the pass
+        assert sc.table is not None
+        assert layers.statics(plan.state, plan.info) is sc.table  # read again outside a derivation: the pass's table, no key worked out
+        assert keys["n"] == 1
+        assert sc.table == fresh
+    layers.statics(plan.state, plan.info)  # outside the pass: worked out again, as before
+    assert keys["n"] == 2
