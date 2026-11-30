@@ -214,12 +214,14 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         concede(plan, intent)
         plan.do({"type": "rules_sync", "rules": plan.rules.model_dump(mode="json")})
         return plan.steps
+    client = actor  # -- gaps J (review 7 m1) -- who sent it, kept on the plan
     if intent.type != "concede":  # -- controlling another player (wave 18H) -- 723.5: the controller acts for the player (723.6: a
         try:  # player always concedes for themselves)
             actor = acting_as(state, actor)
         except ValueError as exc:
             raise ActionError(str(exc)) from None
     plan = Plan(state, actor, info, rng)
+    plan.client = client
     plan.pages_refused, plan.pages_whole = pages_refused, pages_whole  # (-- gaps F, G1 -- read by answer_pages.resume)
     from app.rules import text_global_word71
 

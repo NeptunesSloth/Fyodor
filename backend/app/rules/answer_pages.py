@@ -76,7 +76,8 @@ def automatic() -> Iterator[None]:
 def _automatic(plan: Plan) -> bool:
     from app.game import autoseat
 
-    return _AUTOMATIC.get() or autoseat.non_human(plan.state, plan.actor)
+    # -- gaps J (review 7 m1) -- the seat answering (the client), not the one answered for (723.5: a person may make the dummy's choices)
+    return _AUTOMATIC.get() or autoseat.non_human(plan.state, plan.client or plan.actor)
 
 
 def _digest(request: dict[str, Any], whole: list[str]) -> str:

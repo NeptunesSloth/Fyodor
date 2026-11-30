@@ -18,7 +18,7 @@ from __future__ import annotations
 import pytest
 
 from app.cards.importer import build_database
-from app.game import bot, clock_defaults, dummy
+from app.game import autoseat, bot, clock_defaults, dummy
 from app.game.actions import MAX_OPTION_IDS
 from app.game.errors import ActionError
 from app.game.rules_state import PAGES_STEP, DecisionOption
@@ -571,7 +571,7 @@ def test_a_refused_first_attempt_does_not_make_the_answer_random(cards, monkeypa
 # clock) that alternate between refused whole answers never restart a paged question for ever: every whole answer refused is remembered (a bounded
 # list of digests, the same set in any order being the same answer for "up to" and pick pages), and a seat the server plays for is refused plainly
 # after AUTO_RESTARTS restarts -----------------------------------------------------------------------------------------------------------------
-def _asked_of(s, cards, monkeypatch, player, *, mode="upto", least=250, n=320, most=300):
+def _asked_of(s, cards, monkeypatch, player, *, mode="upto", least=250, n=320, most=300, decider=None):
     from app.rules import engine
 
     monkeypatch.setitem(engine.RESUME, "gaps_h_o0", _refuses_o0)
@@ -581,7 +581,7 @@ def _asked_of(s, cards, monkeypatch, player, *, mode="upto", least=250, n=320, m
         answer_pages.pick(plan, player=player, prompt="Choose some", options=_opts(n), n=least, resume={"step": "gaps_h_o0"})
     else:
         answer_pages.choose(plan, player=player, kind="choose_cards", prompt="Choose some", options=_opts(n), min_choices=least,
-                            max_choices=most, resume={"step": "gaps_h_o0"})
+                            max_choices=most, resume={"step": "gaps_h_o0"}, decider=decider)
     s.state.rules.decision, s.state.rules.priority = plan.rules.decision, None
 
 
@@ -801,3 +801,45 @@ def test_a_trial_that_is_refused_is_not_logged(cards, monkeypatch, caplog):
         _choose(s, ["o260"])  # (the trial, none, is refused too: an answer, not a failure)
     assert s.state.rules.decision.resume["request"]["restarts"] == 1
     assert not [r for r in caplog.records if r.name == "app.rules.engine" and r.levelno >= logging.WARNING]
+
+
+# -- gaps J (review 7 m1) -- "automatic" is judged on who answers (the client), not on the seat answered for: a person making the target dummy's
+# choices (723.5, the decision's decider) is never held to the restart cap, and the test opponent making a person's choices always is ---------
+def _restarts_as(s, client, answers):
+    """``client`` answers page 1 (o0 … o249, which no last page mends) then each last page of ``answers``; the restarts after each."""
+    seen = []
+    for last in answers:
+        if not s.state.rules.decision.resume["request"]["done"]:  # (a plain refusal keeps the pages taken: only the last page is asked)
+            _choose_as(s, client, [f"o{i}" for i in range(MAX_OPTION_IDS)])
+        try:
+            _choose_as(s, client, [last])
+        except ActionError:
+            seen.append("refused")
+            continue
+        seen.append(s.state.rules.decision.resume["request"]["restarts"])
+    return seen
+
+
+def _choose_as(s, client, ids):
+    d = s.state.rules.decision
+    assert d is not None and d.player != client and d.decider == client
+    payload = {"type": "choose", "decision_id": d.id, "option_ids": ids}
+    if autoseat.is_bot(s.state, client):
+        s.perform_bot(client, payload)  # (as bot.step sends it)
+    else:
+        act(s, client, **payload)
+
+
+@pytest.mark.parametrize(("seat", "asked", "client", "expected"), [
+    ("dummy", "p2", "p1", [1, 2, 3, 4]),  # (Alice answers for the dummy: a person, as many restarts as she has new answers)
+    ("bot", "p1", "p2", [1, 2, "refused", "refused"]),  # (the test opponent answers for Alice: the server, capped)
+])
+def test_the_restart_cap_follows_who_answers_not_whose_question(cards, monkeypatch, seat, asked, client, expected):
+    s = _seated(cards, seat)
+    _asked_of(s, cards, monkeypatch, asked, least=0, decider=client)  # (as Opposition Agent asks a search: 723.5, decider_of)
+    assert _restarts_as(s, client, ["o260", "o261", "o262", "o263"]) == expected
+    check(s)
+    s = reloaded(s)
+    d = s.state.rules.decision
+    assert d is not None and d.player == asked and d.decider == client
+    check(s)

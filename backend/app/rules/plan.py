@@ -118,6 +118,9 @@ class Plan:
     # (answer_pages.Refused): the refusal, said as the question is asked again from its first page
     pages_refused: str | None = None
     pages_whole: list[str] | None = None  # -- gaps G1 (review 4 M1) -- and the whole answer refused (kept with the question asked again)
+    # -- gaps J (review 7 m1) -- the seat that sent this intent, before 723.5 made ``actor`` the player it answers for (answer_pages._automatic
+    # judges who answers: a person making the target dummy's choices is not the server); None: ``actor`` itself
+    client: str | None = None
     delegated110d: str | dict[int, str] | None = None  # the target an opponent picked for a spell (wave 110D, delegated_target_announcements)
 
     def __init__(self, state: GameState, actor: str, info: CardInfo, rng: Any) -> None:
