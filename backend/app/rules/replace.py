@@ -996,9 +996,6 @@ def _make_tokens_now(plan: Plan, ev: Event, picks: list[dict[str, str]]) -> list
             if diverted:
                 diverted_ids.add(tid)
         pick_index += k
-    from app.rules import wave110b_mirror  # -- Mystic Reflection (wave 110B) --
-
-    wave110b_mirror.apply(plan, [(plan.state.cards[tid], pid) for tid in made if tid in plan.state.cards])
     i_entry = {tid: json.loads(picks[i].get(token_copy_entry.ENTRY, '{}')) if i < len(picks) else {} for i, tid in enumerate(made)}
     for tid in made:
         recipe = receipts[tid].get('_copy')
@@ -1007,6 +1004,11 @@ def _make_tokens_now(plan: Plan, ev: Event, picks: list[dict[str, str]]) -> list
 
             copying.add_copy_effect(plan, [plan.oid(tid)], copying.CopyRecipe.model_validate(recipe), pid,
                                     duration='end_of_turn' if i_entry.get(tid, {}).get('duration') == 'end_of_turn' else 'permanent')
+    # -- Mystic Reflection (wave 110B) -- after the tokens' own values: a token created as a copy (707.2) is that copy, and the
+    # replacement effect applies to it as it enters (614.1c, 616.1c), so the Reflection's copy is the later one (clone playtest 1)
+    from app.rules import wave110b_mirror
+
+    wave110b_mirror.apply(plan, [(plan.state.cards[tid], pid) for tid in made if tid in plan.state.cards])
     for i, tid in enumerate(made):
         if i < len(picks) and picks[i].get(token_copy_entry.HOST) and tid not in diverted_ids:
             from app.rules import attachments
@@ -1271,11 +1273,16 @@ def plan_counters(plan: Plan, puts: list[tuple[str, str, int]], *, by: str, effe
             events.append(ev)
     order = plan.apnap()
     events.sort(key=lambda e: order.index(affected(plan, e) or "") if affected(plan, e) in order else len(order))  # 616.1: APNAP
+    # (big boards: who can't have counters put on them, 614.17, read in one pass for all the events: planning changes nothing on the
+    # table, and each check outside a pass worked the statics table's key out from every card)
+    with plan.reading():
+        barred_of = {i: prohibitions.cant_counters(plan, ev["card"], ev.get("controller") if ev.get("entering") else None, ev["counter"])
+                     for i, ev in enumerate(events)
+                     if ev["kind"] == "counters" and (ev["n"] > 0 or (ev["n"] == 0 and ev.get("entering") and extra_kinds))}
     try:
-        for ev in events:
+        for i, ev in enumerate(events):
             out: list[Event] = []
-            if ev["kind"] == "counters" and (ev["n"] > 0 or (ev["n"] == 0 and ev.get("entering") and extra_kinds)) and (
-                    barred := prohibitions.cant_counters(plan, ev["card"], ev.get("controller") if ev.get("entering") else None, ev["counter"])):
+            if barred := barred_of.get(i):
                 ev["prohibited"] = barred  # -- prohibitions (wave 22B) -- 614.17: no event: nothing replaces or triggers on it
             elif ev["kind"] == "player_counters" and ev["n"] > 0 and (barred := prohibitions.cant_get_counters(plan, ev["player"], ev["counter"])):
                 ev["prohibited"] = barred
