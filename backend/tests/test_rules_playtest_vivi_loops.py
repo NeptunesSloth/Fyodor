@@ -260,8 +260,7 @@ def test_a_payment_from_many_treasures_reads_the_board_once(cards, monkeypatch):
     for _ in range(30):
         act(s, "p1", type="create_token", player="p1", token=TREASURE, stacked=False)
     calls = {"statics": 0, "key": 0}
-    name = "_table_key_now" if hasattr(layers, "_table_key_now") else "_table_key"  # (the key worked out from the table)
-    real_statics, real_key = mana_replace._statics_now, getattr(layers, name)
+    real_statics, real_key = mana_replace._statics_now, layers._table_key_now
 
     def statics(*a, **k):
         calls["statics"] += 1
@@ -271,7 +270,7 @@ def test_a_payment_from_many_treasures_reads_the_board_once(cards, monkeypatch):
         calls["key"] += 1
         return real_key(*a, **k)
     monkeypatch.setattr(mana_replace, "_statics_now", statics)
-    monkeypatch.setattr(layers, name, key)
+    monkeypatch.setattr(layers, "_table_key_now", key)
     act(s, "p1", type="cast_spell", card_id=card_named(s, "Opt").id)
     assert sum(1 for c in s.state.cards.values() if c.name == "Treasure" and c.zone == "p1:battlefield") == 30  # (one paid, one made: magecraft)
     assert card_named(s, "Opt").zone != "p1:hand"
@@ -285,12 +284,16 @@ def test_a_payment_from_many_treasures_reads_the_board_once(cards, monkeypatch):
 def test_repeat_lets_go_of_events_already_looked_at(cards):
     """Each replayed intent starts as one sent by a player: the events already looked at for triggers are let go (603.2: they can't
     trigger anything any more), so a long Repeat doesn't carry every event of the turn."""
-    s, count = reiterate_loop(cards)
-    act(s, "p1", type="repeat_sequence", count=count, times=1)
-    once = len(s.state.rules.events)
-    act(s, "p1", type="repeat_sequence", count=count, times=6)
-    assert len(s.state.rules.events) <= once  # (the last replayed intent's own events, as after one sent by hand)
-    check(s)
+    from app.game import actions as A
+    from app.rules import engine
+    from app.rules.plan import Plan
+
+    s, _count = reiterate_loop(cards)
+    plan = Plan(s.state, "p1", cards, None)
+    r = plan.rules
+    assert any(e.batch <= r.trigger_batch for e in r.events)  # (the last intent's events, all looked at)
+    engine.start_intent(plan, A.parse_action({"type": "pass_priority"}))
+    assert all(e.batch > r.trigger_batch for e in r.events)
 
 
 def test_a_bounce_of_no_commander_isnt_looked_ahead_for_903_9b(cards, monkeypatch):

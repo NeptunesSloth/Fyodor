@@ -7334,7 +7334,7 @@ def mana_choice_labels(options: Sequence[tuple[str, ...]]) -> tuple[list[str], d
     "ids": the option for each number of the first color}. Each option reads "9 {U} + 3 {R}" rather than twelve symbols; the options
     themselves are unchanged, so any answerer that picks one (the turn clock, a dummy, a bot) still answers it."""
     labels = [M.symbols(_count(o)) for o in options]
-    colors = sorted({m for o in options for m in o}, key=lambda c: ALL_COLORS_ORDER.index(c) if c in ALL_COLORS_ORDER else 9)
+    colors = sorted({m for o in options for m in o}, key=lambda c: M.ALL_MANA.index(c) if c in M.ALL_MANA else 9)
     total = len(options[0]) if options else 0
     if len(colors) != 2 or total < SPLIT_FROM or any(len(o) != total for o in options) or len(options) != total + 1:
         return labels, None
@@ -7350,8 +7350,6 @@ def mana_choice_labels(options: Sequence[tuple[str, ...]]) -> tuple[list[str], d
         return " + ".join(parts)
     return [words(o) for o in options], {"kind": "mana_split", "colors": [a, b], "total": total, "ids": ids}
 
-
-ALL_COLORS_ORDER = ("W", "U", "B", "R", "G", "C")
 
 
 def _count(option: tuple[str, ...]) -> dict[str, int]:

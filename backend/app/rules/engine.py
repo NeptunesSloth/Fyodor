@@ -627,7 +627,8 @@ def question_key(d: Decision, plan: Plan | None = None) -> str:
     resume = d.resume or {}
     # (which target is asked, 601.2c: the targets already chosen for the spell or ability, the picks of a copy's new targets, 707.10c; a
     # question the engine skips, one legal choice, must not shift a recorded answer onto the next target)
-    asked = len((resume.get("intent") or {}).get("targets") or []) + len(resume.get("picks") or [])         if isinstance(resume.get("intent"), dict) or "picks" in resume else ""
+    asked = len((resume.get("intent") or {}).get("targets") or []) + len(resume.get("picks") or []) \
+        if isinstance(resume.get("intent"), dict) or "picks" in resume else ""
     return f"{d.kind}|{resume.get('step', '')}#{asked}|{source}|{','.join(words)}"[:300]
 
 

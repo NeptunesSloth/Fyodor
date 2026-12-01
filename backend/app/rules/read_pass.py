@@ -122,7 +122,11 @@ def once_viewing(state: GameState, info: CardInfo | None, key: Any, compute: Cal
     before (except inside ``frozen``). For answers read from more of the rules state than a kept pass compares."""
     if (owned := _owned(state)) is not None:
         held: dict[Any, Any] | None = getattr(_FROZEN, "cache", None)
-        if held is None or getattr(_FROZEN, "state", None) is not state or getattr(_FROZEN, "info", None) is not info                 or getattr(_FROZEN, "writes", None) != getattr(owned[1], "writes", 0):
+        from app.rules.layers import quiet, settled  # (layers imports this module)
+
+        # (kept only for the table as it is with nothing part-way, as ``once``: never a key worked out mid-derivation)
+        if held is None or getattr(_FROZEN, "state", None) is not state or getattr(_FROZEN, "info", None) is not info \
+                or getattr(_FROZEN, "writes", None) != getattr(owned[1], "writes", 0) or not (settled() or quiet(state, info)):
             return compute()
         if key not in held:
             held[key] = compute()
