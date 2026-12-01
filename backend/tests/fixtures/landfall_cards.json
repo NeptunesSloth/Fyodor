@@ -89,5 +89,24 @@
   "layout": "normal",
   "power": "2",
   "toughness": "1"
+ },
+ {
+  "name": "Amulet of Vigor",
+  "mana_cost": "{1}",
+  "cmc": 1.0,
+  "type_line": "Artifact",
+  "oracle_text": "Whenever a permanent you control enters tapped, untap it.",
+  "layout": "normal"
+ },
+ {
+  "name": "Selesnya Sanctuary",
+  "cmc": 0.0,
+  "type_line": "Land",
+  "oracle_text": "This land enters tapped.\nWhen this land enters, return a land you control to its owner's hand.\n{T}: Add {G}{W}.",
+  "color_identity": [
+   "G",
+   "W"
+  ],
+  "layout": "normal"
  }
 ]

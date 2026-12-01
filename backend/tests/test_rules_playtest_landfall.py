@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from app.cards.importer import build_database
+from app.rules import casting
 from tests.fixtures.cards import card, fixture_cards
 from tests.game_helpers import act
 from tests.wave9c_kit import build, card_named, check
@@ -126,3 +127,46 @@ def test_a_shuffle_is_only_repeated_when_nothing_reads_the_library_order():
     assert not _deterministic([*search, {"type": "draw"}], table, {"a"})
     assert not _deterministic([{"type": "coin"}], table, set())
     assert _deterministic([{"type": "move", "card_ids": ["b"]}], table, set())  # (no shuffle: as it always was)
+
+
+# -- finding 3: no automatic pass over the last chance to tap a mana source that is about to leave ---------------------------------------
+def _sanctuary_played(cards):
+    s = build(cards, ["Amulet of Vigor", "Selesnya Sanctuary"])
+    put(s, "Amulet of Vigor", "Forest")
+    land = card_named(s, "Selesnya Sanctuary")
+    act(s, "p1", type="move", card_ids=[land.id], to={"zone": "hand", "player": "p1"})
+    act(s, "p1", type="play_land", card_id=land.id)
+    d = s.state.rules.decision  # (the order of Amulet's untap and the Sanctuary's own trigger: the untap resolves first)
+    if d is not None:
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=sorted((o.id for o in d.options), key=lambda i: "Amulet" in next(
+            o.label for o in d.options if o.id == i)))
+    return s, land
+
+
+def test_priority_with_the_untapped_bounce_land_before_its_own_trigger_returns_it(cards):
+    """Amulet of Vigor + Selesnya Sanctuary, default settings: Amulet's trigger untaps the Sanctuary, and its own "return a land you
+    control to its owner's hand" is next. The player gets priority after the untap resolves (117.3b) instead of an automatic pass, so
+    the Sanctuary can be tapped for mana (605.3a) before it is returned: their own ability on top of the stack is about to take an
+    untapped mana source of theirs."""
+    s, land = _sanctuary_played(cards)
+    r = s.state.rules
+    assert r.decision is None and r.priority == "p1" and len(s.state.zones["stack"]) == 1
+    assert not s.state.cards[land.id].tapped
+    act(s, "p1", type="activate_ability", card_id=land.id, ability=casting.mana_abilities(s.state, s.state.cards[land.id], s.cards)[0][0])
+    act(s, "p1", type="pass_priority")
+    d = s.state.rules.decision
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[next(o.id for o in d.options if "Sanctuary" in o.label)])
+    assert s.state.cards[land.id].zone == "p1:hand"
+    assert sum(s.state.players["p1"].mana.values()) + len(s.state.players["p1"].mana_units) == 2  # ({G}{W}, floating)
+    check(s)
+
+
+def test_a_tapped_bounce_land_is_still_passed_over(cards):
+    """Without Amulet of Vigor the Sanctuary enters tapped and nothing untapped can be returned with mana still in it: no extra stop."""
+    s = build(cards, ["Selesnya Sanctuary"])
+    put(s, "Forest")
+    act(s, "p1", type="tap", card_ids=[card_named(s, "Forest").id])
+    land = card_named(s, "Selesnya Sanctuary")
+    act(s, "p1", type="move", card_ids=[land.id], to={"zone": "hand", "player": "p1"})
+    act(s, "p1", type="play_land", card_id=land.id)
+    assert s.state.rules.decision is not None and "Return" in s.state.rules.decision.prompt

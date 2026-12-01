@@ -862,6 +862,34 @@ def bluff_stop(state: GameState, player: str) -> bool:
     return any(not state.cards[cid].tapped for cid in state.zones.get(zone_key(player, "battlefield"), []))
 
 
+def mana_about_to_leave(plan: Plan, player: str) -> bool:
+    """-- landfall playtest (finding 3) -- is ``player``'s own spell or ability on top of the stack about to make them return or
+    sacrifice a permanent, with an untapped mana source of theirs among those it could take? Then this priority is their last chance
+    to tap it for mana (117.3b, 605.3a: Amulet of Vigor untapped the bounce land whose own trigger returns a land), and it is never
+    passed for them. Public information only: the stack and the battlefield."""
+    from app.rules import selectors
+
+    state = plan.state
+    stack = state.zones.get(STACK) or []
+    top = plan.rules.stack.get(stack[-1]) if stack else None
+    if top is None or top.controller != player:
+        return False
+    takes = [e for e in top.effects if e.get("do") == "return_yours" or (e.get("do") == "sacrifice_choice" and e.get("who") == "you")]
+    if not takes:
+        return False
+    sources = {src.card_id for src in casting.mana_sources(state, player, plan.info) if not src.sacrifice}
+    for e in takes:
+        if e["do"] == "return_yours":
+            kind = "Land" if e.get("what") == "land" else "Creature"
+            mine = [cid for cid in state.zones.get(zone_key(player, "battlefield"), []) if kind in plan.ch(state.cards[cid]).types]
+        else:
+            mine = [cid for cid in selectors.candidates(plan, selectors.from_key(e["sel"]), player, top.source_card)
+                    if state.cards[cid].controller == player and state.cards[cid].zone.endswith(":battlefield")]
+        if any(cid in sources and not state.cards[cid].tapped for cid in mine):
+            return True
+    return False
+
+
 def is_stop(plan: Plan, player: str) -> bool:
     """Does ``player`` get to act at this priority, or does the engine pass for them?
 
@@ -906,7 +934,8 @@ def is_stop(plan: Plan, player: str) -> bool:
     if plan.state.zones.get(STACK):
         if prefs.response == "off":
             return False
-        return casting.has_responses(plan.state, player, plan.info) or (prefs.bluff_stops and bluff_stop(plan.state, player))
+        return (casting.has_responses(plan.state, player, plan.info) or (prefs.bluff_stops and bluff_stop(plan.state, player))
+                or mana_about_to_leave(plan, player))
     if prefs.response == "off":
         # Only a turn's first main phase, and only if there is something at all to do there.
         return mine and phase == "main1" and casting.can_act(plan.state, player, plan.info)
