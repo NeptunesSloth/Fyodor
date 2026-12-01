@@ -31,7 +31,7 @@ import { CrashScreen } from "../components/CrashScreen";
 const ShowcaseView = lazy(() => import("./ShowcaseView"));
 
 const MENU: { href: string; label: string; icon: IconName; testid: string; resume?: boolean; primary?: boolean }[] = [
-  { href: "#/play", label: "Host a LAN night", icon: "table", testid: "menu-lan", primary: true },
+  { href: "#/play", label: "Host a game", icon: "table", testid: "menu-lan", primary: true },
   { href: "#/play", label: "Resume a game", icon: "resume", testid: "menu-resume", resume: true },
 ];
 const MINOR: { href: string; label: string; icon: IconName; testid: string }[] = [
@@ -50,13 +50,14 @@ export function Home() {
   const planeId = usePrefs((s) => s.plane);
   const renderer = usePrefs((s) => s.renderer);
   const setPrefs = usePrefs((s) => s.set);
+  const [guest, setGuest] = useState(false); // (the host's own routes refused this browser)
   const [showWelcome, setShowWelcome] = useState(!welcomeDone());
   useEffect(() => {
     getHealth().then(setHealth, (e: unknown) => setError(String(e)));
     listSaves().then((s) => {
       setSaves(s);
       listDecks().then(setDecks, () => undefined); // the deck library lives on the host
-    }, () => undefined);
+    }, () => setGuest(true));
     listGames().then(setGames, () => undefined);
   }, []);
   const p = plane(planeId);
@@ -93,7 +94,7 @@ export function Home() {
           {MENU.map((m) => (
             <a key={m.testid} href={m.resume && savedCount ? "#/play?tab=saves" : m.href} className={`home-item ${m.primary ? "primary" : ""}`} data-testid={m.testid}>
               <span className="home-icon"><Icon name={m.icon} size={20} /></span>
-              <span className="home-label">{m.label}</span>
+              <span className="home-label" title={m.primary && !guest ? "Friends join on your network, or anywhere with an internet link" : undefined}>{m.primary && guest ? "Join a game" : m.label}</span>
               {m.resume && savedCount > 0 && <span className="home-count" aria-label={`${savedCount} saved`}>{savedCount}</span>}
             </a>
           ))}
