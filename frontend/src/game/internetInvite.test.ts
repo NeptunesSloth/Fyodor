@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ShareStatus } from "../services/share";
-import { InternetInviteView, inviteStep } from "./InternetInvite";
+import { InternetInviteView, inviteStep, passwordShortBy } from "./InternetInvite";
 
 const base: ShareStatus = { shared: false, state: "stopped", reason: null, link: null, has_password: false, available: true };
 const st = (over: Partial<ShareStatus> = {}): ShareStatus => ({ ...base, ...over });
@@ -37,11 +37,12 @@ describe("InternetInvite", () => {
   it("offers one button when not shared", () => {
     const html = render(st());
     expect(html.match(/<button/g)).toHaveLength(1);
-    expect(html).toContain(">Invite over the internet</button>");
+    expect(html).toContain(">Make an internet link</button>");
+    expect(html).toContain("needs a table password");
   });
   it("asks for a password first when the table has none", () => {
     const html = render(st(), true);
-    expect(html).toContain("Table password (friends need it to join)");
+    expect(html).toContain("Table password, 8 or more characters (friends need it to join)");
     expect(html).toContain('minLength="8"');
     expect(html).toContain('maxLength="100"');
   });
@@ -76,7 +77,7 @@ describe("InternetInvite", () => {
   });
   it("asks for the new password when replacing the table's", () => {
     const html = renderToStaticMarkup(createElement(InternetInviteView, { status: st({ has_password: true }), pressed: true, replacing: true, password: "", busy: false, onPress: () => undefined, onPassword: () => undefined, onStart: () => undefined, onStop: () => undefined }));
-    expect(html).toContain("New table password (friends need it to join)");
+    expect(html).toContain("New table password, 8 or more characters (friends need it to join)");
     expect(html).toContain('minLength="8"');
     expect(html).toContain("A new password is needed by everyone who joins from now on, on this network too. Players already seated keep their seats.");
   });
@@ -84,5 +85,14 @@ describe("InternetInvite", () => {
     const html = render(st({ state: "failed", reason: "The tunnel did not start." }));
     expect(html).toContain("The tunnel did not start.");
     expect(html).toContain("Invite again");
+  });
+});
+
+describe("passwordShortBy", () => {
+  it("counts the characters still missing", () => {
+    expect(passwordShortBy(0)).toBe("");
+    expect(passwordShortBy(3)).toBe("5 more characters");
+    expect(passwordShortBy(7)).toBe("1 more character");
+    expect(passwordShortBy(8)).toBe("");
   });
 });

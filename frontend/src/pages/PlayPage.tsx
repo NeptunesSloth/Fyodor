@@ -78,7 +78,17 @@ async function joinTable(body: { code: string; name?: string; password?: string;
 
 /** What a browser without the host cookie sees where the new table would be: a player's device, or the host computer opened by
  *  hand (http://127.0.0.1:8000), which needs the launcher's window for the host tools. */
-export function GuestDoor() {
+export function GuestDoor({ invited = false }: { invited?: boolean }) {
+  if (invited) {
+    return (
+      <section className="pg-remote" aria-labelledby="pg-remote-title">
+        <Icon name="table" size={30} />
+        <h1 id="pg-remote-title">You're invited</h1>
+        <p>Enter your name and press Join.</p>
+        <p className="net-note">{HOST_ONLY_NOTE}</p>
+      </section>
+    );
+  }
   return (
     <section className="pg-remote" aria-labelledby="pg-remote-title">
       <Icon name="table" size={30} />
@@ -165,7 +175,7 @@ export function PlayPage({ route }: { route: Route }) {
       <div className="pg-grid">
         <div className="pg-main">
           {host !== false && <NewGame decks={decks} preselect={route.query.get("deck")} />}
-          {host === false && <GuestDoor />}
+          {host === false && <GuestDoor invited={!!invite} />}
         </div>
         <aside className="pg-side">
           <JoinGame key={invite ? `${invite.code} ${invite.action}` : "door"} invite={invite} askPassword={askPassword} />
@@ -394,8 +404,8 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
       <div className="pg-table" data-format={format}>
         <header className="pg-head">
           <div className="pg-head-title">
-            <h1 id="pg-new-title">{sandbox ? "Test a deck" : "Host a LAN night"}</h1>
-            <p>{sandbox ? "Just you and your deck at the table. Nobody joins; nothing is checked." : "The pod joins from their own computers with the room code."}</p>
+            <h1 id="pg-new-title">{sandbox ? "Test a deck" : "Host a game"}</h1>
+            <p>{sandbox ? "Just you and your deck at the table. Nobody joins; nothing is checked." : "Friends join on your network, or anywhere with an internet link. After the table opens, the lobby's Invite button makes the internet link."}</p>
           </div>
           {last && <button className="tt-btn ghost pg-same" data-testid="same-as-last" onClick={sameAsLast}
             title={`${last.name}: ${last.format === "sandbox" ? "Sandbox" : "Commander"}, ${last.mulligan.replace(/_/g, " ")}, ${last.automation} automation`}>Same as last time</button>}
