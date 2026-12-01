@@ -68,3 +68,61 @@ def test_a_client_still_cannot_add_more_than_a_thousand_counters_at_once(cards):
     with pytest.raises(Exception, match="1000"):
         act(s, "p1", type="counter", card_ids=[card_named(s, "Mossborn Hydra").id], kind="+1/+1", delta=1001)
 
+
+# -- finding 2: REPEAT follows a token the loop itself made, sacrificed the next time round ----------------------------------------------
+def _label(s, d, word):
+    return [next(o.id for o in d.options if word in o.label)]
+
+
+def _forays(s, d):
+    """Sacrifice the Elemental, fetch a Forest, aim Omnath's damage at Bob, take {G} from Lotus Cobra, any trigger order."""
+    if d.min_choices > 1:  # (the order of the landfall triggers: as offered)
+        return [o.id for o in d.options][:d.min_choices]
+    for word in ("Elemental", "Forest", "Bob", "{G}"):
+        if any(word in o.label for o in d.options):
+            return _label(s, d, word)
+    return [d.options[0].id]
+
+
+def test_repeat_sacrifices_the_token_the_last_iteration_made(cards):
+    """Perilous Forays + Omnath, Locus of Rage + Lotus Cobra: "{1}, Sacrifice a creature: search for a land …" sacrifices the Elemental the
+    landfall trigger of the iteration before made (a new object each time, 400.7), and the land it fetches makes the next one. REPEAT
+    stands in the token the previous iteration made for the one the recorded run sacrificed, as it does in a loop of answers."""
+    s = build(cards, ["Perilous Forays", "Omnath, Locus of Rage", "Lotus Cobra"], forests=14)
+    put(s, "Perilous Forays", "Omnath, Locus of Rage", "Lotus Cobra")
+    forest = next(c for c in s.state.cards.values() if c.name == "Forest" and c.owner == "p1" and c.zone == "p1:library")
+    act(s, "p1", type="move", card_ids=[forest.id], to={"zone": "hand", "player": "p1"})
+    act(s, "p1", type="play_land", card_id=forest.id)
+    settle(s, lambda d: _forays(s, d))
+    forays = card_named(s, "Perilous Forays")
+
+    def lands():
+        return sum(1 for c in s.state.cards.values() if c.name == "Forest" and c.zone == "p1:battlefield")
+
+    for _ in range(2):
+        start = len(s.state.rules.recent["p1"])
+        act(s, "p1", type="activate_ability", card_id=forays.id, ability=0)
+        settle(s, lambda d: _forays(s, d))
+    count = len(s.state.rules.recent["p1"]) - start
+    had, life = lands(), s.state.players["p2"].life
+    act(s, "p1", type="repeat_sequence", count=count, times=3)
+    assert lands() == had + 3
+    assert s.state.players["p2"].life == life - 9  # (Omnath, Locus of Rage: 3 damage for each Elemental that died)
+    assert sum(1 for c in s.state.cards.values() if c.name == "Elemental" and c.zone == "p1:battlefield") == 1
+    check(s)
+
+
+def test_a_shuffle_is_only_repeated_when_nothing_reads_the_library_order():
+    """732.2a: an iteration that shuffles is repeated only if what it does can't depend on the shuffle: a card that left a library was
+    named by the player's own answer, and nothing drew, milled or looked at the top."""
+    from types import SimpleNamespace
+
+    from app.rules.engine import _deterministic
+
+    table = SimpleNamespace(cards={"a": SimpleNamespace(zone="p1:library"), "b": SimpleNamespace(zone="p1:library")})
+    search = [{"type": "move", "card_ids": ["a"]}, {"type": "shuffle"}]
+    assert _deterministic(search, table, {"a"})
+    assert not _deterministic(search, table, set())  # (a card nobody named left the library)
+    assert not _deterministic([*search, {"type": "draw"}], table, {"a"})
+    assert not _deterministic([{"type": "coin"}], table, set())
+    assert _deterministic([{"type": "move", "card_ids": ["b"]}], table, set())  # (no shuffle: as it always was)
