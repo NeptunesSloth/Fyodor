@@ -603,3 +603,49 @@ def test_the_question_key_ignores_how_many_answers_it_takes(cards):
         return Decision(id="d", player="p1", kind="order", prompt=f"Order your {n} triggered abilities", resume={"step": "order_triggers"},
                         min_choices=n, max_choices=n, options=[DecisionOption(id=f"t{k:011d}", label="x") for k in range(n)])
     assert engine.question_key(ask(3), plan) == engine.question_key(ask(82), plan)
+
+
+# -- review 2: which target a recorded answer was given for ------------------------------------------------------------------------------
+def test_each_target_question_is_keyed_by_its_position(cards):
+    """Two target questions of one spell share their kind, step and source (Wing Puncture's "target creature you control" and "target
+    creature with flying"; a copy's "keep or choose a new one" for each target, 707.10c, where one with a single legal option is skipped).
+    The key carries which target is asked (601.2c), so a recorded answer to the first never answers the second."""
+    from app.game.rules_state import Decision, DecisionOption
+    from app.rules import engine
+    from app.rules.plan import Plan
+
+    s = build(cards, ["Wing Puncture"])
+    plan = Plan(s.state, "p1", cards, None)
+    wp = card_named(s, "Wing Puncture").id
+
+    def ask(step, **resume):
+        return Decision(id="d", player="p1", kind="choose_cards", prompt="Choose 1 target", source_id=wp, resume={"step": step, **resume},
+                        options=[DecisionOption(id="abc123def456", label="x")])
+    first = engine.question_key(ask("cast_group", intent={"targets": []}, counts=[]), plan)
+    assert first != engine.question_key(ask("cast_group", intent={"targets": ["abc123def456"]}, counts=[1]), plan)
+    assert first == engine.question_key(ask("cast_group", intent={"targets": []}, counts=[]), plan)
+    assert engine.question_key(ask("copy_target", picks=[]), plan) != engine.question_key(ask("copy_target", picks=["keep"]), plan)
+
+
+def test_a_two_target_spell_loop_still_repeats(cards):
+    """Wing Puncture cast and both its targets answered by hand, then repeated (the card put back in hand): each answer meets the question
+    at its own position."""
+    s = build(cards, ["Wing Puncture", "Birds of Paradise", "Birds of Paradise"], ["Birds of Paradise"])
+    birds = [c.id for c in s.state.cards.values() if c.name == "Birds of Paradise" and c.owner == "p1"]
+    theirs = card_named(s, "Birds of Paradise", "p2")
+    act(s, "p1", type="move", card_ids=birds, to={"zone": "battlefield", "player": "p1"})
+    act(s, "p2", type="move", card_ids=[theirs.id], to={"zone": "battlefield", "player": "p2"})
+    puncture = card_named(s, "Wing Puncture")
+    to_hand(s, "Wing Puncture")
+    mana(s, G=1)
+    act(s, "p1", type="cast_spell", card_id=puncture.id)
+    for pick in (birds[0], theirs.id):
+        d = s.state.rules.decision
+        assert d is not None and pick in {o.id for o in d.options}
+        act(s, "p1", type="choose", decision_id=d.id, option_ids=[pick])
+    by_hand_until(s, lambda: not s.state.zones.get("stack"))
+    to_hand(s, "Wing Puncture")
+    mana(s, G=1)
+    act(s, "p1", type="repeat_sequence", count=3, times=1)
+    assert "repeated the sequence ×1" in last_log(s) and "stopped" not in last_log(s)
+    check(s)

@@ -610,7 +610,11 @@ def question_key(d: Decision, plan: Plan | None = None) -> str:
     with the board (82 triggers to order). Kept with the player's own recorded intents only."""
     source = (_last_name(plan, d.source_id) if plan is not None else "") if d.source_id else ""
     words = sorted(o.id for o in d.options if re.fullmatch(r"[a-z_]{1,24}", o.id))[:20]  # (words, not object or player ids)
-    return f"{d.kind}|{(d.resume or {}).get('step', '')}|{source}|{','.join(words)}"[:300]
+    resume = d.resume or {}
+    # (which target is asked, 601.2c: the targets already chosen for the spell or ability, the picks of a copy's new targets, 707.10c; a
+    # question the engine skips, one legal choice, must not shift a recorded answer onto the next target)
+    asked = len((resume.get("intent") or {}).get("targets") or []) + len(resume.get("picks") or [])         if isinstance(resume.get("intent"), dict) or "picks" in resume else ""
+    return f"{d.kind}|{resume.get('step', '')}#{asked}|{source}|{','.join(words)}"[:300]
 
 
 def _previous_roles(plan: Plan, seq: list[dict[str, Any]], before: list[list[str]]) -> dict[tuple[int, str], tuple[int, str, int]]:
