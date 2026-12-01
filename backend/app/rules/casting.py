@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import islice, product
 from typing import Any
@@ -405,7 +405,9 @@ def mana_abilities(state: GameState, card: CardInstance, info: CardInfo) -> list
     return _mana_abilities(state, card, info)
 
 
-def _mana_abilities(state: GameState, card: CardInstance, info: CardInfo) -> list[tuple[int, M.ManaAbility]]:
+def _mana_abilities(state: GameState, card: CardInstance, info: CardInfo, *, none_ok: bool = False) -> list[tuple[int, M.ManaAbility]]:
+    """(``none_ok``: an ability whose X is 0 now is kept, adding no mana: activating it is legal, 107.3, 605.3a; only an activation asks
+    for it, never a payment, where it would pay nothing)"""
     from app.rules.layers import derive
 
     ch = derive(state, card, chars.of(card, info), info)  # (granted mana abilities: Cryptolith Rite …)
@@ -488,6 +490,8 @@ def _mana_abilities(state: GameState, card: CardInstance, info: CardInfo) -> lis
                     state.players[card.controller].resources.get("energy", 0) < energy:
                 continue
         options = _resolve_options(state, card, parsed, info)
+        if not options and none_ok and (parsed.count or "").startswith("value:"):
+            options = ((),)  # -- vivi loops (finding 6) -- X is 0: it adds nothing (Vivi Ornitier with power 0)
         if options:
             out.append((ab.index, replace(parsed, options=options)))
     # -- attached events (wave 4L) -- "Whenever enchanted land is tapped for mana"
@@ -6236,6 +6240,8 @@ def activate_ability(plan: Plan, a: A.ActivateAbility) -> None:
         raise ActionError(f"“{ability.text}” isn't an ability you activate")
     parsed = dict(mana_abilities(plan.state, card, plan.info)).get(a.ability)
     if parsed is None:
+        parsed = dict(_mana_abilities(plan.state, card, plan.info, none_ok=True)).get(a.ability)
+    if parsed is None:
         if M.parse_mana_ability(ability.text, commander_identity(plan.state, card.controller, plan.info), card_name=ch.name) is not None:
             raise ActionError(f"{ch.name} can't use “{ability.text}” right now")
         raise ActionError(f"Fyodor can't carry out “{ability.text}” yet. Use the table tools.")
@@ -6260,9 +6266,10 @@ def activate_ability(plan: Plan, a: A.ActivateAbility) -> None:
             raise ActionError(f"{ch.name} can't add {{{a.mana_choice}}}")
         _manual_produce(plan, card, parsed, selected[1], a.ability, option_index=selected[0])
     else:
+        labels, split = mana_choice_labels(options)
         decide(plan, player=plan.actor, kind="choose_one", prompt=f"Which mana should {ch.name} add?",
-               options=[DecisionOption(id=str(i), label=M.symbols(_count(o))) for i, o in enumerate(options)],
-               resume={"step": "mana_ability", "card": card.id, "ability": a.ability}, source=card)
+               options=[DecisionOption(id=str(i), label=labels[i]) for i in range(len(options))],
+               resume={"step": "mana_ability", "card": card.id, "ability": a.ability}, source=card, display=split)
         return
     plan.rules.passed = []
 
@@ -7313,6 +7320,35 @@ def _can_crew(state: GameState, player: str, card: CardInstance, ch: Characteris
     return total >= n or bool(not saddle and wave110h_cards.crew_pws(ch, player, state.cards.values(), lambda c: "Planeswalker" in derive(state, c, chars.of(c, info), info).types))
 
 
+SPLIT_FROM = 4  # -- vivi loops (finding 6) -- the fewest mana a two-color mix is shown as a split for
+
+
+def mana_choice_labels(options: Sequence[tuple[str, ...]]) -> tuple[list[str], dict[str, Any] | None]:
+    """The words of a "Which mana should … add?" choice, and for a mix of two colors (106.1: "X mana in any combination of {U} and/or
+    {R}", Vivi Ornitier) a split the table can ask as one number: ``display`` {"kind": "mana_split", "colors": [a, b], "total": n,
+    "ids": the option for each number of the first color}. Each option reads "9 {U} + 3 {R}" rather than twelve symbols; the options
+    themselves are unchanged, so any answerer that picks one (the turn clock, a dummy, a bot) still answers it."""
+    labels = [M.symbols(_count(o)) for o in options]
+    colors = sorted({m for o in options for m in o}, key=lambda c: ALL_COLORS_ORDER.index(c) if c in ALL_COLORS_ORDER else 9)
+    total = len(options[0]) if options else 0
+    if len(colors) != 2 or total < SPLIT_FROM or any(len(o) != total for o in options) or len(options) != total + 1:
+        return labels, None
+    a, b = colors
+    ids: list[str | None] = [None] * (total + 1)
+    for i, o in enumerate(options):
+        ids[o.count(a)] = str(i)
+    if any(x is None for x in ids):
+        return labels, None
+
+    def words(o: tuple[str, ...]) -> str:
+        parts = [f"{o.count(c)} {{{c}}}" for c in (a, b) if o.count(c)]
+        return " + ".join(parts)
+    return [words(o) for o in options], {"kind": "mana_split", "colors": [a, b], "total": total, "ids": ids}
+
+
+ALL_COLORS_ORDER = ("W", "U", "B", "R", "G", "C")
+
+
 def _count(option: tuple[str, ...]) -> dict[str, int]:
     out: dict[str, int] = {}
     for m in option:
@@ -7615,8 +7651,9 @@ def _chosen_mana_paid(plan: Plan, data: _ChosenManaPayment, payment: M.Payment |
 
             _replace_life.lose_life(plan, [(who, cost.life)], actor=who, paid=True)
     if option is None:
+        labels, split = mana_choice_labels(options)
         decide(plan, player=plan.actor, kind="choose_one", prompt=f"Which mana should {ch.name} add?",
-               options=[DecisionOption(id=str(i), label=M.symbols(_count(o))) for i, o in enumerate(options)],
+               options=[DecisionOption(id=str(i), label=labels[i]) for i in range(len(options))], display=split,
                resume={"step": "mana_ability", "card": card.id, "ability": index, "paid": True,
                        "options": [list(o) for o in options], "oid": mana_context["source_object"], "who": who, "mana_context": mana_context, "ability_snapshot": pc.ability_data(parsed), "source_snapshot": source_snapshot}, source=card)
         return

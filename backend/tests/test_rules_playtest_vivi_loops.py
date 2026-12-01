@@ -113,3 +113,47 @@ def test_marvin_and_quicksilver_elemental_use_vivis_mana_ability_with_their_own_
     answer(s, lambda d: [d.options[0].id])
     assert pool(s) == before + power and power > 0
     check(s)
+
+
+# -- finding 6: Vivi's mana as a readable split; X = 0 ---------------------------------------------------------------------------------
+def vivi_with_power(s, n):
+    vivi = card_named(s, VIVI)
+    put(s, VIVI)
+    if n:
+        act(s, "p1", type="counter", card_ids=[vivi.id], kind="+1/+1", delta=n)
+    return vivi
+
+
+def test_vivis_mana_split_is_asked_as_a_number_of_blue(cards):
+    """X = 12: thirteen ways to split the mana (106.1, any combination of {U} and/or {R}). Each option says how many of each ("9 {U} + 3
+    {R}"), not twelve symbols, and the question carries the split (display "mana_split": the option for each number of {U}) so the table
+    can ask for one number; any answerer that picks an option still answers it."""
+    s = build(cards, [VIVI])
+    vivi = vivi_with_power(s, 12)
+    act(s, "p1", type="activate_ability", card_id=vivi.id, ability=0)
+    d = s.state.rules.decision
+    assert d is not None and len(d.options) == 13
+    assert all(len(o.label) < 24 for o in d.options) and any(o.label == "9 {U} + 3 {R}" for o in d.options)
+    split = d.display or {}
+    assert split.get("kind") == "mana_split" and split.get("colors") == ["U", "R"] and split.get("total") == 12
+    nine_blue = split["ids"][9]
+    assert next(o.label for o in d.options if o.id == nine_blue) == "9 {U} + 3 {R}"
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=[nine_blue])
+    assert s.state.players["p1"].mana.get("U", 0) + sum(1 for u in s.state.players["p1"].mana_units if u.sym == "U") == 9
+    assert pool(s) == 12
+    check(s)
+
+
+def test_vivi_with_power_0_can_activate_its_mana_ability(cards):
+    """X = 0 is a legal value (107.3, 605.3a: nothing stops the ability; it adds no mana) and the activation counts for "only once each
+    turn" (602.5b)."""
+    from app.game.errors import ActionError
+
+    s = build(cards, [VIVI])
+    vivi = vivi_with_power(s, 0)
+    act(s, "p1", type="activate_ability", card_id=vivi.id, ability=0)
+    assert s.state.rules.decision is None and pool(s) == 0
+    act(s, "p1", type="counter", card_ids=[vivi.id], kind="+1/+1", delta=2)
+    with pytest.raises(ActionError):
+        act(s, "p1", type="activate_ability", card_id=vivi.id, ability=0)
+    check(s)
