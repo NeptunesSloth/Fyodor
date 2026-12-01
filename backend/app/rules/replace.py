@@ -1322,18 +1322,14 @@ def do_counters(plan: Plan, planned: CounterPlan, *, by: str, receipt: list[Coun
     # -- counters (wave 7C) -- several kinds at once are one instruction: its steps share a group (the batch the first
     # one gets), so "whenever you put one or more counters on a creature" triggers once (122.6)
     for (actor, kind, n), cards in groups.items():
-        # The instruction and replacement plan are already fixed. Table-action
-        # input bounds do not limit its quantity; every chunk keeps one group.
-        while n:
-            chunk = max(-1000, min(1000, n))
-            plan.do({"type": "counter", "card_ids": cards, "kind": kind, "delta": chunk, **({"group": group} if group else {})},
-                    actor=actor)
-            if receipt is not None and chunk > 0:
-                from app.rules import context, counter_receipts
+        # The instruction and replacement plan are already fixed: its amount is one step (one event, 122.6), whatever its size
+        # (a table action's input bounds are the client's, ``actions.client_range``).
+        plan.do({"type": "counter", "card_ids": cards, "kind": kind, "delta": n, **({"group": group} if group else {})}, actor=actor)
+        if receipt is not None and n > 0:
+            from app.rules import context, counter_receipts
 
-                receipt.extend(counter_receipts.CounterPlacement(destination=ref, kind=kind, amount=chunk)
-                               for cid in cards if (ref := context.ref_of(plan, cid)) is not None)
-            n -= chunk
+            receipt.extend(counter_receipts.CounterPlacement(destination=ref, kind=kind, amount=n)
+                           for cid in cards if (ref := context.ref_of(plan, cid)) is not None)
 
 
 def _run_counters(plan: Plan, request: dict[str, Any], answers: dict[str, str], then: dict[str, Any] | None) -> None:
