@@ -46,7 +46,7 @@ import { CommanderArt } from "./CommanderArt";
 import { DeckPicker } from "./DeckPicker";
 import { joinWithPreferredSeat } from "./joinSeat";
 import { isTunnel } from "../services/share";
-import { heldTokenFor, orderGames, planInvite, readInvite, tileActions, withoutInvite, type Invite } from "./lanBits";
+import { heldTokenFor, orderGames, ownName, planInvite, readInvite, tileActions, withoutInvite, type Invite } from "./lanBits";
 import { NearbyGames } from "./NearbyGames";
 import { deckSubtitle, deckTitle, shelfSaves } from "./playBits";
 import { SEAT_COLORS, SeatChip, TableMosaic, chipStyle, whenSaved } from "./tableBits";
@@ -133,17 +133,20 @@ export function PlayPage({ route }: { route: Route }) {
   // the name in and ask for the password. The parameters come off the address either way.
   const invite = useMemo(() => readInvite(route.query), [route.query]);
   const [askPassword, setAskPassword] = useState(false);
+  const [askName, setAskName] = useState(false);
   useEffect(() => {
     if (!invite || invite.action === "fill" || games === null || tunnel === null) return;
     const key = `${invite.code}|${invite.action}|${invite.name}|${invite.handoff ?? ""}`;
     if (handledInvites.has(key)) return;
     handledInvites.add(key);
     window.history.replaceState(window.history.state, "", withoutInvite(window.location.hash));
-    const plan = planInvite(invite, games, (id) => !!seatToken(id), tunnel);
+    const name = invite.name || ownName(activeProfile().name); // the link's, else the one given at startup
+    const plan = planInvite(invite, games, (id) => !!seatToken(id), tunnel, !!name);
     if (plan.kind === "open") navigate(`/game/${plan.gameId}`);
     else if (plan.kind === "password") setAskPassword(true);
+    else if (plan.kind === "name") setAskName(true);
     else if (plan.kind === "join") {
-      void joinTable({ code: invite.code, name: invite.name || activeProfile().name || undefined, spectate: plan.spectate, handoff: plan.spectate ? null : invite.handoff })
+      void joinTable({ code: invite.code, name: name || undefined, spectate: plan.spectate, handoff: plan.spectate ? null : invite.handoff })
         .catch(toastError);
     }
   }, [invite, games, tunnel]);
@@ -178,7 +181,7 @@ export function PlayPage({ route }: { route: Route }) {
           {host === false && <GuestDoor invited={!!invite} />}
         </div>
         <aside className="pg-side">
-          <JoinGame key={invite ? `${invite.code} ${invite.action}` : "door"} invite={invite} askPassword={askPassword} />
+          <JoinGame key={invite ? `${invite.code} ${invite.action}` : "door"} invite={invite} askPassword={askPassword} askName={askName} />
           {host && <NearbyGames deckCount={decks.length} />}
           <details className="pg-shelf" ref={shelf} open={wantsShelf || host === false || undefined /* a guest joins from here: open */}>
             <summary><h2 id="pg-shelf-title" tabIndex={-1}>Tables in progress <span className="pg-n">{games?.length ?? 0}</span></h2></summary>
@@ -782,15 +785,17 @@ function HostDeck({ deck, canPick, onPick, onClear, note = "You host. Choose you
   );
 }
 
-function JoinGame({ invite, askPassword }: { invite: Invite | null; askPassword: boolean }) {
+function JoinGame({ invite, askPassword, askName }: { invite: Invite | null; askPassword: boolean; askName: boolean }) {
   // an invite link (#/play?code=ABC123) fills the room code in; a join link also the name (and asks for a password here)
   const [code, setCode] = useState(() => invite?.code ?? "");
-  const [name, setName] = useState(() => invite?.name || activeProfile().name); // the profile's name, as the host seat uses it
+  const [name, setName] = useState(() => invite?.name || ownName(activeProfile().name)); // the profile's own name, as the host seat uses it (none yet: asked for)
   const [password, setPassword] = useState("");
   const passwordField = useRef<HTMLInputElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (askPassword) passwordField.current?.focus();
-  }, [askPassword]);
+    if (askName || (askPassword && !name.trim())) nameField.current?.focus(); // (the name first: the password field is next)
+    else if (askPassword) passwordField.current?.focus();
+  }, [askPassword, askName]);
   const join = async (spectate: boolean) => {
     try {
       const typed = code.trim().toUpperCase();
@@ -801,7 +806,8 @@ function JoinGame({ invite, askPassword }: { invite: Invite | null; askPassword:
       toastError(e);
     }
   };
-  const ready = code.trim().length >= 4;
+  const coded = code.trim().length >= 4;
+  const ready = coded && !!name.trim(); // a seat needs a name of the player's own; watching doesn't
   return (
     <section className="pg-door" aria-labelledby="pg-join-title">
       <h2 id="pg-join-title"><Icon name="resume" size={18} />Join with a code</h2>
@@ -812,7 +818,7 @@ function JoinGame({ invite, askPassword }: { invite: Invite | null; askPassword:
         </label>
         <label className="pg-field pg-field-name">
           <span>Your name</span>
-          <input data-testid="join-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <input ref={nameField} data-testid="join-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="What the table calls you" />
         </label>
         <label className="pg-field pg-field-pass">
           <span>Password</span>
@@ -821,9 +827,9 @@ function JoinGame({ invite, askPassword }: { invite: Invite | null; askPassword:
         </label>
         <div className="pg-door-acts">
           <button className="tt-btn brass" type="submit" disabled={!ready} data-testid="join-submit" aria-describedby={ready ? undefined : "pg-door-why"}>Join</button>
-          <button className="tt-btn" type="button" disabled={!ready} onClick={() => void join(true)} data-testid="join-spectate" aria-describedby={ready ? undefined : "pg-door-why"}>Watch</button>
+          <button className="tt-btn" type="button" disabled={!coded} onClick={() => void join(true)} data-testid="join-spectate" aria-describedby={coded ? undefined : "pg-door-why"}>Watch</button>
         </div>
-        {!ready && <p className="pg-door-why" id="pg-door-why">Type the room code to join a seat or watch.</p>}
+        {!ready && <p className="pg-door-why" id="pg-door-why">{coded ? "Type your name to join a seat." : "Type the room code to join a seat or watch."}</p>}
       </form>
     </section>
   );

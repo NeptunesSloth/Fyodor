@@ -68,6 +68,10 @@ describe("a join link's parameters", () => {
     // not listed (closed, or a typo): the server decides and says why
     expect(planInvite(join, [], none)).toEqual({ kind: "join", spectate: false });
     expect(planInvite(readInvite(q("code=ABC123"))!, [game()], none)).toEqual({ kind: "fill" });
+    // no name of the player's own (the link has none, the profile is still "Player"): the form asks for it; watching needs none
+    expect(planInvite(readInvite(q("code=ABC123&join=1"))!, [game()], none, false, false)).toEqual({ kind: "name" });
+    expect(planInvite(watch, [game()], none, false, false)).toEqual({ kind: "join", spectate: true });
+    expect(planInvite(join, [game({ has_password: true })], none, false, false)).toEqual({ kind: "password" });
   });
 
   it("comes off the address once handled, keeping anything else", () => {

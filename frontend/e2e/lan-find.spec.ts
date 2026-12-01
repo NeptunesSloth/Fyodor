@@ -82,6 +82,18 @@ test("a join link from another computer's Fyodor lands in the lobby, seated", as
   expect(guest.page.url()).toContain(`#/game/${gameId}`);
   await expect(host.page.getByTestId("seat-p2")).toContainText("Carol");
 
+  // the host's own invite link carries no name: a visitor without one is asked for it before a seat is taken
+  const nameless = await newPlayer(browser, true);
+  await nameless.page.goto(`/#/play?code=${code}&join=1`);
+  await expect(nameless.page.getByRole("heading", { name: "You're invited" })).toBeVisible();
+  await expect(nameless.page.getByTestId("join-name")).toBeFocused();
+  await expect(nameless.page.getByTestId("join-submit")).toBeDisabled();
+  await nameless.page.getByTestId("join-name").fill("Dana");
+  await nameless.page.getByTestId("join-submit").click();
+  await expect(nameless.page.getByTestId("lobby")).toBeVisible();
+  await expect(host.page.getByTestId("seat-p3")).toContainText("Dana");
+  await nameless.context.close();
+
   await watcher.page.goto(`/#/play?code=${code}&watch=1`);
   await expect(watcher.page.getByTestId("lobby")).toBeVisible();
   const token = await watcher.page.evaluate((id) => localStorage.getItem(`fyodor.seat.${id}`), gameId);
