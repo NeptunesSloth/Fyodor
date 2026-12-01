@@ -306,6 +306,12 @@ export function dialState(view: GameView, me: string): { auto: boolean; watching
 }
 
 /** -- playtest (nov 17) -- the dial's line while the server works out a long chain (the Resolving plaque shows the count). */
+/** Is the open decision mine to answer: my own, or (723.5: controlling another player, Mindslaver / the test opponent) the player I act for. */
+export function decidingFor(rules: { decision?: { player: string } | null; acting_as?: string | null }, me: string): boolean {
+  const who = rules.decision?.player;
+  return !!who && (who === me || (!!rules.acting_as && who === rules.acting_as));
+}
+
 export function resolvingStatus(left: number): string {
   return left > 0 ? "Resolving the chain: wait" : "Resolving: almost done";
 }
@@ -341,7 +347,7 @@ export function TurnDial() {
   const topName = top && "name" in top ? top.name : "the top of the stack";
   const verb = stack ? resolveVerb(view, me) : NEXT_VERB[step] ?? "Next"; // (-- smart resolve -- "Resolve 6 triggers")
   // passing is refused while my own decision is open: grey the buttons out instead of erroring
-  const deciding = auto && rules!.decision?.player === me;
+  const deciding = auto && decidingFor(rules!, me);
   // -- resolving progress -- a long chain is being worked out: another pass would only wait behind it (and pass again after it)
   const busy = resolving != null;
   const blocked = deciding ? "Answer your decision first" : busy ? "Resolving… wait for the chain to finish" : undefined;
