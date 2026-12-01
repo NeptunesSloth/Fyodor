@@ -178,6 +178,11 @@ def _rules_view(state: GameState, viewer: str, info: CardInfo) -> dict[str, Any]
         else:
             out["hints"] = hints(state, seat, info)
             out["acting_as"] = seat if seat != viewer else None
+            if seat != viewer:  # -- rakdos loops (review) -- REPEAT acts for ``seat`` (723.5): the sequence it would repeat is that player's.
+                # Shown to their controller (723.4: what the controlled player may see, so may they); a decider who only makes one
+                # choice for them (blind, wave 110A) sees nothing of theirs: nothing to repeat
+                mine = controller_of(state, seat) == viewer and not (r.decision is not None and r.decision.blind)
+                out["repeatable"] = list(r.recent_labels.get(seat, [])) if mine and r.recent_turn == state.turn.number else []
     return out
 
 
