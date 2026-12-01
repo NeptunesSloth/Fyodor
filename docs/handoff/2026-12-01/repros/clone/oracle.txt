@@ -1,0 +1,212 @@
+== Rampaging Baloths | {4}{G}{G} | Creature — Beast
+Trample
+Landfall — Whenever a land you control enters, create a 4/4 green Beast creature token.
+== Adrix and Nev, Twincasters | {2}{G}{U} | Legendary Creature — Merfolk Wizard
+Ward {2} (Whenever this creature becomes the target of a spell or ability an opponent controls, counter it unless that player pays {2}.)
+If one or more tokens would be created under your control, twice that many of those tokens are created instead.
+== Arcane Signet | {2} | Artifact
+{T}: Add one mana of any color in your commander's color identity.
+== Command Tower |  | Land
+{T}: Add one mana of any color in your commander's color identity.
+== Beast Within | {2}{G} | Instant
+Destroy target permanent. Its controller creates a 3/3 green Beast creature token.
+== Hinterland Harbor |  | Land
+This land enters tapped unless you control a Forest or an Island.
+{T}: Add {G} or {U}.
+== Cultivate | {2}{G} | Sorcery
+Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.
+== Dreamroot Cascade |  | Land
+This land enters tapped unless you control two or more other lands.
+{T}: Add {G} or {U}.
+== Yavimaya Coast |  | Land
+{T}: Add {C}.
+{T}: Add {G} or {U}. This land deals 1 damage to you.
+== Sol Ring | {1} | Artifact
+{T}: Add {C}{C}.
+== Rampant Growth | {1}{G} | Sorcery
+Search your library for a basic land card, put that card onto the battlefield tapped, then shuffle.
+== Kodama's Reach | {2}{G} | Sorcery — Arcane
+Search your library for up to two basic land cards, reveal those cards, put one onto the battlefield tapped and the other into your hand, then shuffle.
+== Reliquary Tower |  | Land
+You have no maximum hand size.
+{T}: Add {C}.
+== Vineglimmer Snarl |  | Land
+As this land enters, you may reveal a Forest or Island card from your hand. If you don't, this land enters tapped.
+{T}: Add {G} or {U}.
+== Growth Spiral | {G}{U} | Instant
+Draw a card. You may put a land card from your hand onto the battlefield.
+== Rejuvenating Springs |  | Land
+This land enters tapped unless you have two or more opponents.
+{T}: Add {G} or {U}.
+== Rapid Hybridization | {U} | Instant
+Destroy target creature. It can't be regenerated. That creature's controller creates a 3/3 green Frog Lizard creature token.
+== Rite of Replication | {2}{U}{U} | Sorcery
+Kicker {5} (You may pay an additional {5} as you cast this spell.)
+Create a token that's a copy of target creature. If this spell was kicked, create five of those tokens instead.
+== Farseek | {1}{G} | Sorcery
+Search your library for a Plains, Island, Swamp, or Mountain card, put it onto the battlefield tapped, then shuffle.
+== Three Visits | {1}{G} | Sorcery
+Search your library for a Forest card, put it onto the battlefield, then shuffle.
+== Esix, Fractal Bloom | {4}{G}{U} | Legendary Creature — Fractal
+Flying
+The first time you would create one or more tokens during each of your turns, you may instead choose a creature other than Esix and create that many tokens that are copies of that creature.
+== Avenger of Zendikar | {5}{G}{G} | Creature — Elemental
+When this creature enters, create a 0/1 green Plant creature token for each land you control.
+Landfall — Whenever a land you control enters, you may put a +1/+1 counter on each Plant creature you control.
+== Reef Worm | {3}{U} | Creature — Worm
+When this creature dies, create a 3/3 blue Fish creature token with "When this token dies, create a 6/6 blue Whale creature token with 'When this token dies, create a 9/9 blue Kraken creature token.'"
+== Curiosity Crafter | {3}{U} | Creature — Bird Wizard
+Flying
+You have no maximum hand size.
+Whenever a creature token you control deals combat damage to a player, draw a card.
+== Double Major | {G}{U} | Instant
+Copy target creature spell you control, except it isn't legendary if the spell is legendary. (A copy of a creature spell becomes a token.)
+== Pongify | {U} | Instant
+Destroy target creature. It can't be regenerated. Its controller creates a 3/3 green Ape creature token.
+== Perplexing Test | {3}{U}{U} | Instant
+Choose one —
+• Return all creature tokens to their owners' hands.
+• Return all nontoken creatures to their owners' hands.
+== Theoretical Duplication | {2}{U} | Instant
+Whenever a nontoken creature an opponent controls enters this turn, create a token that's a copy of that creature.
+== Replication Technique | {4}{U} | Sorcery
+Demonstrate (When you cast this spell, you may copy it. If you do, choose an opponent to also copy it. Players may choose new targets for their copies.)
+Create a token that's a copy of target permanent you control.
+== Sodden Verdure |  | Land — Forest Island
+({T}: Add {G} or {U}.)
+This land enters tapped unless you control two or more basic lands.
+== Combine Chrysalis | {G}{U} | Artifact
+Creature tokens you control have flying.
+{2}{G}{U}, {T}, Sacrifice a token: Create a 4/4 green Beast creature token. Activate only as a sorcery.
+== Irenicus's Vile Duplication | {3}{U} | Sorcery
+Create a token that's a copy of target creature you control, except the token has flying and it isn't legendary.
+== Spark Double | {3}{U} | Creature — Illusion
+You may have this creature enter as a copy of a creature or planeswalker you control, except it enters with an additional +1/+1 counter on it if it's a creature, it enters with an additional loyalty counter on it if it's a planeswalker, and it isn't legendary.
+== Biovisionary | {1}{G}{U} | Creature — Human Wizard
+At the beginning of the end step, if you control four or more creatures named Biovisionary, you win the game.
+== Koma, World-Eater | {3}{G}{G}{U}{U} | Legendary Creature — Serpent
+This spell can't be countered.
+Trample, ward {4}
+Whenever Koma deals combat damage to a player, create four 3/3 blue Serpent creature tokens named Koma's Coil.
+== Boseiju, Who Endures |  | Legendary Land
+{T}: Add {G}.
+Channel — {1}{G}, Discard this card: Destroy target artifact, enchantment, or nonbasic land an opponent controls. That player may search their library for a land card with a basic land type, put it onto the battlefield, then shuffle. This ability costs {1} less to activate for each legendary creature you control.
+== Helm of the Host | {4} | Legendary Artifact — Equipment
+At the beginning of combat on your turn, create a token that's a copy of equipped creature, except the token isn't legendary. That token gains haste.
+Equip {5}
+== Willowrush Verge |  | Land
+{T}: Add {U}.
+{T}: Add {G}. Activate only if you control a Forest or an Island.
+== Heroic Intervention | {1}{G} | Instant
+Permanents you control gain hexproof and indestructible until end of turn.
+== Doppelgang | {X}{X}{X}{G}{U} | Sorcery
+For each of X target permanents, create X tokens that are copies of that permanent.
+== Extravagant Replication | {4}{U}{U} | Enchantment
+At the beginning of your upkeep, create a token that's a copy of another target nonland permanent you control.
+== Scute Swarm | {2}{G} | Creature — Insect
+Landfall — Whenever a land you control enters, create a 1/1 green Insect creature token. If you control six or more lands, create a token that's a copy of this creature instead.
+== Sakashima of a Thousand Faces | {3}{U} | Legendary Creature — Human Rogue
+You may have Sakashima enter as a copy of another creature you control, except it has Sakashima's other abilities.
+The "legend rule" doesn't apply to permanents you control.
+Partner (You can have two commanders if both have partner.)
+== Bootleggers' Stash | {5}{G} | Artifact
+Lands you control have "{T}: Create a Treasure token."
+== For the Common Good | {X}{X}{G} | Sorcery
+Create X tokens that are copies of target token you control. Then tokens you control gain indestructible until your next turn. You gain 1 life for each token you control.
+== Biowaste Blob | {2}{G}{G} | Creature — Ooze
+Oozes you control get +1/+1.
+At the beginning of your upkeep, if you control a commander, create a token that's a copy of this creature.
+== Mystic Reflection | {1}{U} | Instant
+Choose target nonlegendary creature. The next time one or more creatures or planeswalkers enter this turn, they enter as copies of the chosen creature.
+Foretell {U} (During your turn, you may pay {2} and exile this card from your hand face down. Cast it on a later turn for its foretell cost.)
+== Quantum Misalignment | {4}{U} | Sorcery
+Create a token that's a copy of target creature you control, except it isn't legendary.
+Rebound (If you cast this spell from your hand, exile it as it resolves. At the beginning of your next upkeep, you may cast this card from exile without paying its mana cost.)
+== Octomancer | {3}{G}{U} | Creature — Frog Druid
+Gift an Octopus (You may promise an opponent a gift as you cast this spell. If you do, when it enters, they create an 8/8 blue Octopus creature token.)
+At the beginning of each end step, create a token that's a copy of target creature token that entered the battlefield this turn.
+== Enduring Vitality | {1}{G}{G} | Enchantment Creature — Elk Glimmer
+Vigilance
+Creatures you control have "{T}: Add one mana of any color."
+When Enduring Vitality dies, if it was a creature, return it to the battlefield under its owner's control. It's an enchantment. (It's not a creature.)
+== Awaken the Woods | {X}{G}{G} | Sorcery
+Create X 1/1 green Forest Dryad land creature tokens. (They're affected by summoning sickness.)
+== Verdant Kraken | {4}{G}{G}{G} | Creature — Plant Kraken
+At the beginning of each player's upkeep, you create a 3/3 green Forest Tentacle land creature token. (It has "{T}: Add {G}." It's affected by summoning sickness until your next turn.)
+== Echocasting Symposium | {4}{U}{U} | Sorcery — Lesson
+Target player creates a token that's a copy of target creature you control.
+Paradigm (Then exile this spell. After you first resolve a spell with this name, you may cast a copy of it from exile without paying its mana cost at the beginning of each of your first main phases.)
+== City of Death | {2}{G} | Enchantment — Saga
+(As this Saga enters and after your draw step, add a lore counter. Sacrifice after VI.)
+I — Create a Treasure token.
+II, III, IV, V, VI — Create a token that's a copy of target non-Saga token you control.
+== Mister Fantastic, Reed Richards | {3}{U} | Legendary Creature — Human Scientist Hero
+Reach
+Whenever one or more tokens you control enter, you may draw a card.
+== Aggressive Biomancy | {X}{X}{G}{U} | Sorcery
+Create X tokens that are copies of target creature you control, except they have "When this token enters, it fights up to one target creature you don't control."
+== Skyclave Relic | {3} | Artifact
+Kicker {3}
+Indestructible
+When this artifact enters, if it was kicked, create two tapped tokens that are copies of this artifact.
+{T}: Add one mana of any color.
+== Council of Reeds | {2}{U} | Legendary Creature — Human Scientist Hero
+The "legend rule" doesn't apply to creatures you control.
+At the beginning of combat on your turn, if you've cast a noncreature spell this turn, create a token that's a copy of Council of Reeds.
+== Evendo, Waking Haven |  | Land — Planet
+This land enters tapped.
+{T}: Add {G}.
+Station (Tap another creature you control: Put charge counters equal to its power on this Planet. Station only as a sorcery.)
+12+ | {G}, {T}: Add {G} for each creature you control.
+== Cryptolith Rite | {1}{G} | Enchantment
+Creatures you control have "{T}: Add one mana of any color."
+== Oversimplify | {3}{G}{U} | Sorcery
+Exile all creatures. Each player creates a 0/0 green and blue Fractal creature token and puts a number of +1/+1 counters on it equal to the total power of creatures they controlled that were exiled this way.
+== Multiversal Recruitment | {3}{U} | Sorcery
+Create a token that's a copy of target creature you control, except it isn't legendary.
+Flashback {5}{U}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)
+== Craterhoof Behemoth | {5}{G}{G}{G} | Creature — Beast
+Haste
+When this creature enters, creatures you control gain trample and get +X/+X until end of turn, where X is the number of creatures you control.
+== Eureka Moment | {2}{G}{U} | Instant
+Draw two cards. You may put a land card from your hand onto the battlefield.
+== Relm's Sketching | {2}{U}{U} | Sorcery
+Create a token that's a copy of target artifact, creature, or land.
+== Concordant Crossroads | {G} | World Enchantment
+All creatures have haste.
+== Shamanic Revelation | {3}{G}{G} | Sorcery
+Draw a card for each creature you control.
+Ferocious — You gain 4 life for each creature you control with power 4 or greater.
+== Garruk's Uprising | {2}{G} | Enchantment
+When this enchantment enters, if you control a creature with power 4 or greater, draw a card.
+Creatures you control have trample. (Each of those creatures can deal excess combat damage to the player or planeswalker it's attacking.)
+Whenever a creature you control with power 4 or greater enters, draw a card.
+== Rhystic Study | {2}{U} | Enchantment
+Whenever an opponent casts a spell, you may draw a card unless that player pays {1}.
+== Primal Vigor | {4}{G} | Enchantment
+If one or more tokens would be created, twice that many of those tokens are created instead.
+If one or more +1/+1 counters would be put on a creature, twice that many +1/+1 counters are put on that creature instead.
+== Rally the Galadhrim | {2}{G}{U} | Sorcery
+Create a token that's a copy of target creature you control.
+Conspire (As you cast this spell, you may tap two untapped creatures you control that share a color with it. When you do, copy it and you may choose a new target for the copy.)
+== Season of Weaving | {4}{U}{U} | Sorcery
+Choose up to five {P} worth of modes. You may choose the same mode more than once.
+{P} — Draw a card.
+{P}{P} — Choose an artifact or creature you control. Create a token that's a copy of it.
+{P}{P}{P} — Return each nonland, nontoken permanent to its owner's hand.
+== Giant Adephage | {5}{G}{G} | Creature — Insect
+Trample
+Whenever this creature deals combat damage to a player, create a token that's a copy of this creature.
+== Cyclonic Rift | {1}{U} | Instant
+Return target nonland permanent you don't control to its owner's hand.
+Overload {6}{U} (You may cast this spell for its overload cost. If you do, change "target" in its text to "each.")
+== Quasiduplicate | {1}{U}{U} | Sorcery
+Create a token that's a copy of target creature you control.
+Jump-start (You may cast this card from your graveyard by discarding a card in addition to paying its other costs. Then exile this card.)
+== Cackling Counterpart | {1}{U}{U} | Instant
+Create a token that's a copy of target creature you control.
+Flashback {5}{U}{U} (You may cast this card from your graveyard for its flashback cost. Then exile it.)
+== Counterspell | {U}{U} | Instant
+Counter target spell.
+== Defense of the Heart | {3}{G} | Enchantment
+At the beginning of your upkeep, if an opponent controls three or more creatures, sacrifice this enchantment, search your library for up to two creature cards, put those cards onto the battlefield, then shuffle.
