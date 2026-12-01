@@ -171,7 +171,7 @@ def first_sentence(first: str) -> tuple[str | None, tuple[tuple[str, ...], ...]]
         return (count, ((m["a"],), (m["b"],))) if count else None
     if m := _X_COMBO.fullmatch(first):
         # (the source's own: its current stat; -- vivi loops (finding 5) -- also as a copy of the ability reads, "this permanent's power"
-        # (Marvin, Quicksilver Elemental: the name becomes the copier's, 113.2c / 707.9): the permanent that now has the ability)
+        # (Marvin, Quicksilver Elemental: the name becomes the copier's, 113.2c / 707.9): the permanent that now has the ability; a lent one reads the same way, 201.5b)
         own = re.fullmatch(r"(?:this (?:creature|permanent|artifact|vehicle)|~|[A-Z][^.]{0,60}?)['’]s (power|toughness)", m["what"])
         count = "value:" + json.dumps({own[1]: "self"}) if own else _value(m["what"])
         colors = COLORS if m["colors"] else (m["a"], m["b"])
