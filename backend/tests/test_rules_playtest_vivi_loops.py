@@ -157,3 +157,88 @@ def test_vivi_with_power_0_can_activate_its_mana_ability(cards):
     with pytest.raises(ActionError):
         act(s, "p1", type="activate_ability", card_id=vivi.id, ability=0)
     check(s)
+
+
+# -- finding 4: trigger order across Repeat iterations, and "always use this order" ----------------------------------------------------
+def vivi_kitten(cards, n_opt=2):
+    s = build(cards, [VIVI, "Displacer Kitten", *["Opt"] * n_opt], forests=12)
+    put(s, VIVI, "Displacer Kitten")
+    for c in [c.id for c in s.state.cards.values() if c.name == "Opt" and c.owner == "p1"]:
+        act(s, "p1", type="move", card_ids=[c], to={"zone": "hand", "player": "p1"})
+    mana(s, U=n_opt)
+    return s
+
+
+def test_always_use_this_order_is_remembered_for_vivi_and_displacer_kitten(cards):
+    """The order prompt of Vivi Ornitier's and Displacer Kitten's cast triggers (603.3b) can be remembered ("Always use this order"), and
+    the next cast puts them on the stack in that order without asking."""
+    s = vivi_kitten(cards)
+    opts = [c.id for c in s.state.cards.values() if c.name == "Opt" and c.zone == "p1:hand"]
+    act(s, "p1", type="cast_spell", card_id=opts[0])
+    d = s.state.rules.decision
+    assert d is not None and d.kind == "order"
+    first = [o.id for o in d.options if "Vivi" in o.label] + [o.id for o in d.options if "Kitten" in o.label]
+    act(s, "p1", type="choose", decision_id=d.id, option_ids=first, remember="always_order")
+    answer(s, lambda d: [] if d.min_choices == 0 else [d.options[0].id])
+    act(s, "p1", type="cast_spell", card_id=opts[1])
+    d = s.state.rules.decision
+    assert d is None or d.kind != "order"
+    check(s)
+
+
+def reiterate_loop(cards):
+    """Ruby Medallion, Storm-Kiln Artist, Vivi Ornitier; Seething Song held on the stack; Reiterate with buyback copying it, by hand twice:
+    each cast triggers Vivi and the Artist together (an order prompt, 603.3b), each copy the Artist again."""
+    s = build(cards, [VIVI, "Storm-Kiln Artist", "Ruby Medallion", "Seething Song", "Reiterate"])
+    put(s, VIVI, "Storm-Kiln Artist", "Ruby Medallion")
+    to_hand(s, "Seething Song", "Reiterate")
+    mana(s, R=8)
+    act(s, "p1", type="set_prefs", hold_priority=True)
+    song, reiterate = card_named(s, "Seething Song"), card_named(s, "Reiterate")
+    vivi_first = lambda d: [o.id for o in d.options if "Vivi" in o.label] + [o.id for o in d.options if "Vivi" not in o.label]  # noqa: E731
+
+    def settle():
+        for _ in range(30):
+            d = s.state.rules.decision
+            if d is not None:
+                act(s, "p1", type="choose", decision_id=d.id, option_ids=vivi_first(d) if d.kind == "order" else [d.options[0].id])
+            elif s.state.zones["stack"] != [song.id]:
+                act(s, "p1", type="pass_priority")
+            else:
+                return
+        raise AssertionError("never settled")
+    act(s, "p1", type="cast_spell", card_id=song.id)
+    settle()
+    for _ in range(2):
+        act(s, "p1", type="cast_spell", card_id=reiterate.id, buyback=True, targets=[song.id])
+        settle()
+    recent = s.state.rules.recent["p1"]
+    count = len(recent) - max(i for i, p in enumerate(recent) if p["type"] == "cast_spell")
+    assert any(p["type"] == "choose" for p in recent[-count:])
+    return s, count
+
+
+def test_repeat_carries_the_trigger_order_over_to_each_iteration(cards):
+    """The order prompt's options are the triggers of this iteration (new each time); the recorded answer is carried over by which
+    abilities they are (their source and ability: Vivi Ornitier's first, the Artist's on top), so the loop repeats."""
+    s, count = reiterate_loop(cards)
+    life = s.state.players["p2"].life
+    act(s, "p1", type="repeat_sequence", count=count, times=3)
+    log = json.dumps(s.view("p1")["log"][-1], ensure_ascii=False)
+    assert "repeated the sequence ×3" in log and "stopped" not in log
+    assert s.state.players["p2"].life == life - 3
+    check(s)
+
+
+def test_a_library_order_says_only_a_trigger_order_is_remembered(cards):
+    from app.game.errors import ActionError
+    from app.game.rules_state import Decision, DecisionOption
+    from app.rules import triggers
+    from app.rules.plan import Plan
+
+    s = build(cards)
+    plan = Plan(s.state, "p1", cards, None)
+    d = Decision(id="d", player="p1", kind="order", prompt="Put them back in any order", resume={"step": "order_library"},
+                 options=[DecisionOption(id="a", label="Island"), DecisionOption(id="b", label="Island")], min_choices=2, max_choices=2)
+    with pytest.raises(ActionError, match="Only the order of triggered abilities"):
+        triggers.remember_order(plan, d, ["a", "b"])

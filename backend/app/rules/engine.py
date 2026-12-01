@@ -248,6 +248,7 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
     said = intent_label(plan, intent)  # (before it happens: a choice's options are gone once it's answered)
     d = plan.rules.decision
     asked = question_key(d, plan) if intent.type == "choose" and d is not None and d.id == getattr(intent, "decision_id", None) else None
+    order = _order_keys(d, list(getattr(intent, "option_ids", None) or [])) if asked and d is not None else None
     handler(plan, intent)
     if plan.rules.decision is not None and (plan.rules.decision.resume or {}).get('step') == 'restore_global_word71':
         # Another unknown layer-3 source is still awaiting manual restoration.
@@ -257,7 +258,7 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         return plan.steps
     settle(plan)
     if intent.type != "repeat_sequence":
-        remember_intent(plan, intent, said, asked)
+        remember_intent(plan, intent, said, asked, order)
     from app.rules import linked_exile_look
 
     linked_exile_look.refresh(plan)
@@ -430,13 +431,15 @@ RECENT_BORN = 64  # -- gaps G1 -- the most new objects remembered for one intent
 RANDOM_STEPS = frozenset({"shuffle", "roll", "coin", "mulligan", "reset_deck"})
 
 
-def remember_intent(plan: Plan, intent: A.Action, label: str | None = None, question: str | None = None) -> None:
+def remember_intent(plan: Plan, intent: A.Action, label: str | None = None, question: str | None = None,
+                    order: list[str] | None = None) -> None:
     r = plan.rules
     turn = plan.state.turn.number
     if r.recent_turn != turn:
         r.recent, r.recent_labels, r.recent_born, r.recent_turn = {}, {}, {}, turn
     mine = r.recent.setdefault(plan.actor, [])
-    mine.append(intent.model_dump(mode="json", exclude={"r", "actor", "ts"}) | ({"q": question} if question else {}))
+    mine.append(intent.model_dump(mode="json", exclude={"r", "actor", "ts"}) | ({"q": question} if question else {})
+                | ({"ok": order} if order else {}))
     del mine[:-RECENT_LIMIT]
     # -- gaps G1 (review 4 M3) -- the objects this intent made (an older save's intents: none known)
     start = getattr(plan, "cards_at_start", None)
@@ -553,7 +556,13 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                     wanted = list(payload.get("option_ids") or [])
                     if d.player != plan.actor or (payload.get("q") and question_key(d, plan) != payload["q"]):
                         raise _Stop("it needed a different choice")
-                    if any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
+                    if payload.get("ok") and d.kind == "order" and not set(wanted) <= {o.id for o in d.options}:
+                        # -- vivi loops (finding 4) -- the triggers of this iteration, in the recorded order of their abilities
+                        stood = _order_stand_in(d, payload["ok"])
+                        if stood is None:
+                            raise _Stop("it needed a different trigger order (“Always use this order” for these triggers lets Repeat go on)")
+                        wanted = stood
+                    elif any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
                         stood = _stand_in(plan, d, wanted, roles, i, previous)
                         if stood is None:
                             raise _Stop("it needed a different choice")
@@ -563,7 +572,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                         if same is None:
                             raise _Stop("it needed a different choice")
                         wanted = carried[i] = same
-                    payload = {**{k: v for k, v in payload.items() if k != "q"}, "option_ids": wanted, "decision_id": d.id}
+                    payload = {**{k: v for k, v in payload.items() if k not in ("q", "ok")}, "option_ids": wanted, "decision_id": d.id}
                 elif plan.rules.decision is not None and not _declares(plan, payload):
                     raise _Stop("it needed a choice")
                 intent = A.parse_action(payload)
@@ -702,6 +711,30 @@ def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], na
         out.append(found[0])
         names[found[0]] = name
     return out
+
+
+def _order_keys(d: Decision, chosen: list[str]) -> list[str] | None:
+    """-- vivi loops (finding 4) -- a trigger order answer as the abilities it ordered (their keys: source and ability, first one first),
+    for Repeat to carry over to the next iteration's triggers (new objects each time). None for any other answer."""
+    keys_of = (d.resume or {}).get("keys") or {}
+    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers" or not keys_of or not all(c in keys_of for c in chosen):
+        return None
+    return [keys_of[c] for c in chosen]
+
+
+def _order_stand_in(d: Decision, order: list[str]) -> list[str] | None:
+    """The recorded order of abilities (``_order_keys``) as this order prompt's options: each ability's trigger of this iteration, in
+    the recorded order (two of one ability: in the order they triggered). None when the abilities aren't the same ones."""
+    keys_of = (d.resume or {}).get("keys") or {}
+    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers":
+        return None
+    out: list[str] = []
+    for key in order:
+        found = next((o.id for o in d.options if o.id not in out and keys_of.get(o.id) == key), None)
+        if found is None:
+            return None
+        out.append(found)
+    return out if len(out) == len(d.options) else None
 
 
 def _visible_name(plan: Plan, card_id: str) -> str:

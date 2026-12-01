@@ -3242,7 +3242,9 @@ def remember_order(plan: Plan, d: Any, chosen: list[str]) -> None:
     from app.game.errors import ActionError
 
     keys_of = (d.resume or {}).get("keys") or {}
-    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers" or not keys_of or (d.resume or {}).get("tail"):
+    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers":  # (a library's order: the cards, not abilities)
+        raise ActionError("Only the order of triggered abilities can be remembered")
+    if not keys_of or (d.resume or {}).get("tail"):
         raise ActionError("This answer can't be remembered")  # (-- answerable trigger order -- "tail": a merged last block, see ask_order)
     order = list(dict.fromkeys(keys_of[c] for c in chosen_triggers(d, chosen) if c in keys_of))
     if len(order) < 2:
