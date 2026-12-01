@@ -242,3 +242,40 @@ def test_a_library_order_says_only_a_trigger_order_is_remembered(cards):
                  options=[DecisionOption(id="a", label="Island"), DecisionOption(id="b", label="Island")], min_choices=2, max_choices=2)
     with pytest.raises(ActionError, match="Only the order of triggered abilities"):
         triggers.remember_order(plan, d, ["a", "b"])
+
+
+# -- finding 2: paying from many Treasures reads the board once, not once per Treasure ----------------------------------------------------
+TREASURE = {"name": "Treasure", "type_line": "Token Artifact — Treasure", "text": "{T}, Sacrifice this token: Add one mana of any color."}
+
+
+def test_a_payment_from_many_treasures_reads_the_board_once(cards, monkeypatch):
+    """30 Treasures and Storm-Kiln Artist (a "for each artifact you control" static): one cast paid from them reads the mana replacements
+    on the battlefield once for the payment (not once per Treasure), and the statics' table key once per read pass (not once per derived
+    object). The cast pays and resolves as before."""
+    from app.rules import layers, mana_replace
+
+    s = build(cards, ["Storm-Kiln Artist", "Opt"])
+    put(s, "Storm-Kiln Artist")
+    to_hand(s, "Opt")
+    for _ in range(30):
+        act(s, "p1", type="create_token", player="p1", token=TREASURE, stacked=False)
+    calls = {"statics": 0, "key": 0}
+    name = "_table_key_now" if hasattr(layers, "_table_key_now") else "_table_key"  # (the key worked out from the table)
+    real_statics, real_key = mana_replace._statics_now, getattr(layers, name)
+
+    def statics(*a, **k):
+        calls["statics"] += 1
+        return real_statics(*a, **k)
+
+    def key(*a, **k):
+        calls["key"] += 1
+        return real_key(*a, **k)
+    monkeypatch.setattr(mana_replace, "_statics_now", statics)
+    monkeypatch.setattr(layers, name, key)
+    act(s, "p1", type="cast_spell", card_id=card_named(s, "Opt").id)
+    assert sum(1 for c in s.state.cards.values() if c.name == "Treasure" and c.zone == "p1:battlefield") == 30  # (one paid, one made: magecraft)
+    assert card_named(s, "Opt").zone != "p1:hand"
+    assert calls["statics"] <= 5, calls
+    assert calls["key"] <= 120, calls
+    monkeypatch.undo()
+    check(s)

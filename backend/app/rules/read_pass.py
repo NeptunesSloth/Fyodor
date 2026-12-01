@@ -119,10 +119,37 @@ def once(state: GameState, info: CardInfo | None, key: Any, compute: Callable[[]
 def once_viewing(state: GameState, info: CardInfo | None, key: Any, compute: Callable[[], T]) -> T:
     """-- late-game speed -- ``once``, only in a pass over a table no Plan owns (``scope``: a view, its hints, a bot's look at the table),
     which nothing changes while it is open; in a Plan's kept pass (a table carried out step by step) it is worked out every time, as
-    before. For answers read from more of the rules state than a kept pass compares."""
-    if _owned(state) is not None:
-        return compute()
+    before (except inside ``frozen``). For answers read from more of the rules state than a kept pass compares."""
+    if (owned := _owned(state)) is not None:
+        held: dict[Any, Any] | None = getattr(_FROZEN, "cache", None)
+        if held is None or getattr(_FROZEN, "state", None) is not state or getattr(_FROZEN, "info", None) is not info                 or getattr(_FROZEN, "writes", None) != getattr(owned[1], "writes", 0):
+            return compute()
+        if key not in held:
+            held[key] = compute()
+        return held[key]
     return once(state, info, key, compute)
+
+
+_FROZEN = threading.local()
+
+
+@contextmanager
+def frozen(state: GameState, info: CardInfo) -> Iterator[None]:
+    """-- vivi loops (finding 2) -- a block that only reads a Plan's table (``casting.mana_sources``: every permanent's mana abilities):
+    ``once_viewing`` answers are kept for its length, as in a view's pass, while the plan carries out no table action (its ``writes``
+    count, as ``card_fact``). One Treasure's mana abilities read every mana replacement on the battlefield: with 150 Treasures, the
+    battlefield was read 150 times for one payment. Nested blocks keep the outer one's answers."""
+    if getattr(_FROZEN, "cache", None) is not None and getattr(_FROZEN, "state", None) is state:
+        yield
+        return
+    owned = _owned(state)
+    saved = (getattr(_FROZEN, "cache", None), getattr(_FROZEN, "state", None), getattr(_FROZEN, "info", None), getattr(_FROZEN, "writes", None))
+    _FROZEN.cache, _FROZEN.state, _FROZEN.info = {}, state, info
+    _FROZEN.writes = getattr(owned[1], "writes", 0) if owned is not None else None
+    try:
+        yield
+    finally:
+        _FROZEN.cache, _FROZEN.state, _FROZEN.info, _FROZEN.writes = saved
 
 
 def card_fact(state: GameState, key: str, compute: Callable[[], T]) -> T | None:

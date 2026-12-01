@@ -536,6 +536,16 @@ def _table_key(state: GameState) -> tuple:
     prospective = probe is not None and (state is probe.origin or state is probe.state)
     if prospective:
         state = probe.state
+    memo = _T.memo
+    if not prospective and memo is not None and memo[0] is state and memo[1] is not None:
+        # -- vivi loops (finding 2) -- in a read pass the key is read once, as the statics table and each object's derived characteristics
+        # are kept (``read_pass.once``: only at a derivation's top level, where it reads the settled table). Storm-Kiln Artist's "for each
+        # artifact you control" with 165 Treasures: every object's derivation read the whole battlefield again for it.
+        return read_pass.once(state, memo[1], "layers.table_key", lambda: _table_key_now(state))
+    return _table_key_now(state, prospective, probe)
+
+
+def _table_key_now(state: GameState, prospective: bool = False, probe: Any = None) -> tuple:
     r = state.rules
     players = tuple((pid, state.players[pid].life, len(state.zones.get(f"{pid}:hand", ())),
                      tuple(state.zones.get(f"{pid}:graveyard", ())), tuple(state.zones.get(f"{pid}:exile", ())),

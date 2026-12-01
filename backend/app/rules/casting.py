@@ -608,6 +608,11 @@ def mana_sources(state: GameState, player: str, info: CardInfo, purpose: Purpose
     """Untapped permanents ``player`` controls that can pay for things right now. Each permanent
     is one source whose options are ordered painless-first; a filter-style ability (with its own
     mana cost) is a separate source that other mana must pay for."""
+    with read_pass.frozen(state, info):  # (-- vivi loops (finding 2) -- it only reads: the board's mana statics read once, not per source)
+        return _mana_sources(state, player, info, purpose)
+
+
+def _mana_sources(state: GameState, player: str, info: CardInfo, purpose: Purpose | None = None) -> list[M.Source]:
     out: list[M.Source] = []
     from app.rules import wave110j_final  # -- Piracy (wave 110J) -- lands the player doesn't control
 
