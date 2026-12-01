@@ -301,6 +301,11 @@ def start_intent(plan: Plan, intent: A.Action) -> None:
     it does played by hand. Nobody keeps priority yet (``plan.hold``: HOLD PRIORITY is kept by the cast or activation that sets it, for
     that intent only, 117.3c), and its resolutions are counted afresh (runaway chains)."""
     plan.hold, plan.chain = None, None
+    # -- vivi loops (finding 3) -- the events already looked at for triggers are let go, as ``begin`` does before an intent a player sends
+    # (603.2: only events not yet looked at can still trigger anything): replayed by Repeat, a long turn's every event was kept
+    r = plan.rules
+    if any(e.batch <= r.trigger_batch for e in r.events):
+        r.events = [e for e in r.events if e.batch > r.trigger_batch]
     if intent.type in ACTION_INTENTS or intent.type == "pass_priority":
         miracle.clear(plan)  # -- casting extras (wave 18E) -- 702.94a: the moment to reveal a just-drawn card has passed
     if intent.type in ACTION_INTENTS:

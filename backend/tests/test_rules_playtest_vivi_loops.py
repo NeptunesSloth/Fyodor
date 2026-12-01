@@ -279,3 +279,38 @@ def test_a_payment_from_many_treasures_reads_the_board_once(cards, monkeypatch):
     assert calls["key"] <= 120, calls
     monkeypatch.undo()
     check(s)
+
+
+# -- finding 3: what a long Repeat keeps -------------------------------------------------------------------------------------------------
+def test_repeat_lets_go_of_events_already_looked_at(cards):
+    """Each replayed intent starts as one sent by a player: the events already looked at for triggers are let go (603.2: they can't
+    trigger anything any more), so a long Repeat doesn't carry every event of the turn."""
+    s, count = reiterate_loop(cards)
+    act(s, "p1", type="repeat_sequence", count=count, times=1)
+    once = len(s.state.rules.events)
+    act(s, "p1", type="repeat_sequence", count=count, times=6)
+    assert len(s.state.rules.events) <= once  # (the last replayed intent's own events, as after one sent by hand)
+    check(s)
+
+
+def test_a_bounce_of_no_commander_isnt_looked_ahead_for_903_9b(cards, monkeypatch):
+    """903.9b's look ahead (a commander that a resolving instruction would put into a hand) copies the table; a bounce that names only
+    objects that aren't commanders moves no commander, so nothing is looked ahead. One naming the commander still asks first."""
+    from app.rules import effects, replacements
+    from app.rules.plan import Plan
+
+    s = build(cards, ["Llanowar Elves"])
+    put(s, "Llanowar Elves")
+    krenko = next(c for c in s.state.cards.values() if c.name == "Krenko, Mob Boss" and c.owner == "p1")
+    act(s, "p1", type="move", card_ids=[krenko.id], to={"zone": "battlefield", "player": "p1"})
+    plan = Plan(s.state, "p1", cards, None)
+    elves = card_named(s, "Llanowar Elves")
+    looked = []
+    real = effects.PRIMITIVES["bounce"]
+    monkeypatch.setitem(effects.PRIMITIVES, "bounce", lambda *a: (looked.append(1), real(*a))[1])
+    e = {"do": "bounce", "who": "target"}
+    ctx = {"controller": "p1", "targets": [{"id": elves.id, "object_id": plan.oid(elves.id)}], "next": 0, "effects": [e]}
+    assert replacements.ask_903_9b_first(plan, ctx, e) is False and not looked
+    ctx = {**ctx, "targets": [{"id": krenko.id, "object_id": plan.oid(krenko.id)}]}
+    assert replacements.ask_903_9b_first(plan, ctx, e) is True and looked
+    assert plan.rules.decision is not None and plan.rules.decision.player == "p1"

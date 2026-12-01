@@ -274,7 +274,10 @@ WATCHED = frozenset({"events", "lki", "stack", "stack_lki", "controlled_since", 
                      # -- gaps G2 (playtest 3f) -- and the per-object records that grow with every object a loop makes in one turn
                      # (Worldgorger Dragon + Animate Dead: a new dragon and aura each pass), which few kept answers read: compared
                      # whole, each made every check of a long loop slower than the one before
-                     "last_attached_hosts", "crafted_materials", "noted_mana", "exiled_with", "entry_life_origins", "aura_links"})
+                     "last_attached_hosts", "crafted_materials", "noted_mana", "exiled_with", "entry_life_origins", "aura_links",
+                     # -- vivi loops (finding 3) -- and every spell's payment record (one more each cast: 92% of the comparison after 30
+                     # Hullbreaker Horror loops), read by few kept answers ("if mana from a Treasure was spent")
+                     "payments"})
 WATCHED_LOG = frozenset({"facts", "entered",  # fields of TurnLog (both RulesState.turn_log and .last_turn_log: one key for the two)
                          "left", "entered_graveyard", "left_graveyard", "left_graveyard_creature110o", "casts"})  # (gaps G2: as above)
 _INCLUDE: dict[str, Any] = {**{name: {name} for name in WATCHED},
