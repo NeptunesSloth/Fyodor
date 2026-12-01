@@ -83,3 +83,33 @@ def test_vivis_ping_is_dealt_after_vivi_was_blinked(cards):
     assert s.state.cards[vivi.id].zone == "p1:battlefield" and not s.state.cards[vivi.id].counters.get("+1/+1")
     assert s.state.players["p2"].life == life - 1
     check(s)
+
+
+# -- finding 5: a copied "X is this permanent's power" reads the permanent that now has it -------------------------------------------------
+def mana_ability_index(s, cid):
+    from app.rules.plan import Plan
+
+    ch = Plan(s.state, "p1", s.cards, None).ch(s.state.cards[cid])
+    return next(a.index for a in ch.abilities if "Add X mana" in a.text), ch.pt[0] if ch.pt else 0
+
+
+def test_marvin_and_quicksilver_elemental_use_vivis_mana_ability_with_their_own_power(cards):
+    """Marvin, Murderous Mimic has Vivi Ornitier's activated abilities; Quicksilver Elemental gains them. The copied ability reads "where X
+    is this permanent's power" (the name becomes the copier's, 707.9 / 113.2): X is the power of the permanent that activates it."""
+    s = build(cards, [VIVI, "Marvin, Murderous Mimic", "Quicksilver Elemental"])
+    put(s, VIVI, "Marvin, Murderous Mimic", "Quicksilver Elemental")
+    marvin, qe, vivi = card_named(s, "Marvin, Murderous Mimic"), card_named(s, "Quicksilver Elemental"), card_named(s, VIVI)
+    index, power = mana_ability_index(s, marvin.id)
+    before = pool(s)
+    act(s, "p1", type="activate_ability", card_id=marvin.id, ability=index)
+    answer(s, lambda d: [d.options[0].id])
+    assert pool(s) == before + power and power > 0
+    mana(s, U=1)
+    act(s, "p1", type="activate_ability", card_id=qe.id, ability=0, targets=[vivi.id])
+    answer(s, lambda d: [d.options[0].id])
+    index, power = mana_ability_index(s, qe.id)
+    before = pool(s)
+    act(s, "p1", type="activate_ability", card_id=qe.id, ability=index)
+    answer(s, lambda d: [d.options[0].id])
+    assert pool(s) == before + power and power > 0
+    check(s)
