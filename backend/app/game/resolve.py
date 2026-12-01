@@ -13,7 +13,7 @@ import time
 from typing import TYPE_CHECKING, Any, Protocol
 
 from app.game import actions as A
-from app.game import placement
+from app.game import cedh, placement
 from app.game.errors import ActionError
 from app.game.handlers import response
 from app.game.state import STACK, BattlefieldRow, GameState, TokenDef, zone_key
@@ -79,6 +79,19 @@ def resolve(state: GameState, action: A.Action, *, actor: str, cards: CardInfo |
         raise ActionError("Response checks are opened by the server")
     if a.type in A.SERVER_ONLY_TYPES and not trusted:
         raise ActionError("Only the rules engine can do that")
+    if isinstance(a, A.RestartGame) and not trusted and state.settings.cedh:
+        # -- cEDH match -- no client restarts a cEDH game, whatever its fields (``first`` and ``fresh`` are the client's to send):
+        # only the rules engine's own 727 restart (Karn Liberated, app/rules/wave110a_restart.py) goes through
+        raise ActionError(cedh.NO_TAKE_BACKS)
+    if isinstance(a, A.ResetDeck | A.LoadDeck) and state.settings.cedh:
+        # -- cEDH match -- a player's own do-over (life back to the start, every card gathered, a fresh 7) is a take-back too:
+        # refused for every seat, the host included, whatever its fields (the /load-deck route refuses before its import)
+        raise ActionError(cedh.NO_TAKE_BACKS)
+    if (isinstance(a, A.Mulligan) and not trusted and state.settings.cedh
+            and (a.player not in (None, actor) or state.pregame is None or state.pregame.finished)):
+        # -- cEDH match -- the plain mulligan ("New opening hand") is a free redraw once the opening hands are kept, and never
+        # anyone's to take for another seat's hand; the London mulligan of the opening hands (mulligan_take …) is not this action
+        raise ActionError(cedh.NO_TAKE_BACKS)
     if a.type in ("phase", "next_turn") and not trusted and _out_of_the_game(state, actor):
         # 104.3a / 104.5 / 800.4a: a player who conceded or lost has left the game; the players still in it
         # move the turn on (their own intents are refused in compile_intent). Checked here, not in engine.apply,

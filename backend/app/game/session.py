@@ -232,6 +232,7 @@ class GameSession:
         """``host``: the actor counts as the host for the table's undo setting (see app/game/undo_rights.py).
         -- quick undo request -- ``others``: who would approve a request from ``actor`` (None at a hot-seat table): when there is
         someone to ask, an undo of something already seen asks them first. ``approved``: the table approved this undo (its label)."""
+        undo_rights.check_take_backs(self.state)  # -- cEDH match -- before everything, the approved branch included
         self._check_not_controlled(actor)
         glued = self._glued(self.history.cursor)  # -- target dummy -- its answers on top go back with the action they answered
         if approved is None:
@@ -260,6 +261,7 @@ class GameSession:
         the same rules as undoing them one at a time: the table's undo setting must allow each of them, and when there is someone to
         ask, none may have shown hidden information or a random result (those still go one at a time, through a request, or the
         host's Restore from here)."""
+        undo_rights.check_take_backs(self.state)  # -- cEDH match --
         self._check_not_controlled(actor)
         if (out := out_of_game.history_refusal(self.state, actor, host=host)) is not None:
             raise ActionError(out)
@@ -285,6 +287,7 @@ class GameSession:
         return undone
 
     def redo(self, actor: str, *, host: bool = False) -> Action:
+        undo_rights.check_take_backs(self.state)  # -- cEDH match --
         self._check_not_controlled(actor)
         if (out := out_of_game.history_refusal(self.state, actor, host=host)) is not None:
             raise ActionError(out)  # -- out of the game (gaps5) --

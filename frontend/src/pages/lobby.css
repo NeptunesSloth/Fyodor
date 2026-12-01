@@ -641,6 +641,13 @@ button.pl-name:hover { color: var(--accent-2); }
   border: 1px dashed color-mix(in srgb, var(--frame) 55%, transparent); background: rgba(0, 0, 0, 0.25);
 }
 .locked-value .icon { color: var(--frame-hi); }
+.nx-mode .locked-value { height: 30px; font-size: 13px; cursor: default; }
+/* -- cEDH match -- the switch spans the dialog under Format (it sets the table's mode); the clock's On box shows its padlock */
+.lobby-settings .cedh-field { grid-column: 1 / -1; }
+.cedh-field > .hint { display: block; margin-top: 4px; max-width: 72ch; }
+.turn-clock-field label.inline .icon { margin: 0 4px 0 6px; vertical-align: -2px; color: var(--frame-hi); }
+.turn-clock-field > span.inline { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 6px; }
+.turn-clock-field > .hint { display: block; margin-top: 4px; }
 @media (max-width: 560px) { .fmt-choice { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .fmt-opt { transition: none; } }
 .peek-list { columns: 2 220px; font-size: 13px; line-height: 1.5; }
@@ -665,9 +672,10 @@ button.pl-name:hover { color: var(--accent-2); }
 .net-form input {
   height: 34px; padding: 0 10px; border-radius: 3px; border: 1px solid var(--line-2); background: #0a0b0c; color: var(--text); font-size: 14px;
 }
-.shared-chip {
+/* -- cEDH match -- the cEDH badge (game/CedhChip.tsx) is drawn as the shared chip, its brass crown beside the word */
+.shared-chip, .cedh-chip {
   display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border: 1px solid var(--hud-edge); border-radius: 4px;
   background: var(--hud-surface); color: var(--accent-2); font-size: 12.5px; white-space: nowrap; cursor: default;
 }
-.lobby .shared-chip { height: 42px; padding: 0 14px; font-size: 13px; }
-.shared-chip:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.lobby :is(.shared-chip, .cedh-chip) { height: 42px; padding: 0 14px; font-size: 13px; }
+:is(.shared-chip, .cedh-chip):focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }

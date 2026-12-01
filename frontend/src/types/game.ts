@@ -315,6 +315,8 @@ export interface GameMeta {
     planechase?: boolean;
     planar_deck_size?: number;
     planar_phenomena?: boolean;
+    /** -- cEDH match -- fixed for the game: no take-backs, the clock stays on (app/game/cedh.py). */
+    cedh?: boolean;
   };
   /** The history has an action to undo / redo (whether this viewer may: game/undoPolicy.ts). */
   can_undo: boolean;
@@ -717,6 +719,8 @@ export interface LobbySettings {
   planar_phenomena?: boolean;
   /** -- turn clock -- optional; a PATCH carrying it REPLACES the whole object, so always send all of it. */
   clock?: ClockSettings;
+  /** -- cEDH match -- d20 turn order, Commander London mulligan, no take-backs, clock on (absent from an older server: off). */
+  cedh?: boolean;
 }
 
 export interface LobbyDeckSummary {
@@ -775,7 +779,7 @@ export interface LobbyView {
    * -- seating -- the next game's order as far as the server knows it before the start: the claimed seats in turn order
    * (under a d20 roll, just the seating), and the seat of last game's winner when they go last.
    */
-  turn_preview?: { source: "d20" | "winner_last" | "random" | "seats"; order: string[]; previous_winner: string | null };
+  turn_preview?: { source: "d20" | "d20_first" | "winner_last" | "random" | "seats"; order: string[]; previous_winner: string | null };
 }
 
 export interface CardStats {

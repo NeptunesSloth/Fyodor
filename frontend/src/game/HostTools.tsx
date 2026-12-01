@@ -11,6 +11,7 @@ import { seatLinks } from "../pages/lanBits";
 import { send } from "./actions";
 import { InternetInvite } from "./InternetInvite";
 import { UNDO_POLICIES } from "./undoPolicy";
+import { NO_TAKE_BACKS, deletedHint } from "./cedh";
 import { CARD_PERMISSIONS } from "./cardPermissions";
 import { TurnClockHostSection } from "./TurnClockHostSection";
 
@@ -117,7 +118,7 @@ export function HostToolsDialog({ onClose }: { onClose: () => void }) {
               Restore lost objects{lost.length ? ` (${lost.length})` : ""}
             </button>
           </div>
-          <p className="hint">Undo (Ctrl+Z) restores anything deleted by mistake. Dice objects arrive with the tabletop toys.</p>
+          <p className="hint">{deletedHint(!!view.game.settings.cedh)}</p>
         </section>
         <UndoSetting />
         {lan && <InternetInvite gameId={gameId} />}
@@ -201,6 +202,7 @@ function ReactionsSetting({ gameId, on }: { gameId: string; on: boolean }) {
 function UndoSetting() {
   const mode = useGame((s) => s.view?.game.mode);
   const policy = useGame((s) => s.view?.game.settings.undo_policy ?? "everyone");
+  const cedh = useGame((s) => !!s.view?.game.settings.cedh); // -- cEDH match -- the setting is locked (configure refuses it)
   const current = UNDO_POLICIES.find((p) => p.id === policy) ?? UNDO_POLICIES[0]!;
   const extra = mode === "local"
     ? " Everyone at a hot-seat table sits at the host computer: Host only lets everyone undo, and Own actions only follows the player acting."
@@ -211,11 +213,11 @@ function UndoSetting() {
     <section>
       <h3>Undo</h3>
       <label className="field inline">Who can undo
-        <select value={policy} data-testid="undo-policy" onChange={(e) => void send({ type: "configure", undo_policy: e.target.value as UndoPolicy })}>
+        <select value={policy} data-testid="undo-policy" disabled={cedh} onChange={(e) => void send({ type: "configure", undo_policy: e.target.value as UndoPolicy })}>
           {UNDO_POLICIES.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
         </select>
       </label>
-      <p className="hint">{current.hint}.{extra}</p>
+      <p className="hint">{cedh ? NO_TAKE_BACKS : `${current.hint}.${extra}`}</p>
     </section>
   );
 }

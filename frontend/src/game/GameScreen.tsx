@@ -49,6 +49,7 @@ import { Motion2D } from "./motion/Motion2D";
 import { BagDraws } from "./BagDraws";
 import { PlanechasePlaque } from "./PlanechasePlaque";
 import { DayNightLayer } from "./DayNightLayer";
+import { graveyardConfirm } from "./cedh";
 
 /**
  * -- 3D fallback -- the 3D table couldn't start on this computer (no working WebGL, a graphics driver refusing it, its part of
@@ -250,9 +251,9 @@ function useShortcuts() {
         }
         case "to_graveyard":
           if (targets.length && targets.every((cid) => splitZone(view.cards[cid]?.zone ?? "").zone !== "graveyard")) {
-            // one ordinary card goes at once (Undo covers it); several cards or a commander ask first
+            // one ordinary card goes at once (Undo covers it, but not at a cEDH match); several cards or a commander ask first
             const cmdr = targets.some((cid) => { const c = view.cards[cid]; return isVisible(c) && !!c.commander_key; });
-            if ((targets.length > 1 || cmdr) && !window.confirm(`Put ${targets.length > 1 ? `${targets.length} cards` : "a commander"} into the graveyard? Undo (Ctrl+Z) brings ${targets.length > 1 ? "them" : "it"} back.`)) break;
+            if ((targets.length > 1 || cmdr) && !window.confirm(graveyardConfirm(targets.length, !!view.game.settings.cedh))) break;
             void moveCards(targets, "graveyard"); // each card goes to its owner's graveyard
           }
           break;

@@ -1043,6 +1043,8 @@ body.reduced-motion .focus-flash { animation: none; }
 .host-grid .tt-btn { justify-content: flex-start; min-height: 34px; padding: 0 12px; background: rgba(0, 0, 0, 0.25); }
 .host-grid .tt-btn:disabled { opacity: 0.45; }
 .host-tools .hint { margin: 8px 0 0; }
+/* -- cEDH match -- a setting the match locks reads as locked, not merely unresponsive (its reason is the hint below it) */
+.host-tools :is(select, input):disabled { opacity: 0.5; cursor: not-allowed; }
 .host-row .tt-btn.ghost.danger:hover:not(:disabled) { color: #ffd2cc; border-color: #6b302c; }
 
 /* the card importer drops down from the top bar (night.css lays it out): the title in Cinzel, the tabs as the pages' tabs,
