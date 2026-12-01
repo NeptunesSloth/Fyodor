@@ -191,6 +191,11 @@ def test_meta_crisis_copies_the_first_and_counts_the_second(cards, monkeypatch):
 
 # -- Morphic Tide: Warp World with planeswalkers ---------------------------------------------------------------------------------------------
 def test_morphic_tide_reshuffles_every_players_permanents(cards, monkeypatch):
+    from app.game import resolve
+
+    # -- gaps F -- the shuffle pinned (each library cut 6 cards down): with the table's own random shuffle, Bob's one revealed card was his
+    # Opt one time in 15 (14 library cards plus the Island), and nothing of his entered. Pinned, Alice reveals Serra Angel, Isamaru and Opt, Bob an Island.
+    monkeypatch.setattr(resolve._rng, "shuffle", lambda items: items.__setitem__(slice(None), items[6:] + items[:6]))
     s = table(cards, [FILLER, "Morphic Tide"], players=2)
     for name in ("Runeclaw Bear", "Mind Stone", "Forest"):
         place(s, name)
@@ -201,6 +206,8 @@ def test_morphic_tide_reshuffles_every_players_permanents(cards, monkeypatch):
     assert before == {"p1": 3, "p2": 1}
     assert all(0 < len(after[p]) <= before[p] for p in after)  # (that many revealed; the permanent cards among them enter)
     assert all(not ({"Instant", "Sorcery"} & set(plan(s).ch(c).types)) for cs in after.values() for c in cs)
+    assert sorted(c.name for c in after["p1"]) == ["Isamaru, Hound of Konda", "Serra Angel"] and [c.name for c in after["p2"]] == ["Island"]
+    assert s.state.cards[s.state.zones["p1:library"][-1]].name == "Opt"  # (the revealed card not put onto the battlefield: the bottom)
     assert face(s).name == FILLER
     check(s)
 

@@ -58,6 +58,7 @@ class LobbySettings(BaseModel):
     planar_deck_size: int = Field(default=10, ge=2, le=60)
     planar_phenomena: bool = True
     clock: ClockSettings = Field(default_factory=lambda: ClockSettings.model_validate({}))  # -- turn clock (stage 3) -- LAN Commander tables only
+    cedh: bool = False  # a cEDH match (app/game/cedh.py): Commander tables only; pins the mulligan and keeps the clock on
 
     @field_validator("name")
     @classmethod
@@ -76,6 +77,10 @@ class LobbySettings(BaseModel):
         if self.format == "sandbox":
             self.automation = "off"  # a Sandbox table starts as the manual table; automation is turned on at the table
             self.clock.on = False  # (and has no turn clock)
+            self.cedh = False  # (and is never a cEDH match)
+        if self.cedh:
+            self.mulligan_rule, self.mulligan_policy = "commander_london", None
+            self.clock.on = True  # (the bank, buffer and at-zero stay the host's to set until the start)
         return self
 
     def policy(self) -> MulliganPolicy | None:

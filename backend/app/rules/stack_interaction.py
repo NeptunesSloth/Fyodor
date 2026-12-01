@@ -377,12 +377,12 @@ def choose_new_targets(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """115.7d: the controller of this effect keeps or changes each target of the spell or ability in turn (``choose_one``: "keep" or a legal new target)."""
     from app.rules import copying
     from app.rules.effects import _stack_targets
-    from app.rules.plan import decide
 
     if e.get("who") == "any_number":  # -- retarget (wave 100O) -- "any number of other spells and/or abilities" (Boltbender): chosen as it resolves
         pool = [c for c in plan.state.zones.get("stack", []) if c != ctx.get("stack_id") and (t := target_entry(plan, c)) is not None and copying.positions(t)]
         if pool:
-            decide(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name', '')}: choose new targets for which spells and abilities?",
+            from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+            answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name', '')}: choose new targets for which spells and abilities?",
                    options=[DecisionOption(id=c, label=_label(plan, c)[:200] or "Spell", card_id=c) for c in pool], min_choices=0, max_choices=len(pool),
                    resume={"step": "new_targets_pick", "ctx": ctx})
             return False

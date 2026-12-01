@@ -30,11 +30,12 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
-from app.game import clock_defaults
+from app.game import clock_defaults, dummy
 from app.game.actions import INTENT_TYPES
 from app.game.errors import ActionError
 from app.game.turn_clock import ClockSettings, TurnClock, waiting_on
 from app.multiplayer import response_call
+from app.rules import answer_pages
 
 if TYPE_CHECKING:
     from app.multiplayer.hub import GameHub, Room
@@ -148,10 +149,13 @@ async def tick(hub: GameHub, room: Room) -> list[str]:
                 break
             pid = due[0]
             key = waiting_on(session.state).get(pid)
-            for payload in clock_defaults.answers(session.state, pid, session.cards):
+            each = dummy.Tries(clock_defaults.answers(session.state, pid, session.cards))  # (-- gaps H (review 5 m1) -- a mending answer: next)
+            for payload in each:
                 try:
-                    await hub.perform(room, pid, payload)
-                except (ActionError, ValidationError):
+                    with answer_pages.automatic():  # -- gaps H (review 5 I1) -- the server's answer: a paged question isn't asked again for ever
+                        await hub.perform(room, pid, payload)
+                except (ActionError, ValidationError) as exc:
+                    each.refused(payload, exc)
                     continue
                 # the revision the table first shows this action at: every broadcast numbers its views room.revision + 1, and none
                 # has been sent since the action was applied

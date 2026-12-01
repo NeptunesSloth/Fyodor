@@ -124,9 +124,12 @@ def run(plan: Any,ctx: dict[str,Any],e: dict[str,Any]) -> bool:
         if count==0:
             return True
         context.bind_objects(plan,ctx,packets.bind(e,'_hand'),cards)
-        effects.decide(plan,player=player,kind='choose_cards',prompt=f'Choose {count} cards for the caster to look at',
+        # -- answer pages -- past what one answer names, a page at a time
+        from app.rules import answer_pages
+
+        answer_pages.pick(plan,player=player,prompt=f'Choose {count} cards for the caster to look at',
             options=[DecisionOption(id=cid,label=plan.state.cards[cid].name or 'Card',card_id=cid) for cid in cards],
-            min_choices=count,max_choices=count,
+            n=count,
             resume={'step':'exile_cast_extract45','stage':'owner','ctx':ctx,'e':e,'owner':player})
         return False
     if mode=='extract_cleanup':

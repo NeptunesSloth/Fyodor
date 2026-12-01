@@ -28,7 +28,12 @@ from typing import TYPE_CHECKING, Any
 
 from app.game.rules_state import DecisionOption
 from app.game.state import zone_key
-from app.rules import player_control, selectors, token_grammar
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    player_control,
+    selectors,
+    token_grammar,
+)
 from app.rules.plan import decide
 
 if TYPE_CHECKING:
@@ -119,7 +124,7 @@ def gifts(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     options = [DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in matching]
     pang = wave110i_cards.pang_options(plan, e, pid)  # -- cards (wave 110I) -- Panglacial Wurm: one extra option of this same decision (nothing extra shown to the others)
     bounds = {"pang_least": least, "pang_greatest": count} if pang else {}
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Search your library ({quantity} {e['label']}{names})",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Search your library ({quantity} {e['label']}{names})",
            options=[*options, *pang],
            min_choices=0 if pang else least, max_choices=count + bool(pang), resume={"step": "gifts_found", "ctx": ctx, "e": e, **bounds},
            decider=player_control.search_controller(plan, pid))  # (wave 18H) 723.2: Opposition Agent

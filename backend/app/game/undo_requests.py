@@ -50,11 +50,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-from app.game import out_of_game, undo_rights
+from app.game import cedh, out_of_game, undo_rights
 from app.game.actions import Action
 from app.game.control import is_controlled
 from app.game.errors import ActionError
 from app.game.history import History
+from app.game.rules_state import whole_decision
 from app.game.state import GameState
 from app.game.visibility import can_see, publicly_visible
 
@@ -194,7 +195,7 @@ def by_change(was: Before, state: GameState) -> Shown | None:
     """After an action: did a library card nobody was shown before come to be seen, or did a search or a look begin?"""
     found: set[Shown] = set()
     decision = state.rules.decision if state.rules is not None else None
-    if decision is not None and decision.id != was.decision and (kind := DECISION_KINDS.get((decision.resume or {}).get("step"))):
+    if decision is not None and decision.id != was.decision and (kind := DECISION_KINDS.get((whole_decision(decision).resume or {}).get("step"))):
         found.add(kind)
     seen = _seen_in_libraries(state)
     for cid in was.unseen:
@@ -274,6 +275,8 @@ def still_in(state: GameState) -> list[str]:
 def ask(session: GameSession, actor: str | None, *, host: bool, others: list[str] | None) -> str | None:
     """Why an undo by ``actor`` would ask the table now (the undo setting's refusal, or what the action showed), or None: a
     direct undo, nothing to undo, or no one to ask (``others``: who would approve, None at a hot-seat table)."""
+    if cedh.take_back_refusal(session.state) is not None:
+        return None  # -- cEDH match -- there is nothing to ask for: no undo at all
     target = undo_rights.entry(session.history, "undo")
     if actor is None or not others or target is None or out_of_game.history_refusal(session.state, actor, host=host) is not None:
         return None  # (-- out of the game (gaps5) -- a player who is out can't ask either: their undo is refused outright)
@@ -291,6 +294,8 @@ def pending(session: GameSession) -> UndoRequest | None:
 def request(session: GameSession, actor: str, *, host: bool, others: list[str] | None) -> UndoRequest:
     """``actor`` asks the table to undo the last action (when a direct undo would refuse or ask)."""
     state, history = session.state, session.history
+    if (no := cedh.take_back_refusal(state)) is not None:
+        raise ActionError(no)  # -- cEDH match -- before any other check
     if others is None:
         raise ActionError("At a hot-seat table, undo directly: there is no one else to ask.")
     if is_controlled(state, actor):

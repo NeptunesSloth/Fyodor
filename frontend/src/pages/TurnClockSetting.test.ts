@@ -39,6 +39,13 @@ describe("TurnClockSetting", () => {
     expect(sent[2]!.clock).toMatchObject({ bank_seconds: 2400 });
     expect(sent[3]!.clock).toMatchObject({ buffer_seconds: 45, bank_seconds: 900 });
   });
+  it("a cEDH match locks only the On box, and says why", () => {
+    const out = renderToStaticMarkup(createElement(TurnClockSetting, { value: { ...DEFAULT_CLOCK, on: true }, onChange: vi.fn(), locked: true }));
+    expect(out.match(/<input[^>]*type="checkbox"[^>]*>/)?.[0]).toContain('disabled=""');
+    expect(out.match(/<select[^>]*>/)?.[0]).not.toContain("disabled");
+    expect(out).toContain("it never concedes for anyone. Runs while rules automation is on. Part of the cEDH match.");
+    expect(html({ ...DEFAULT_CLOCK, on: true })).not.toContain("disabled");
+  });
   it("shows the hints", () => {
     expect(html({ ...DEFAULT_CLOCK, on: false })).toContain("Off: no clock.");
     expect(html({ ...DEFAULT_CLOCK, on: true })).toContain("it never concedes for anyone");

@@ -15,7 +15,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from app.game import dummy
-from app.game.rules_state import Decision, cancelable
+from app.game.rules_state import Decision, cancelable, whole_decision
 from app.game.state import CardInstance, GameState
 from app.game.turn_clock import waiting_on
 
@@ -60,9 +60,16 @@ def answers(state: GameState, pid: str, info: CardInfo | None) -> list[dict[str,
         return [{"type": "mulligan_bottom", "card_ids": hand}] if hand else []
     if key.startswith("p:"):
         return [{"type": "pass_priority"}]  # 117.3d: a player who takes no action passes (this priority only: no "until")
+    return decision_answers(state, pid, info)
+
+
+def decision_answers(state: GameState, pid: str, info: CardInfo | None) -> list[dict[str, Any]]:
+    """The clock's answers to the pending decision, which ``pid`` decides, whatever kind of seat they are (-- gaps E -- the test
+    opponent and the target dummy fall back on them when none of their own answers is accepted: app/game/bot.py, app/game/dummy.py)."""
     d = state.rules.decision if state.rules is not None else None
-    step = (d.resume or {}).get("step") if d is not None else None
-    if d is None or d.kind in TABLE_ONLY or step in TABLE_STEPS or _could_eliminate(d):
+    whole = whole_decision(d)  # (-- answer pages -- a page is read as the question it stands for: its step, its resume)
+    step = (whole.resume or {}).get("step") if d is not None else None
+    if d is None or d.kind in TABLE_ONLY or step in TABLE_STEPS or _could_eliminate(whole):
         return []
 
     def choose(ids: list[str]) -> dict[str, Any]:
@@ -86,12 +93,12 @@ def answers(state: GameState, pid: str, info: CardInfo | None) -> list[dict[str,
         out.append({"type": "declare_blockers", "blocks": []})  # 509.1a: "which creatures ..., if any, will block"
         # 509.1c: the fewest blocks that obey the requirements: each creature a requirement names blocks one attacker it can; then,
         # only if that is refused, one blocker per attacker (the dummy's chumps), and every creature that can ("all") last of all
-        if required := _required_blocks(d, state, info):
+        if required := required_blocks(d, state, info):
             out.append({"type": "declare_blockers", "blocks": required})
         for mode in ("chump", "all"):
             out += [b for b in dummy.answers(d, state=state, info=info, blocks=mode) if b.get("blocks")]
         return _tidy(out)
-    if _decline_harms(d):
+    if _decline_harms(whole):
         return []  # declining (not paying) would harm the player: the clock doesn't choose, the table does
     if d.kind == "confirm" and step in RULES_CONFIRMS:
         # 704.3 (state-based actions are performed), 510.2 (assigned combat damage is dealt), 603.3 (a triggered ability is put on the
@@ -293,7 +300,7 @@ def _could_eliminate(d: Decision) -> bool:
     return isinstance(ctx, dict) and '"lose_game"' in json.dumps(ctx.get("effects") or [], default=str)
 
 
-def _required_blocks(d: Decision, state: GameState, info: CardInfo | None) -> list[dict[str, str]]:
+def required_blocks(d: Decision, state: GameState, info: CardInfo | None) -> list[dict[str, str]]:
     """509.1c, as combat.block_requirements reads the requirements: each offered blocker with "blocks each combat if able" (must_block)
     blocks the first attacker it can; one told to block a given attacker (must_block_obj), or able to block a lure ("All creatures able
     to block ~ do so"), blocks that one. The engine judges the declaration (block_problem here only skips pairs it already refuses)."""

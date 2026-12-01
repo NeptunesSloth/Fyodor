@@ -28,6 +28,7 @@ from typing import Any
 from app.game.rules_state import DecisionOption, ObjectRef, StackEntry, remember_stack
 from app.game.state import ALL, STACK, zone_key
 from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
     block_effects,  # -- block effects (wave 30P) -- the object arguments of a block rule (a leaf module)
     block_events,  # -- block events (wave 53C) -- combat and attachment relations to a named creature (a leaf module)
     card_names,  # -- card names (wave 22B) -- 201.4
@@ -410,7 +411,20 @@ def _remember(plan: Plan, ctx: Context, e: dict[str, Any], cards: list[str]) -> 
     if not name:
         return []
     context.bind_objects(plan, ctx, name, cards)
+    if not cards and e.get("who") == "self" and (gone := _left_source_ref(plan, ctx)) is not None:
+        # -- vivi loops (finding 1) -- "put a +1/+1 counter on ~ and it deals 1 damage to each opponent" with ~ gone (blinked, bounced,
+        # dead): nothing gets the counter, but "it" still names ~, as it last existed (608.2h, 113.7a): the damage is dealt by it
+        context.refs(ctx)[name] = {"kind": "objects", "objects": [gone.model_dump(mode="json")]}
     return [r for r in (context.ref_of(plan, c) for c in cards) if r is not None]
+
+
+def _left_source_ref(plan: Plan, ctx: Context) -> ObjectRef | None:
+    """The source object of the resolving ability as it last existed, when it has left the battlefield (its last known information)."""
+    oid, cid = ctx.get("source_object"), ctx.get("source_card")
+    snap = plan.rules.lki.get(oid or "")
+    if not oid or not cid or snap is None or ((card := plan.state.cards.get(cid)) is not None and plan.oid(card) == oid):
+        return None
+    return ObjectRef(card=cid, object_id=oid, zone=snap.zone, snapshot=snap)
 
 
 def _moved(plan: Plan, ctx: Context, e: dict[str, Any], before: list[ObjectRef]) -> None:
@@ -1246,7 +1260,7 @@ def _look(plan: Plan, ctx: Context, e: dict[str, Any], where: str) -> bool:
     options = [DecisionOption(id=cid, label=plan.state.cards[cid].name or "Card", card_id=cid) for cid in top]
     verb = "Scry" if where == "bottom" else "Surveil"
     dest = "the bottom of your library" if where == "bottom" else "your graveyard"
-    decide(plan, player=pid, kind="choose_cards", prompt=f"{verb} {len(top)}: choose the cards to put into {dest} (the rest stay on top)",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{verb} {len(top)}: choose the cards to put into {dest} (the rest stay on top)",
            options=options, min_choices=0, max_choices=len(top),
            resume={"step": "look", "where": where, "cards": list(top), "ctx": ctx,
                    'looked_objects': {c: plan.oid(plan.state.cards[c]) for c in top}, **({'as_kept': e['as_kept']} if e.get('as_kept') else {})})
@@ -1448,7 +1462,7 @@ def proliferate(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if not options:
         emit(plan.state, "designation", counter="proliferate", player=ctx["controller"])  # -- trigger tail (wave 15B) --
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt="Proliferate: choose permanents and players",
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt="Proliferate: choose permanents and players",
            options=options, min_choices=0, max_choices=len(options), resume={"step": "proliferate", "ctx": ctx})
     return False
 
@@ -1546,9 +1560,12 @@ def return_yours(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if n == len(pool):
         _return_yours_to_hands(plan, ctx, e, pool, pid)
         return True
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Return {n} {e['what']}{'s' if n != 1 else ''} you control to hand",
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=pid, prompt=f"Return {n} {e['what']}{'s' if n != 1 else ''} you control to hand",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool],
-           min_choices=n, max_choices=n, resume={"step": "return_yours", "ctx": ctx, "e": e})
+           n=n, resume={"step": "return_yours", "ctx": ctx, "e": e})
     return False
 
 
@@ -1569,7 +1586,7 @@ def return_any(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     ctx["x"] = 0
     if not pool:
         return True
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Return any number of {e['land']}s you control to your hand",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Return any number of {e['land']}s you control to your hand",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool],
            min_choices=0, max_choices=len(pool), resume={"step": "return_any", "ctx": ctx})
     return False
@@ -1787,30 +1804,34 @@ def cascade_end(plan: Plan, ctx: Context, mv: int, missed: list[str], hit: str |
 
 def ripple_split(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """-- static_other sweep (wave 17C) -- 702.60a: of the revealed cards, those with the spell's name may be cast; the others go on the
-    bottom. Two or more copies revealed (a game with several of one card) is a choice this does not carry out: all stay on top."""
+    bottom. -- ripple copies -- two or more copies revealed (Thrumming Stone, a deck of Hare Apparent): each may be cast ("any of the revealed
+    cards"), one "cast it?" after the other (ripple_cast)."""
     from app.rules import characteristics as chars
 
     looked = ctx.get("looked") or []
     # -- granted casts (wave 29B) -- 201.2a: the same name is one name in common (a split card has two, 709.4a; a nameless face-down spell has none)
     spell_names = {n for n in e["name"].split(" // ") if n}
     same = [c for c in looked if spell_names & set(chars.of(plan.state.cards[c], plan.info).name.split(" // "))]
-    if len(same) > 1:
-        plan.note(f"Ripple: several cards named {e['name']} were revealed; cast them by hand and put the others on the bottom")
-        ctx["looked"] = []
-        return True
     ctx["ripple_same"] = same  # (-- free-cast cleanup (wave 30A) -- it stays among the looked cards: "all revealed cards not cast this way")
     return True
 
 
 def ripple_cast(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """702.60a: the revealed card with the spell's name may be cast without paying its mana cost. -- free-cast cleanup (wave 30A) -- A card not cast
-    (declined, can't be cast, cast cancelled) stays among the revealed cards, which ``rest_looked`` then puts on the bottom in the player's order."""
-    same = ctx.pop("ripple_same", None) or []
+    (declined, can't be cast, cast cancelled) stays among the revealed cards, which ``rest_looked`` then puts on the bottom in the player's order.
+    -- ripple copies -- "any of the revealed cards": with several, one is asked about now and this instruction comes again next for the others
+    (each its own cast as the ability resolves, 608.2g; each spell cast this way has ripple too and triggers as it is cast, 702.60b). A copy no
+    longer among the revealed cards (it left the library meanwhile) isn't asked about."""
+    pid = ctx["controller"]
+    same = [c for c in ctx.pop("ripple_same", None) or [] if c in plan.state.cards and plan.state.cards[c].zone == zone_key(pid, "library")]
     if not same:
         return True
+    if same[1:]:
+        ctx["ripple_same"] = same[1:]
+        ctx["effects"] = [*ctx["effects"][:ctx["next"]], e, *ctx["effects"][ctx["next"]:]]  # (as effects.repeat: the next instruction is this again)
     from app.rules import granted_casts  # -- granted casts (wave 29B) --
 
-    return granted_casts.ask(plan, ctx, player=ctx["controller"], cid=same[0], head="Ripple", no="Put it on the bottom", decline="ripple")
+    return granted_casts.ask(plan, ctx, player=pid, cid=same[0], head="Ripple", no="Put it on the bottom", decline="ripple")
 
 
 def unearth(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
@@ -2544,7 +2565,7 @@ def _ask_search(plan: Plan, ctx: Context, e: dict[str, Any], pid: str, part: int
     if part == 0 and not picked and "library" in zones and owner == pid and (pang := _wave110i_cards.pang_options(plan, e, pid)):  # -- cards (wave 110I) -- Panglacial Wurm: one extra option of this same decision
         pang_bounds = {"pang_least": least, "pang_greatest": greatest}  # (checked again in resume_search; no extra decision, so the others see the same pause with or without a Wurm)
         options, least, greatest = [*options, *pang], 0, greatest + 1
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Search {whose} {' and '.join(zones)} ({what})",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Search {whose} {' and '.join(zones)} ({what})",
            options=options, min_choices=least, max_choices=greatest,
            decider=search_group["decider"] if search_group is not None else _player_control.search_controller(plan, pid) if "library" in zones and owner == pid else None,  # (-- wave 18H -- 723.2: Opposition Agent; review 26A: only while they search their own library)
            resume={"step": "search", "ctx": ctx, "e": e, "part": part, "picked": picked, **pang_bounds})
@@ -2555,13 +2576,13 @@ _PLACES = {"hand": "into your hand", "battlefield": "onto the battlefield", "bat
            "graveyard": "into your graveyard"}
 
 
-def resume_search(plan: Plan, d: Any, chosen: list[str]) -> None:
-    ctx, e = d.resume["ctx"], d.resume["e"]
-    if _wave110i_cards.pang_resume(plan, d, chosen):  # -- cards (wave 110I) -- Panglacial Wurm
-        return
-    _wave110i_cards.pang_forced(d, chosen)
+def check_found_cards(plan: Plan, d: Any, chosen: list[str]) -> None:
+    """The cards a search finds, checked against the rules of the whole answer (608.2d). Each only grows harder with more cards, so it is
+    also checked on each page of a paged search (-- gaps F -- answer_pages.CHECKS): a page that breaks it is refused at once."""
+    e = d.resume["e"]
+    chosen = [c for c in chosen if c in plan.state.cards]  # (not Panglacial Wurm's option: wave110i_cards.pang_resume)
     if e.get("distinct_names"):  # -- refused zones/sized (wave 3R4) -- "… cards with different names" (201.2)
-        names = [(plan.state.cards[c].name or "").lower() for c in chosen if c in plan.state.cards]
+        names = [(plan.state.cards[c].name or "").lower() for c in chosen]
         if len(set(names)) != len(names):
             from app.game.errors import ActionError
 
@@ -2569,11 +2590,22 @@ def resume_search(plan: Plan, d: Any, chosen: list[str]) -> None:
     if e.get("total_mv") is not None:  # -- tutor (wave 20D) -- "creature cards with total mana value 6 or less" (Protean Hulk)
         from app.rules import characteristics as chars
 
-        if sum(chars.of(plan.state.cards[c], plan.info).mana_value for c in chosen if c in plan.state.cards) > e["total_mv"]:
+        if sum(chars.of(plan.state.cards[c], plan.info).mana_value for c in chosen) > e["total_mv"]:
             from app.game.errors import ActionError
 
             raise ActionError(f"The cards you find must have total mana value {e['total_mv']} or less")
     _recursion.check_found(plan, e, chosen)  # -- recursion & tutors (wave 4M) -- "… that share a land type"
+
+
+answer_pages.CHECKS["search"] = check_found_cards
+
+
+def resume_search(plan: Plan, d: Any, chosen: list[str]) -> None:
+    ctx, e = d.resume["ctx"], d.resume["e"]
+    if _wave110i_cards.pang_resume(plan, d, chosen):  # -- cards (wave 110I) -- Panglacial Wurm
+        return
+    _wave110i_cards.pang_forced(d, chosen)
+    check_found_cards(plan, d, chosen)
     if e.get("parts"):  # the next kind of card, or all the cards found
         chosen = [*d.resume.get("picked", []), *chosen]
         if d.resume.get("part", 0) + 1 < len(e["parts"]):
@@ -2770,7 +2802,7 @@ def _discard_next(plan: Plan, ctx: Context, want: int, players: list[str], picke
         if n == len(hand) and not upto:
             picked = [*picked, *hand]
             continue
-        decide(plan, player=pid, kind="choose_cards",
+        answer_pages.choose(plan, player=pid, kind="choose_cards",
                prompt=(f"Discard up to {n} cards" if upto else
                        f"{'Exile' if dest == 'exile' else 'Discard'} {n} card{'s' if n != 1 else ''}")  # (wave 11D: "exiles two cards from their hand")
                + (f" from your {src}" if dest == "exile" else ""),
@@ -2839,7 +2871,7 @@ def _sacrifice_next(plan: Plan, ctx: Context, key: str, want: int, players: list
         if n == len(mine) and not upto:
             picked = [*picked, *mine]
             continue
-        decide(plan, player=pid, kind="choose_cards", prompt=f"{'Exile' if exile else 'Sacrifice'} {'up to ' if upto else ''}{n}",
+        answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"{'Exile' if exile else 'Sacrifice'} {'up to ' if upto else ''}{n}",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Permanent", card_id=c) for c in mine],
                min_choices=0 if upto else n, max_choices=n,  # (-- triggers (wave 19B) -- "any number of": none is allowed)
                resume={"step": "sacrifice_choice", "ctx": ctx, "sel": key, "want": want, "rest": players[i + 1:],
@@ -3211,9 +3243,10 @@ def resume_order_library(plan: Plan, d: Any, chosen: list[str]) -> None:
             and plan.oid(plan.state.cards[c]) == r['looked_objects'].get(c) for c in chosen)
     if r.get("then_bottom"):
         bottom = r["then_bottom"]
-        decide(plan, player=pid, kind="order", prompt="Order the cards for the bottom of your library (first chosen ends up at the very bottom)",
+        from app.rules import answer_pages  # (-- answer pages --)
+
+        answer_pages.order(plan, player=pid, prompt="Order the cards for the bottom of your library (first chosen ends up at the very bottom)",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in bottom],
-               min_choices=len(bottom), max_choices=len(bottom),
                resume={"step": "order_library", "place": "bottom", "then_bottom": [], "ctx": r["ctx"]})
         return
     ctx = r["ctx"]
@@ -3398,7 +3431,7 @@ def pick_looked(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     if not choosers:
         return True
     prompt, display = _looked_shown(plan, ctx, e, choosers[0], looked, options, which)
-    decide(plan, player=choosers[0], kind="choose_cards", prompt=prompt or e.get("prompt") or "Choose from among them" + (f" (total mana value {e['total_mv']} or less)" if e.get("total_mv") is not None else ""),
+    answer_pages.choose(plan, player=choosers[0], kind="choose_cards", prompt=prompt or e.get("prompt") or "Choose from among them" + (f" (total mana value {e['total_mv']} or less)" if e.get("total_mv") is not None else ""),
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
            min_choices=least, max_choices=most, resume={"step": "pick_looked", "ctx": ctx, "e": e}, display=display)
     return False
@@ -3574,9 +3607,10 @@ def rest_looked(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
 def _ask_order(plan: Plan, ctx: Context, chooser: str, owner: str, cards: list[str], place: str) -> None:
     whose = "your library" if owner == chooser else f"{plan.name(owner)}'s library"
     end = "on top" if place == "top" else "at the very bottom"
-    decide(plan, player=chooser, kind="order", prompt=f"Order the cards for the {place} of {whose} (first chosen ends up {end})",
+    from app.rules import answer_pages  # (-- answer pages -- past what one answer names, a page at a time)
+
+    answer_pages.order(plan, player=chooser, prompt=f"Order the cards for the {place} of {whose} (first chosen ends up {end})",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards],
-           min_choices=len(cards), max_choices=len(cards),
            resume={"step": "order_library", "place": place, "then_bottom": [], "owner": owner, "ctx": ctx,
                    **({"looked_objects": {c: plan.oid(plan.state.cards[c]) for c in cards}}
                       if ctx.get("looked_objects") is not None else {})})
@@ -4531,7 +4565,7 @@ def _choose_next(plan: Plan, ctx: Context, e: dict[str, Any], players: list[Any]
             prompt += f" among {plan.name(plan.left(pid))}'s permanents"  # (wave 53D: the player to their left)
         if picked:
             prompt += f" — already chosen: {_labels(plan, picked)}"  # 101.4b: the earlier choices are known
-        decide(plan, player=by, kind="choose_cards", prompt=prompt,
+        answer_pages.choose(plan, player=by, kind="choose_cards", prompt=prompt,
                options=[DecisionOption(id=c, label=(plan.state.cards[c].name or "Permanent") + (f" ({_power_of(plan, c)})" if cap is not None else "")
                         + (f" — {plan.name(plan.state.cards[c].controller)}" if e.get("any") else ""), card_id=c) for c in mine],
                min_choices=0 if e.get("upto") or cap is not None or e.get("party") else n, max_choices=n,  # (wave 11D: "chooses up to two creatures they control")
@@ -4734,7 +4768,7 @@ def choose_from_hand(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
         return _after_hand_choice(plan, ctx, [])
     owners = sorted({plan.state.cards[c].owner for c in pool})
     whose = ", ".join(f"{plan.name(o)}'s hand" for o in owners) or "the revealed hand"
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Choose {most} ({e.get('label', 'card')}) from {whose}",
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Choose {most} ({e.get('label', 'card')}) from {whose}",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
            min_choices=least, max_choices=most, resume={"step": "choose_from_hand", "ctx": ctx, "e": e})
     return False
@@ -5445,7 +5479,7 @@ def return_choice(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     hidden = not e.get("who") and "hand" in selectors.from_key(e["sel"]).zones and bool(plan.state.zones.get(f"{pid}:hand"))
     if not hidden and (most == 0 or (least == most == len(pool))):
         return _return_cards(plan, ctx, e, pool[:most])
-    decide(plan, player=pid, kind="choose_cards",
+    answer_pages.choose(plan, player=pid, kind="choose_cards",
            prompt=f"Choose {'up to ' if e.get('upto') else ''}{max(most, 1) if hidden else most} ({e.get('label', 'card')})" + {"exile": " to exile", "choose": ""}.get(e["to"], " to return")
            + (f" with total mana value {e['total_mv']} or less" if e.get("total_mv") is not None else ""),
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool],
@@ -5462,7 +5496,10 @@ def _within_total(plan: Plan, e: dict[str, Any], cards: list[str]) -> None:
         raise ActionError(f"Those cards must have total mana value {e['total_mv']} or less")
 
 
-def resume_return_choice(plan: Plan, d: Any, chosen: list[str]) -> None:
+def _returned(plan: Plan, d: Any, chosen: list[str]) -> list[str]:
+    """The chosen cards a "return" choice returns, checked against the rules of the whole answer (608.2d): a total mana value, different
+    names or mana values. Each only grows harder with more cards, so it is also checked on each page of a paged choice (-- gaps F --
+    answer_pages.CHECKS)."""
     ctx, e = d.resume["ctx"], d.resume["e"]
     pool = set(_cards(plan, ctx, e["who"]) if e.get("who") else
                selectors.candidates(plan, selectors.from_key(e["sel"]), d.player if e.get("chooser") else ctx["controller"], ctx.get("source_card")))
@@ -5477,12 +5514,19 @@ def resume_return_choice(plan: Plan, d: Any, chosen: list[str]) -> None:
             from app.game.errors import ActionError
 
             raise ActionError(f"Choose cards with different {'names' if e['different'] == 'name' else 'mana values'}")
+    return cards
+
+
+def resume_return_choice(plan: Plan, d: Any, chosen: list[str]) -> None:
+    ctx, e = d.resume["ctx"], d.resume["e"]
+    cards = _returned(plan, d, chosen)
     if _return_cards(plan, ctx, e, cards):
         continue_effects(plan, ctx)
 
 
 PRIMITIVES["return_choice"] = return_choice
 RESUME["return_choice"] = resume_return_choice
+answer_pages.CHECKS["return_choice"] = _returned
 
 
 # -- control (wave 3K) -----------------------------------------------------------------------------------
@@ -5907,10 +5951,11 @@ def _finish_look45(plan: Plan, r: dict[str, Any], pid: str) -> None:
     if len(rest) > 1 or len(chosen) > 1 and r["where"] == "bottom":
         ordering = rest if len(rest) > 1 else chosen
         place = "top" if len(rest) > 1 else "bottom"
-        decide(plan, player=pid, kind="order",
+        from app.rules import answer_pages  # (-- answer pages --)
+
+        answer_pages.order(plan, player=pid,
                prompt=f"Order the cards for the {place} of your library (first chosen ends up on {'top' if place == 'top' else 'the bottom'})",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in ordering],
-               min_choices=len(ordering), max_choices=len(ordering),
                resume={"step": "order_library", "place": place, "then_bottom": chosen if place == "top" and len(chosen) > 1 else [],
                        "ctx": r["ctx"],
                        **({'as_kept': r['as_kept'], 'looked_objects': r['looked_objects']} if r.get('as_kept') and place == 'top' else {})})

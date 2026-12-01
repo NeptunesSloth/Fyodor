@@ -8,6 +8,7 @@ import type { CardData } from "../types/cards";
 import { addCounter, changeResource, send } from "./actions";
 import { BagGlyph, CloseGlyph, CounterChipIcon, DieIcon, SearchGlyph, type CounterKind } from "./bagIcons";
 import { BAG_DICE, CARD_COUNTERS, deckTokenIds, PLAYER_COUNTERS } from "./bags";
+import { bagNote } from "./cedh";
 import { keyLabel } from "./hotkeys";
 import { isOut } from "./outOfGame";
 import "./dice.css";
@@ -248,7 +249,7 @@ export function ExtrasBag({ me, anchor, onClose }: { me: string; anchor: string 
           </section>
         </div>
       </div>
-      <p className="extras-note">The bag never runs out. Each pull is a normal table action, so Ctrl+Z takes it back.</p>
+      <p className="extras-note">{bagNote(!!view.game.settings.cedh)}</p>
     </div>,
     document.body,
   );

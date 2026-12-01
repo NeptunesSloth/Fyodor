@@ -24,7 +24,6 @@ import pytest
 from app.cards.images import ImageStore
 from app.cards.importer import build_database
 from app.cards.repository import CardRepository
-from app.game.errors import ActionError
 from app.rules import coverage
 from tests.fixtures.cards import card, fixture_cards
 from tests.game_helpers import act
@@ -651,6 +650,8 @@ def test_brigid_adds_one_color_for_each_other_creature(cards):
 
 def test_brigid_with_no_other_creature_adds_no_mana(cards):
     s, brigid = brigid_with_others(cards, 0)
-    with pytest.raises(ActionError):
-        act(s, "p1", type="activate_ability", card_id=brigid.id, ability=0)  # X = 0: nothing to add (as Gaea's Cradle with no creature)
+    # X = 0 is legal (107.3, 605.3a: -- vivi loops (finding 6) --): the activation pays its cost and adds nothing
+    act(s, "p1", type="activate_ability", card_id=brigid.id, ability=0)
+    assert s.state.rules.decision is None and s.state.cards[brigid.id].tapped
+    assert held(s, "G") == 0 and held(s, "W") == 0
     check(s)

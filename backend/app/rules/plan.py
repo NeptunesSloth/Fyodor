@@ -68,11 +68,21 @@ class DepartureBefore(BaseModel):
 def scratch_copy(state: GameState) -> GameState:
     """An independent copy of the table for an intent to work on (what ``model_copy(deep=True)`` makes). -- big boards (playtest B3/B4) --
     a pickle round trip makes the same copy (every field, the private attributes, shared references kept shared) in about half the time
-    of a deep copy, which every intent paid in full: a table of 200 tokens holds a megabyte of rules state."""
+    of a deep copy, which every intent paid in full: a table of 200 tokens holds a megabyte of rules state.
+
+    -- gaps G2 (playtest 3a) -- the copy shares the log's entries (its own list, the same LogEntry objects): an intent only appends to the
+    log, and the one table action that changes an earlier entry (handlers/rules.rules_log, folding the lines a summary replaces) puts a
+    changed copy in its place instead of changing it. Pickling every entry of a long log (2,000 lines and their parts) was most of the
+    cost of an action late in a game or a long loop. The table itself is never changed: the copy is pickled from a shallow copy of it
+    whose log is empty."""
+    shell = state.model_copy()  # (its own field dict; the private attributes and every field value are the table's, pickled below)
+    shell.__dict__["log"] = []  # (through the field dict: the fields set are left as they were, as in the table)
     try:
-        return pickle.loads(pickle.dumps(state, protocol=pickle.HIGHEST_PROTOCOL))
+        copy = pickle.loads(pickle.dumps(shell, protocol=pickle.HIGHEST_PROTOCOL))
     except Exception:  # (anything a pickle can't carry: the deep copy, as before)
         return state.model_copy(deep=True)
+    copy.__dict__["log"] = list(state.log)
+    return copy
 
 class Plan:
     """A scratch copy of the table plus the table actions carried out on it so far."""
@@ -104,6 +114,13 @@ class Plan:
     stack_watch: bool = False
     force_spread: bool = False
     trigger_headroom: bool = False  # the step budget was raised once in this action for a big trigger batch (triggers.headroom)
+    # -- gaps F (review I1) -- this intent runs again because the whole answer of a paged question was refused once its last page was in
+    # (answer_pages.Refused): the refusal, said as the question is asked again from its first page
+    pages_refused: str | None = None
+    pages_whole: list[str] | None = None  # -- gaps G1 (review 4 M1) -- and the whole answer refused (kept with the question asked again)
+    # -- gaps J (review 7 m1) -- the seat that sent this intent, before 723.5 made ``actor`` the player it answers for (answer_pages._automatic
+    # judges who answers: a person making the target dummy's choices is not the server); None: ``actor`` itself
+    client: str | None = None
     delegated110d: str | dict[int, str] | None = None  # the target an opponent picked for a spell (wave 110D, delegated_target_announcements)
 
     def __init__(self, state: GameState, actor: str, info: CardInfo, rng: Any) -> None:
@@ -120,6 +137,7 @@ class Plan:
         self.probe_903: list[tuple[str, str]] | None = None  # a look ahead for 903.9b (replacements.ask_903_9b_first)
         # -- review (face-down ids) -- whether each card is face down in view (as the intent began, then after each of its moves)
         self.began: dict[str, bool] | None = {cid: down_public(c) for cid, c in self.state.cards.items()}
+        self.cards_at_start: frozenset[str] = frozenset(self.began)  # -- gaps G1 -- what was on the table as the intent began (engine.remember_intent)
         self.discarding = False  # -- optional replacements (wave 110C) -- an effect's discard move is being made
         self.cycling_card: str | None = None  # CR 702.29c: the card being discarded to pay cycling
         self.put_via: str | None = None  # -- trigger other (wave 51E) -- the object whose effect is putting cards onto the battlefield now (Entry.via)
@@ -182,6 +200,8 @@ class Plan:
 
         if len(self.steps) >= self.max_steps:
             raise ActionError("The rules engine stopped: too many steps for one action")
+        if payload.get("type") == "rules_mana" and payload.get("sacrifice") and "sacrifice_moved" not in payload:
+            return self._sacrifice_for_mana(payload, actor)
         from app.rules import (
             token_stacks,  # -- engine token stacks -- a stack changes only as N identical members (docs/TOKEN_STACKS.md)
         )
@@ -226,7 +246,7 @@ class Plan:
 
         payload = stickers101.prepare_move(self, payload)
         payment_card_facts.freeze_departures(self, payload)
-        action = A.parse_action(payload)
+        action = A.parse_action(payload, engine=True, objects=len(self.state.cards))  # (-- engine-sized steps -- bounded by the table)
         resolved = resolve(self.state, action, actor=actor or self.actor, cards=self.info, rng=self.rng, trusted=True, shuffle_retained=self.shuffle_retained)
         leaving = self._battlefield_lki(payload)
         # -- last cards (wave 110J) -- Titania's Song: the set its effect continues for
@@ -318,6 +338,22 @@ class Plan:
 
             clamp(self.state)
         return resolved
+
+    def _sacrifice_for_mana(self, payload: dict[str, Any], actor: str | None) -> A.Action:
+        """-- rakdos loops (finding 3) -- a card sacrificed to pay a mana ability's cost (605.3b, 602.2b → 601.2h) is put into its owner's
+        graveyard like any other: the zone-change replacements apply (614.1a: Yawgmoth's Will's "If a card would be put into your
+        graveyard from anywhere this turn, exile that card instead", Rest in Peace, unearth). The ``rules_mana`` step sacrifices it (the
+        sacrifice event, 701.21a) and the move step after it carries it, through replacements.replace_move as every move does. A token
+        (111.7) and a card no replacement applies to go on as before, in the one step."""
+        from app.rules import replacements
+
+        moved = [cid for cid in payload["sacrifice"] if (c := self.state.cards.get(cid)) is not None and not c.is_token
+                 and c.zone.endswith(":battlefield") and replacements.zone_candidates(self, c)]
+        done = self._do({**payload, "sacrifice_moved": moved}, actor=actor)
+        for owner in dict.fromkeys(self.state.cards[cid].owner for cid in moved):
+            self.do({"type": "move", "card_ids": [cid for cid in moved if self.state.cards[cid].owner == owner],
+                     "to": {"player": owner, "zone": "graveyard"}}, actor=actor)
+        return done
 
     def freeze_departures(self, card_ids: list[str]) -> DepartureBefore:
         """Capture native physical and layered facts before a simultaneous packet starts.
@@ -564,6 +600,17 @@ def decide(plan: Plan, *, player: str, kind: str, prompt: str, options: list[Dec
            blind: bool = False) -> None:
     from app.game.ops import shown  # (review 18F: a granter is read as its name)
 
+    if min_choices > A.MAX_OPTION_IDS:  # -- answerable decisions -- an answer names at most this many options: no answer could ever be accepted
+        # (no prompt text: the refusal reaches whoever acted, who may not be the decision's player)
+        raise ActionError(f"A choice this needs would take {min_choices} picks, more than one answer can name "
+                          f"({A.MAX_OPTION_IDS}). Pause automation and do it by hand with the table tools.")
+    from app.rules import answer_pages
+
+    if answer_pages.needs_pages(kind, options, max_choices):
+        # -- gaps E -- an "up to" question whose answer may need more than one answer can name: only answer_pages.choose may ask it
+        # (a page at a time); asked here, every pick past MAX_OPTION_IDS would be silently out of reach
+        raise ActionError(f"A choice this needs could take up to {max_choices} picks, more than one answer can name "
+                          f"({A.MAX_OPTION_IDS}). Pause automation and do it by hand with the table tools.")
     if source is None and isinstance(ctx := resume.get("ctx"), dict) and isinstance(sid := ctx.get("stack_id"), str):
         # -- second pass S5 -- a choice made while a spell or ability resolves (Delirium Skeins: "Discard three cards") is about that object,
         # still on the stack (608.2): the decision names it, so the prompt can show its card (display only)

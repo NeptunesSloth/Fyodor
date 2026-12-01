@@ -66,7 +66,11 @@ from typing import TYPE_CHECKING, Any
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption, PendingTrigger, RulesState, StackEntry, TargetRef
 from app.game.visibility import publicly_visible
-from app.rules import restrictions, selectors
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    restrictions,
+    selectors,
+)
 from app.rules.oracle import AbilityText
 from app.rules.plan import Plan, decide
 from app.rules.targets import label as target_label
@@ -608,7 +612,7 @@ def put_trigger(plan: Plan, t: PendingTrigger, picks: dict[str, Any] | None = No
             plan.note(f"{_name(plan, t)}: mode chosen at random — {_public_texts(plan, t.source_card, d, [pick])[0]}")
             return put_trigger(plan, t, {"modes": [pick], "targets": []})
         # -- end refused modal/conditional (wave 3R1) --
-        decide(plan, player=t.controller, kind="choose_cards",
+        answer_pages.choose(plan, player=t.controller, kind="choose_cards",
                prompt=f"{_name(plan, t)}: choose {_phrase(lo, hi, modal['memory'])}",
                options=[DecisionOption(id=f"{i}:0", label=modes[i]["text"][:120]) for i in allowed],
                min_choices=lo, max_choices=hi, resume={"step": "trigger_modes", "trigger": t.id}, source=card)

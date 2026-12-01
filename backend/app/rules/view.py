@@ -178,6 +178,11 @@ def _rules_view(state: GameState, viewer: str, info: CardInfo) -> dict[str, Any]
         else:
             out["hints"] = hints(state, seat, info)
             out["acting_as"] = seat if seat != viewer else None
+            if seat != viewer:  # -- rakdos loops (review) -- REPEAT acts for ``seat`` (723.5): the sequence it would repeat is that player's.
+                # Shown to their controller (723.4: what the controlled player may see, so may they); a decider who only makes one
+                # choice for them (blind, wave 110A) sees nothing of theirs: nothing to repeat
+                mine = controller_of(state, seat) == viewer and not (r.decision is not None and r.decision.blind)
+                out["repeatable"] = list(r.recent_labels.get(seat, [])) if mine and r.recent_turn == state.turn.number else []
     return out
 
 
@@ -394,13 +399,27 @@ def _hints(state: GameState, viewer: str, info: CardInfo) -> dict[str, Any]:
             playable.append(cid)
     out["playable_lands"] = playable
     out["activatable"] = activatable(state, viewer, info, announce=True)  # (soak: targets too)
+    from app.rules.layers import derive
+
     # -- ability menu -- the viewer's untapped permanents that can't use {T} abilities now (302.6 summoning sickness), so the card
     # menu can say why a {T} ability is greyed out. Public facts only: what entered or changed control this turn is on the table.
     out["summoning_sick"] = [cid for cid in state.zones.get(zone_key(viewer, "battlefield"), [])
                              if not state.cards[cid].tapped and state.cards[cid].controller == viewer
                              and summoning_sick(state, state.cards[cid])  # (cheap first: big boards)
-                             and not can_use_tap_abilities(state, state.cards[cid], chars.of(state.cards[cid], info), info)]
+                             # -- rakdos loops (finding 8) -- 302.6 reads the permanent as it is now (haste a copy effect or a grant gave it,
+                             # Twinflame / Molten Duplication's tokens): its derived characteristics, as mana_sources reads them
+                             and not can_use_tap_abilities(state, state.cards[cid], derive(state, state.cards[cid], chars.of(state.cards[cid], info), info),
+                                                           info)]
     out["castable"] = [cid for cid in candidates if castable(state, viewer, state.cards[cid], info, announce=True)]  # (soak: modes and targets too)
+    from app.rules.casting import cast_faces, kicked_only
+
+    # -- gaps F -- the half of a split card or an adventure that can be cast now (card id → its face indices: the table offers only those),
+    # and the cards only a kicked cast (a gift promised) of which has its targets (the table casts them kicked: CastSpell.kicker 1)
+    if faces := {cid: halves for cid in out["castable"] if (halves := cast_faces(state, viewer, state.cards[cid], info)) is not None}:
+        out["castable_faces"] = faces
+    if kicked := [cid for cid in out["castable"] if not chars.is_two_spell_card(state.cards[cid], info)
+                  and kicked_only(state, viewer, state.cards[cid], chars.as_cast(state.cards[cid], info, None), info)]:
+        out["kicked_only"] = kicked
     # -- exile markers -- which card exiled each exiled card this viewer may cast or play now ("Exiled with Ian Malcolm", 607.2a): the
     # source's name only, and only while the viewer can see the source (everyone saw it exile them); never its id
     if r is not None and r.exiled_with:

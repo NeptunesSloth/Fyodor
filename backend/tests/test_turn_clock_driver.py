@@ -539,3 +539,53 @@ def test_not_offered_on_hot_seat_or_practice_or_sandbox(cards, t):
     hub, room, _, _ = seated(plain)
     assert driver.view_fields(room) == {"clock": {"settings": ClockSettings().model_dump()}}
     assert asyncio.run(driver.tick(hub, room)) == []
+
+
+# -- gaps H (review 5 I1, m1) -- the clock's answers to a paged question: the answer a trial found to mend its last page is sent next, and the
+# clock (its actions marked as the server's, through the hub's worker thread) stops after answer_pages.AUTO_RESTARTS restarts ---------------------
+def _paged(s, monkeypatch, site, n):
+    from app.game.errors import ActionError
+    from app.game.rules_state import DecisionOption
+    from app.rules import answer_pages, engine
+    from app.rules.plan import Plan
+
+    def refusing(plan, d, chosen):
+        if site(chosen):
+            raise ActionError("Not that one")
+
+    monkeypatch.setitem(engine.RESUME, "gaps_h_clock", refusing)
+    plan = Plan(s.state, "p1", s.cards, None)
+    answer_pages.pick(plan, player="p1", prompt="Choose some", options=[DecisionOption(id=f"o{i}", label=f"Option {i}") for i in range(320)],
+                      n=n, resume={"step": "gaps_h_clock"})
+    s.state.rules.decision, s.state.rules.priority = plan.rules.decision, None
+
+
+def test_the_clock_sends_the_answer_that_mends_a_last_page(cards, t, monkeypatch):
+    s = clocked(build(cards))
+    _paged(s, monkeypatch, lambda chosen: "o319" not in chosen, 260)
+    hub, room, _, _ = seated(s)
+    s.clock.banks["p1"] = 0.0
+    for _ in range(4):
+        driver.poke(hub, room)
+        t[0] += 30
+        asyncio.run(driver.tick(hub, room))
+        if s.state.rules.decision is None:
+            break
+    assert s.state.rules.decision is None
+    replay_matches(s)
+
+
+def test_the_clock_stops_restarting_a_paged_question(cards, t, monkeypatch):
+    from app.rules import answer_pages
+
+    s = clocked(build(cards))
+    _paged(s, monkeypatch, lambda chosen: "o0" in chosen, 251)
+    hub, room, _, _ = seated(s)
+    s.clock.banks["p1"] = 0.0
+    for _ in range(30):
+        driver.poke(hub, room)
+        t[0] += 30
+        asyncio.run(driver.tick(hub, room))
+    d = s.state.rules.decision
+    assert d is not None and d.resume["request"]["restarts"] == answer_pages.AUTO_RESTARTS
+    replay_matches(s)

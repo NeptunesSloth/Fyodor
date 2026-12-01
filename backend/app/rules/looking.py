@@ -74,13 +74,13 @@ def resume_down_opponent(plan: Plan, d: Any, chosen: list[str]) -> None:
 
 
 def _down_separate(plan: Plan, ctx: dict[str, Any], e: dict[str, Any], opponent: str) -> bool:
-    from app.rules.effects import decide
 
     pid = ctx["controller"]
     cards = _down_cards(plan, ctx, e)
     separator = opponent if e["by"] == "opponent" else pid
     plan.do({"type": "look_top", "player": pid, "count": len(cards)}, actor=separator)  # 701.20e: shown to the separator alone
-    decide(plan, player=separator, kind="choose_cards",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=separator, kind="choose_cards",
            prompt=f"{ctx.get('name') or 'Piles'}: separate the cards into a face-down pile and a face-up pile — choose the cards of the "
                   "face-down pile (the others form the face-up pile; a pile may be empty)",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards],

@@ -26,10 +26,13 @@ from app.game import actions as A
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption, ObjectRef, PaymentRecord
 from app.game.state import CardInstance, zone_key
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    selectors,
+)
 from app.rules import costs as C
-from app.rules import selectors
 from app.rules.costs import AbilityCost, CostComponent
-from app.rules.plan import Plan, decide
+from app.rules.plan import Plan
 from app.rules.sba import power
 
 _VERBS = {C.SACRIFICE: "sacrifice", C.DISCARD: "discard", C.EXILE_FROM_GRAVEYARD: "exile",
@@ -606,7 +609,7 @@ def choose(plan: Plan, a: A.ActivateAbility | A.CastSpell | A.TurnFaceUp | A.Dec
             from app.rules import source_named_cost69
 
             verb = _VERBS.get(comp.kind, "use")
-            decide(plan, player=plan.actor, kind="choose_cards",
+            answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
                    prompt=f"{what}: choose {'up to ' if comp.up_to else ''}{need} to {verb} (“{comp.text}”), or "
                           + ("none to pay without" if comp.up_to else "none to cancel") + withheld(plan, comp, plan.actor, card),
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in usable],
@@ -641,7 +644,7 @@ def _choose_waterbend(plan: Plan, a: A.ActivateAbility | A.CastSpell | A.TurnFac
         return list(given)
     if not usable or comp.amount == 0:
         return []
-    decide(plan, player=plan.actor, kind="choose_cards",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
            prompt=f"{what}: tap up to {comp.amount} untapped {'creatures' if comp.text.startswith('Tapbend') else 'artifacts and creatures'} you control, each paying for {{1}} of “{comp.text}”"
                   " (none: pay with mana only)",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in usable],
@@ -673,7 +676,7 @@ def _choose_any(plan: Plan, a: A.ActivateAbility | A.CastSpell | A.TurnFaceUp | 
         raise ActionError(f"You can't pay “{comp.text}”")
     if not usable and comp.kind != "EXILE_FROM_HAND":
         return []
-    decide(plan, player=plan.actor, kind="choose_cards",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
            prompt=f"{what}: choose {'one or more' if comp.more else 'any number'} to {_VERBS.get(comp.kind, 'use')} (“{comp.text}”)"
                   + (f", each taking {{{comp.reduces}}} off the cost" if comp.reduces else "") + (", or none to cancel" if comp.more else ", or none"),
            options=[DecisionOption(id=t, label=label, card_id=cid) for t, (cid, label) in shown.items()],
@@ -703,7 +706,7 @@ def _choose_power(plan: Plan, a: A.ActivateAbility | A.CastSpell | A.TurnFaceUp 
     elif sum(max(0, power(plan.state.cards[c], plan.ch(plan.state.cards[c])) or 0) for c in options) < comp.amount:
         raise ActionError(f"You can't pay “{comp.text}”")  # 118.3
     else:
-        decide(plan, player=plan.actor, kind="choose_cards",
+        answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
                prompt=f"{what}: choose the creatures to tap (“{comp.text}”), or none to cancel",
                options=[DecisionOption(id=c, label=f"{plan.state.cards[c].name or 'Creature'} ({total([c])})", card_id=c) for c in options],
                min_choices=0, max_choices=len(options),
@@ -736,7 +739,7 @@ def _choose_craft(plan: Plan, a: A.ActivateAbility | A.CastSpell | A.TurnFaceUp 
     elif len(options) == comp.amount:
         chosen = options  # (no choice to make)
     else:
-        decide(plan, player=plan.actor, kind="choose_cards",
+        answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
                prompt=f"{what}: choose {'at least ' if comp.more else ''}{comp.amount} to exile (“{comp.text}”), or none to cancel",
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
                min_choices=0, max_choices=len(options) if comp.more else comp.amount,
@@ -774,7 +777,7 @@ def _choose_counters(plan: Plan, a: A.ActivateAbility | A.CastSpell | A.TurnFace
     elif len(set(tokens.values())) == 1 or (len(tokens) == need and (len(holders) == 1 or comp.among)):
         chosen = list(tokens)[:need]  # (one kind on one permanent, or exactly that many: no choice to make)
     else:
-        decide(plan, player=plan.actor, kind="choose_cards",
+        answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
                prompt=f"{what}: choose {need} counter{'s' if need != 1 else ''} to remove (“{comp.text}”), or none to cancel",
                options=[DecisionOption(id=t, label=f"{kind} counter on {plan.state.cards[cid].name or 'it'}", card_id=cid)
                         for t, (cid, kind) in tokens.items()],
@@ -1121,7 +1124,7 @@ def _choose_flexible(plan: Plan, a: A.ActivateAbility | A.CastSpell | A.TurnFace
     else:
         label = (lambda c: f"{plan.state.cards[c].name or 'Card'} (mana value {plan.ch(plan.state.cards[c]).mana_value:g})") \
             if comp.kind == C.COLLECT_EVIDENCE else (lambda c: plan.state.cards[c].name or "Card")
-        decide(plan, player=plan.actor, kind="choose_cards",
+        answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
                prompt=f"{what}: choose the cards for “{comp.text}”" + (
                    f" (total mana value exactly {max(0, x or 0)})" if comp.x and comp.text.startswith("Exile one or more")
                    else f" (total mana value {comp.amount} or more)" if comp.kind == C.COLLECT_EVIDENCE

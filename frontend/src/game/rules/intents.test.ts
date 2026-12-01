@@ -93,6 +93,44 @@ describe("automation intents", () => {
     expect(sent).toEqual([{ type: "cast_spell", card_id: "r1", kicker: 1 }]);
   });
 
+  it("greys the plain cast when only the kicked cast has its targets now (the hints' kicked_only, gaps F)", async () => {
+    const { useMenu } = await import("../../components/ContextMenu");
+    const base = view({ ...RULES, hints: { castable: ["r1"], kicked_only: ["r1"] } });
+    const v = { ...base, cards: { ...base.cards, r1: card("r1", "p1:hand", "rite") } } as unknown as GameView;
+    useGame.setState({ view: v });
+    expect(dropAsIntent(["r1"], { zone: "stack" })).toBe(true);
+    const rows = useMenu.getState().menu!.items as { label: string; disabled?: boolean }[];
+    expect(rows.map((r) => [r.label, !!r.disabled])).toEqual([["Cast without kicker", true], ["Cast with Kicker {5}", false]]);
+    const menu = rulesMenu(v.cards.r1!, v, "p1").filter((i): i is Exclude<MenuItem, "separator"> => i !== "separator");
+    expect(menu.find((i) => i.label === "Cast")?.disabled).toBe(true);
+    expect(menu.find((i) => i.label === "Cast with Kicker {5}")?.disabled).toBeFalsy();
+  });
+
+  it("casts a gift card with the gift promised when only that cast has its targets (Into the Flood Maw, gaps F)", () => {
+    useCardCache.setState({ cards: { ...useCardCache.getState().cards, maw: { id: "maw", name: "Into the Flood Maw", type_line: "Instant",
+      oracle_text: "Gift a tapped Fish (You may promise an opponent a gift as you cast this spell. If you do, they create a tapped 1/1 blue Fish creature token before its other effects.)\nReturn target creature an opponent controls to its owner's hand. If the gift was promised, instead return target nonland permanent an opponent controls to its owner's hand." } as CardData } });
+    const base = view({ ...RULES, hints: { castable: ["g1"], kicked_only: ["g1"] } });
+    const v = { ...base, cards: { ...base.cards, g1: card("g1", "p1:hand", "maw") } } as unknown as GameView;
+    const cast = rulesMenu(v.cards.g1!, v, "p1").find((i): i is Exclude<MenuItem, "separator"> => i !== "separator" && i.label.startsWith("Cast"))!;
+    expect(cast.label).toBe("Cast (with the gift promised)");
+    cast.onClick!();
+    expect(sent).toEqual([{ type: "cast_spell", card_id: "g1", optional_costs: ["g1:gift"] }]); // (702.174a: the gift is announced, not a kicker)
+  });
+
+  it.each([
+    ["bargain", "Bargain (You may sacrifice an artifact, enchantment, or token as you cast this spell.)\nTorch the Tower deals 2 damage to target creature or planeswalker. If this spell was bargained, instead it deals 3 damage to that permanent and you scry 1.", "Cast (bargained)", { optional_costs: ["g2:bargain"] }],
+    ["you may pay", "As an additional cost to cast this spell, you may pay {2}{R}.\nReturn target creature card from your graveyard to your hand. If the additional cost was paid, put that card onto the battlefield instead.", "Cast (paying {2}{R} more)", { kicker: 1 }],
+    ["another optional cost", "Offspring {2} (You may pay an additional {2} as you cast this spell. If you do, when this creature enters, create a 1/1 token copy of it.)\nFlying", "Cast (with its optional cost)", { kicker: 1 }],
+  ])("names a kicked-only card's Cast by its own optional cost, not a gift (%s, gaps G1 review 4 M2)", (_, oracle, label, pay) => {
+    useCardCache.setState({ cards: { ...useCardCache.getState().cards, opt: { id: "opt", name: "Optional", type_line: "Instant", oracle_text: oracle } as CardData } });
+    const base = view({ ...RULES, hints: { castable: ["g2"], kicked_only: ["g2"] } });
+    const v = { ...base, cards: { ...base.cards, g2: card("g2", "p1:hand", "opt") } } as unknown as GameView;
+    const cast = rulesMenu(v.cards.g2!, v, "p1").find((i): i is Exclude<MenuItem, "separator"> => i !== "separator" && i.label.startsWith("Cast"))!;
+    expect(cast.label).toBe(label);
+    cast.onClick!();
+    expect(sent).toEqual([{ type: "cast_spell", card_id: "g2", ...pay }]);
+  });
+
   it("opens the kicker chooser where the card was clicked or dropped (second pass S1)", async () => {
     const { useMenu } = await import("../../components/ContextMenu");
     const base = view({ ...RULES, hints: { castable: ["r1"] } });

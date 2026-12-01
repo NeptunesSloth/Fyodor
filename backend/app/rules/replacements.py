@@ -2176,9 +2176,17 @@ def ask_903_9b_first(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool
                        and f"{plan.oid(c)}>{dest}" not in r.answers_903_9b for dest in ("hand", "library"))]
     if not waiting:
         return False
+    if e.get("do") == "bounce":  # -- vivi loops (finding 3) -- it moves exactly the objects it names: none a commander, nothing to ask
+        from app.rules.effects import _cards  # (effects imports this module)
+
+        ids = {c.id for c in waiting}
+        if not any(cid in ids or plan.state.cards[cid].merged for cid in _cards(plan, ctx, e["who"]) if cid in plan.state.cards):
+            return False
+    from app.rules.plan import scratch_copy
+
     probe = Plan.__new__(Plan)
     probe.__dict__.update(plan.__dict__)
-    probe.state = plan.state.model_copy(deep=True)
+    probe.state = scratch_copy(plan.state)  # (the look ahead's own table: a copy, as each intent's; a deep copy cost twice as much)
     probe.steps = list(plan.steps)
     probe.rng = plan.rng  # (an entropy source: what is random is recorded as the steps, never replayed from it)
     probe.probe_903 = []

@@ -11,6 +11,14 @@ const BEAM = /^(.*): beam me up ((?:\{[^}]+\})+)$/;
 const twoSpells = (data?: { layout: string; faces: { name: string; mana_cost?: string | null }[] }): data is { layout: string; faces: { name: string; mana_cost?: string | null }[] } =>
   (data?.layout === "split" || data?.layout === "adventure") && data.faces.length === 2;
 
+/** -- gaps F -- may this half of a split card or adventure be cast now? The server names the castable halves (`castable_faces`); a card it
+ * lists as castable without them is castable either way. */
+export function castableFace(hints: { castable?: string[]; castable_faces?: Record<string, number[]> } | undefined, cardId: string, face: number): boolean {
+  if (!hints?.castable?.includes(cardId)) return false;
+  const faces = hints.castable_faces?.[cardId];
+  return faces ? faces.includes(face) : true;
+}
+
 /** -- Rooms (wave 18G) -- 709.5: a split card whose halves share one Room type line. */
 const isRoom = (data?: { layout: string; faces: { type_line?: string | null }[] }): data is { layout: string; faces: { name: string; mana_cost?: string | null; type_line?: string | null }[] } =>
   data?.layout === "split" && data.faces.length === 2 && data.faces.every((f) => /\bRoom\b/.test(f.type_line ?? ""));
@@ -37,7 +45,7 @@ export function faceChoices(card: GameCard, view: GameView, more: { cast?: { ask
   if (isRoom(room)) return room.faces.map((f, i) => ({ label: `Cast ${named(f)}`, onClick: cast(i) }));
   // -- pod audit -- 709.3: which half is chosen before the spell is cast (Revival // Revenge, Bonecrusher Giant // Stomp); the hint counts either half
   const halves = data();
-  if (twoSpells(halves)) return halves.faces.map((f, i) => ({ label: `Cast ${named(f)}`, disabled: !hints?.castable?.includes(card.id), onClick: cast(i) }));
+  if (twoSpells(halves)) return halves.faces.map((f, i) => ({ label: `Cast ${named(f)}`, disabled: !castableFace(hints, card.id, i), onClick: cast(i) }));
   // (the hints read only the face showing: its spell row is greyed as the plain Cast row was; the other face and a land face are left to
   // the server, which says why if it refuses)
   const showing = card.face ?? 0;
@@ -99,7 +107,16 @@ export function rulesMenu(card: GameCard, view: GameView, me: string): MenuItem[
   } else if (mine && elsewhere && isLand(card.id, view) && hints.playable_lands?.includes(card.id)) {
     items.push({ label: `Play land from ${zone}`, onClick: () => void send({ type: "play_land", card_id: card.id }) });
   } else if (mine && (zone === "hand" || zone === "command")) {
-    items.push({ label: "Cast", disabled: !hints.castable?.includes(card.id), onClick: () => void send({ type: "cast_spell", card_id: card.id }) });
+    // -- gaps F -- only the kicked cast has its targets now (601.2c): a kicker card's plain Cast is greyed (its "Cast with Kicker" rows cast
+    // it); any other card's Cast pays its optional cost, named for what it is and announced as the server takes it (-- gaps G1 --: a gift
+    // promised or a bargain as an optional cost, CastSpell.optional_costs; "you may pay {…}" and the rest as a kicker, CastSpell.kicker 1)
+    const kickedOnly = !!hints.kicked_only?.includes(card.id);
+    if (kickedOnly && !kickerLine(oracle)) {
+      const how = optionalCast(oracle, card.id);
+      items.push({ label: how.label, onClick: () => void send({ type: "cast_spell", card_id: card.id, ...how.pay }) });
+    } else {
+      items.push({ label: "Cast", disabled: !hints.castable?.includes(card.id) || kickedOnly, onClick: () => void send({ type: "cast_spell", card_id: card.id }) });
+    }
   } else if (mine && elsewhere && hints.castable?.includes(card.id)) {
     // 702.127a: the aftermath half of a split card is cast from the graveyard, as that half (face 1).
     const aftermath = zone === "graveyard" && data?.faces?.[1] && /^aftermath\b/im.test(data.faces[1].oracle_text ?? "");
@@ -367,4 +384,15 @@ export function rulesMenu(card: GameCard, view: GameView, me: string): MenuItem[
     });
   }
   return items.length ? [...items, "separator" as const] : [];
+}
+
+/** -- gaps G1 (review 4 M2) -- the Cast row of a card only whose kicked cast has its targets now, when that "kicker" isn't a Kicker line:
+ * the optional cost it pays, from the card's own text, and how the cast announces it: a gift (702.174a) or a bargain (702.166a) is an
+ * optional cost the server names `<card>:gift` / `<card>:bargain`; "you may pay {…}" as an additional cost (601.2b) and the rest are read
+ * as its kicker. */
+export function optionalCast(oracle: string, cardId: string): { label: string; pay: { kicker?: number; optional_costs?: string[] } } {
+  if (/^gift /im.test(oracle)) return { label: "Cast (with the gift promised)", pay: { optional_costs: [`${cardId}:gift`] } };
+  if (/^bargain\b/im.test(oracle)) return { label: "Cast (bargained)", pay: { optional_costs: [`${cardId}:bargain`] } };
+  const extra = /^as an additional cost to cast this spell, you may pay ((?:\{[^}]+\})+)/im.exec(oracle);
+  return { label: extra ? `Cast (paying ${extra[1]} more)` : "Cast (with its optional cost)", pay: { kicker: 1 } };
 }

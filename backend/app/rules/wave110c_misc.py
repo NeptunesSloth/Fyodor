@@ -347,7 +347,6 @@ def resume_evidence_x(plan: Plan, d: Any, chosen: list[str]) -> None:
     from app.game.errors import ActionError
     from app.game.rules_state import DecisionOption, emit
     from app.rules import effects, optional_payment, paid_x
-    from app.rules.plan import decide
 
     ctx, e = d.resume["ctx"], d.resume["e"]
     pid = ctx["controller"]
@@ -372,7 +371,8 @@ def resume_evidence_x(plan: Plan, d: Any, chosen: list[str]) -> None:
         effects.continue_effects(plan, ctx)
         return
     gy = list(plan.state.zones.get(f"{pid}:graveyard", []))
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Exile cards with total mana value {x} or more from your graveyard",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=f"Exile cards with total mana value {x} or more from your graveyard",
            options=[DecisionOption(id=c, label=f"{plan.state.cards[c].name or 'Card'} (mana value {plan.ch(plan.state.cards[c]).mana_value:g})", card_id=c) for c in gy],
            min_choices=1, max_choices=len(gy), resume={"step": "evidence_x110c", "ctx": ctx, "e": e, "x": x, "cards": gy},
            source=plan.state.cards.get(ctx.get("source_card") or ""))

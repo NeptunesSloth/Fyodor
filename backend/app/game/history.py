@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import Any
 
 from app.game import engine
-from app.game.actions import ACTION_ADAPTER, Action
+from app.game.actions import Action, parse_recorded
 from app.game.errors import ActionError
 from app.game.state import GameState
 
@@ -129,10 +129,13 @@ class History:
         }
 
     @classmethod
-    def from_dict(cls, data: dict[str, Any], *, limit: int = 500) -> History:
+    def from_dict(cls, data: dict[str, Any], *, limit: int = 500, objects: int = 0) -> History:
+        """``objects``: the objects on the table this history leads to (a save's own table), which with the base table's bounds what the
+        server filled into a recorded action (``parse_recorded``)."""
         base = GameState.model_validate(data["base"])
         history = cls(base, limit=limit)
-        history.actions = [ACTION_ADAPTER.validate_python(a) for a in data.get("actions", [])]
+        objects = max(objects, len(base.cards))
+        history.actions = [parse_recorded(a, objects=objects) for a in data.get("actions", [])]  # (-- engine-sized recorded fields --)
         history.cursor = max(0, min(int(data.get("cursor", len(history.actions))), len(history.actions)))
         # Rebuild snapshots lazily by replaying once.
         state = GameState.model_validate(history.base)
@@ -140,4 +143,9 @@ class History:
             engine.apply(state, action)
             if i % SNAPSHOT_EVERY == 0:
                 history.snapshots[i] = state.model_dump(mode="json")
+        # -- gaps G2 (playtest 3c) -- and the table the replay ends on, when that is where the save stood: loading a save asks for exactly
+        # that table next (saves.load_payload: state_at(cursor), compared with the saved table), which replayed every action since the
+        # last snapshot a second time (a whole Repeat of hundreds of iterations, when fewer than SNAPSHOT_EVERY actions were recorded).
+        if history.actions and history.cursor == len(history.actions) and history.cursor not in history.snapshots:
+            history.snapshots[history.cursor] = state.model_dump(mode="json")
         return history

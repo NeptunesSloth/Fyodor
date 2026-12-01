@@ -134,9 +134,11 @@ def recipe(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
                 plan.do({'type': 'move', 'card_ids': cards, 'to': {'player': me, 'zone': 'graveyard'}, 'index': 0}, actor=me)
             steps = [{'do': 'choose_value', 'who': 'you', 'what': 'opponent', 'as': 'r41_survivors_opponent'}, _step('survivors_pick')]
         elif len(cards) > 1:
-            decide(plan, player=me, kind='order', prompt='Order your graveyard (first chosen on top)',
+            from app.rules import answer_pages  # (-- answer pages --)
+
+            answer_pages.order(plan, player=me, prompt='Order your graveyard (first chosen on top)',
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or 'Card', card_id=c) for c in reversed(cards)],
-                   min_choices=len(cards), max_choices=len(cards), resume={'step': 'r41_grave_order', 'ctx': ctx, 'cards': cards})
+                   resume={'step': 'r41_grave_order', 'ctx': ctx, 'cards': cards})
             return False
     elif kind == 'survivors_pick':
         players = context.players(plan, ctx, 'r41_survivors_opponent')
@@ -258,9 +260,8 @@ def recipe(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
             steps = [{'do': 'optional_payment', 'who': 'ref:r41_bully_payer', 'cost': 'Have ~ deal 4 damage to you', 'bind': 'r41_bully_paid'}, _step('bully_verdict')]
         else:
             steps = _native('~ gets +2/+2 until end of turn.')
-    elif kind == 'bully_verdict':
-        if not conditions.holds(plan, ctx, {'succeeded': 'r41_bully_paid'}):
-            steps = [_step('bully_offer')]
+    elif kind == 'bully_verdict' and not conditions.holds(plan, ctx, {'succeeded': 'r41_bully_paid'}):
+        steps = [_step('bully_offer')]
     coin_recipes.insert(ctx, steps)
     return True
 

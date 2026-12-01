@@ -7,7 +7,10 @@ from typing import Any, TypedDict
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption
 from app.game.state import zone_key
-from app.rules.plan import Plan, decide
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
+from app.rules.plan import Plan
 
 
 class LookRound(TypedDict):
@@ -63,7 +66,7 @@ def advance(plan: Plan, ctx: dict[str, Any], state: LookRound) -> bool:
         cards = state['looked'][pid]
         options = [c for c in cards if looking.kinds_of(plan, pid, c, state['sels'])]
         # Even no matches gives the private chooser a choice; observers cannot infer the matches.
-        decide(plan, player=pid, kind='choose_cards', prompt='Choose cards to reveal and put into your hand (up to one of each kind)',
+        answer_pages.choose(plan, player=pid, kind='choose_cards', prompt='Choose cards to reveal and put into your hand (up to one of each kind)',
                options=[DecisionOption(id=c, label=plan.state.cards[c].name or 'Card', card_id=c) for c in options],
                min_choices=0, max_choices=min(len(state['sels']), len(options)),
                resume={'step': 'multiplayer_look', 'ctx': ctx, 'state': state})

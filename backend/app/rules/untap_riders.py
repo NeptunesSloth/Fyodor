@@ -91,7 +91,6 @@ def untap_choice(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     from app.game.rules_state import DecisionOption
     from app.rules import selectors
     from app.rules.effects import _players
-    from app.rules.plan import decide
 
     chosen_by = _players(plan, ctx, e["who"]) if e.get("who") else [ctx["controller"]]  # (wave 25B: "that player untaps …")
     if not chosen_by:
@@ -109,7 +108,8 @@ def untap_choice(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     if n <= 0:
         return True
     noun = {"land": "lands", "permanent": "permanents"}.get(e.get("kind", "land"), "creatures")
-    decide(plan, player=you, kind="choose_cards",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=you, kind="choose_cards",
            prompt=f"{ctx.get('name', '') or 'Untap'}: untap " + (f"{n} {noun[:-1]}" if e.get("exact") else f"up to {e['n']} {noun}"),
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or noun[:-1].title(), card_id=c) for c in found],
            min_choices=n if e.get("exact") else 0, max_choices=n, resume={"step": "untap_choice", "ctx": ctx, "e": e, "chooser": you})

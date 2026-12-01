@@ -306,6 +306,12 @@ export function dialState(view: GameView, me: string): { auto: boolean; watching
 }
 
 /** -- playtest (nov 17) -- the dial's line while the server works out a long chain (the Resolving plaque shows the count). */
+/** Is the open decision mine to answer: my own, or (723.5: controlling another player, Mindslaver / the test opponent) the player I act for. */
+export function decidingFor(rules: { decision?: { player: string } | null; acting_as?: string | null }, me: string): boolean {
+  const who = rules.decision?.player;
+  return !!who && (who === me || (!!rules.acting_as && who === rules.acting_as));
+}
+
 export function resolvingStatus(left: number): string {
   return left > 0 ? "Resolving the chain: wait" : "Resolving: almost done";
 }
@@ -341,7 +347,7 @@ export function TurnDial() {
   const topName = top && "name" in top ? top.name : "the top of the stack";
   const verb = stack ? resolveVerb(view, me) : NEXT_VERB[step] ?? "Next"; // (-- smart resolve -- "Resolve 6 triggers")
   // passing is refused while my own decision is open: grey the buttons out instead of erroring
-  const deciding = auto && rules!.decision?.player === me;
+  const deciding = auto && decidingFor(rules!, me);
   // -- resolving progress -- a long chain is being worked out: another pass would only wait behind it (and pass again after it)
   const busy = resolving != null;
   const blocked = deciding ? "Answer your decision first" : busy ? "Resolving… wait for the chain to finish" : undefined;
@@ -411,6 +417,8 @@ export function TurnDial() {
             </div>
           </>
         )}
+        {/* a loop of answers (Dualcaster Mage + Twinflame) is repeated from its question: REPEAT while you decide */}
+        {deciding && !over && <div className="td-more"><RepeatButton view={view} me={me} disabled={busy} /></div>}
         {auto && !mine && !watching && !out && !over && <ResponseCallButton view={view} me={me} />}
         {!auto && !watching && !out && (
           <>
@@ -875,6 +883,41 @@ function NumberChoice({ d }: { d: DecisionView }) {
   );
 }
 
+/** -- vivi loops (finding 6) -- "X mana in any combination of {U} and/or {R}" (Vivi Ornitier): the server sends the split (how many of the
+ * first color picks the option; the rest is the second). None for any other choice. */
+export interface ManaSplit { colors: [string, string]; total: number; ids: string[] }
+export function manaSplit(display: DecisionView["display"]): ManaSplit | null {
+  if (!display || display.kind !== "mana_split") return null;
+  const colors = display.colors as unknown, ids = display.ids as unknown, total = display.total as unknown;
+  if (!Array.isArray(colors) || colors.length !== 2 || !Array.isArray(ids) || typeof total !== "number" || ids.length !== total + 1) return null;
+  return { colors: [String(colors[0]), String(colors[1])], total, ids: ids.map(String) };
+}
+/** The option for ``first`` mana of the first color (clamped to 0…total). */
+export function splitOption(split: ManaSplit, first: number): string {
+  const n = Math.max(0, Math.min(split.total, Math.floor(first) || 0));
+  return split.ids[n]!;
+}
+
+function ManaSplitChoice({ d, split }: { d: DecisionView; split: ManaSplit }) {
+  const [a, b] = split.colors;
+  const [n, setN] = useState(split.total);
+  const first = Math.max(0, Math.min(split.total, Math.floor(n) || 0));
+  return (
+    <div className="decision-options" data-testid="mana-split">
+      <label className="decision-seen">
+        How many <ManaText text={`{${a}}`} /> (the rest <ManaText text={`{${b}}`} />)?{" "}
+        <input className="decision-name count-input" data-testid="mana-split-input" type="number" min={0} max={split.total} step={1} autoFocus
+          value={n} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setN(Number(e.target.value))}
+          onKeyDown={(e) => { if (e.key === "Enter") void choose(d.id, [splitOption(split, n)]); }} />
+      </label>
+      <button className="tt-btn brass" data-testid="mana-split-done" onClick={() => void choose(d.id, [splitOption(split, n)])}>
+        Add <ManaText text={`${first} {${a}} + ${split.total - first} {${b}}`} />
+      </button>
+      {d.cancelable && <button className="tt-btn" data-testid="mana-split-cancel" onClick={() => void choose(d.id, ["cancel"])}>Cancel</button>}
+    </div>
+  );
+}
+
 /** -- playtest (nov 17) -- the list form of a one-click choice: digit `key` picks the option at that place (1–9, 0 for the tenth), or
  * null (not a digit). The camera's player keys 2–6 moved the view instead. */
 export function digitPick(key: string): number | null {
@@ -936,6 +979,7 @@ function DecisionBody({ d, view }: { d: DecisionView; view: GameView }) {
   if (d.kind === "declare_blockers") return <DeclareBlockers d={d} />;
   if (d.kind === "choose_one" && options[0]?.id === NAME_OPTION) return <CardNameChoice d={d} view={view} />;
   if (d.kind === "choose_one" && options[0]?.id === NUMBER_OPTION) return <NumberChoice d={d} />;
+  if (d.kind === "choose_one" && manaSplit(d.display)) return <ManaSplitChoice d={d} split={manaSplit(d.display)!} />;
   if (d.kind === "choose_one" || d.kind === "confirm" || d.kind === "manual_resolution") {
     return (
       <div className="decision-options" {...sentences}>

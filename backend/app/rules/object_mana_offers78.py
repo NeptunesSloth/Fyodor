@@ -7,7 +7,10 @@ from pydantic import BaseModel
 
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption, ObjectRef
-from app.rules.plan import Plan, decide
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
+from app.rules.plan import Plan
 
 
 class Offer(BaseModel):
@@ -67,7 +70,7 @@ def _ask(plan: Plan, ctx: dict[str, Any], mode: str, rows: list[Offer], remainin
         return True
     player = remaining[0]
     cost = {'spirits': '{3}', 'attackers': '{2}{R}', 'stack': '{4}'}[mode]
-    decide(plan, player=player, kind='choose_cards', prompt=f"{ctx.get('name') or 'The ability'}: choose objects to pay {cost} for each",
+    answer_pages.choose(plan, player=player, kind='choose_cards', prompt=f"{ctx.get('name') or 'The ability'}: choose objects to pay {cost} for each",
            options=[DecisionOption(id=r.object.card, label=r.name, card_id=r.object.card) for r in rows if r.payer == player],
            min_choices=0, max_choices=sum(r.payer == player for r in rows),
            resume={'step': 'object_mana_offers78', 'ctx': ctx, 'mode': mode,

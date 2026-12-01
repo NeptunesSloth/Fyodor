@@ -119,10 +119,41 @@ def once(state: GameState, info: CardInfo | None, key: Any, compute: Callable[[]
 def once_viewing(state: GameState, info: CardInfo | None, key: Any, compute: Callable[[], T]) -> T:
     """-- late-game speed -- ``once``, only in a pass over a table no Plan owns (``scope``: a view, its hints, a bot's look at the table),
     which nothing changes while it is open; in a Plan's kept pass (a table carried out step by step) it is worked out every time, as
-    before. For answers read from more of the rules state than a kept pass compares."""
-    if _owned(state) is not None:
-        return compute()
+    before (except inside ``frozen``). For answers read from more of the rules state than a kept pass compares."""
+    if (owned := _owned(state)) is not None:
+        held: dict[Any, Any] | None = getattr(_FROZEN, "cache", None)
+        from app.rules.layers import quiet, settled  # (layers imports this module)
+
+        # (kept only for the table as it is with nothing part-way, as ``once``: never a key worked out mid-derivation)
+        if held is None or getattr(_FROZEN, "state", None) is not state or getattr(_FROZEN, "info", None) is not info \
+                or getattr(_FROZEN, "writes", None) != getattr(owned[1], "writes", 0) or not (settled() or quiet(state, info)):
+            return compute()
+        if key not in held:
+            held[key] = compute()
+        return held[key]
     return once(state, info, key, compute)
+
+
+_FROZEN = threading.local()
+
+
+@contextmanager
+def frozen(state: GameState, info: CardInfo) -> Iterator[None]:
+    """-- vivi loops (finding 2) -- a block that only reads a Plan's table (``casting.mana_sources``: every permanent's mana abilities):
+    ``once_viewing`` answers are kept for its length, as in a view's pass, while the plan carries out no table action (its ``writes``
+    count, as ``card_fact``). One Treasure's mana abilities read every mana replacement on the battlefield: with 150 Treasures, the
+    battlefield was read 150 times for one payment. Nested blocks keep the outer one's answers."""
+    if getattr(_FROZEN, "cache", None) is not None and getattr(_FROZEN, "state", None) is state:
+        yield
+        return
+    owned = _owned(state)
+    saved = (getattr(_FROZEN, "cache", None), getattr(_FROZEN, "state", None), getattr(_FROZEN, "info", None), getattr(_FROZEN, "writes", None))
+    _FROZEN.cache, _FROZEN.state, _FROZEN.info = {}, state, info
+    _FROZEN.writes = getattr(owned[1], "writes", 0) if owned is not None else None
+    try:
+        yield
+    finally:
+        _FROZEN.cache, _FROZEN.state, _FROZEN.info, _FROZEN.writes = saved
 
 
 def card_fact(state: GameState, key: str, compute: Callable[[], T]) -> T | None:
@@ -239,8 +270,20 @@ WATCHED = frozenset({"events", "lki", "stack", "stack_lki", "controlled_since", 
                      # the bookkeeping each step or trigger moves on (a kept pass that never read it outlives it: a batch of 80
                      # landfall triggers derived the board once more per trigger only because the trigger collector had looked)
                      "batch", "trigger_batch", "once_per_turn", "lands_played", "draws_turn", "recent", "recent_labels", "recent_turn",
-                     "actions", "last_actor"})
-WATCHED_LOG = frozenset({"facts", "entered"})  # fields of TurnLog (both RulesState.turn_log and .last_turn_log: one key for the two)
+                     "actions", "last_actor",
+                     # -- gaps G2 (review 5 m3) -- two more such stamps: the objects each recent intent made (engine.remember_intent, read
+                     # only by Repeat's stand-ins) and the players whose pass was taken for them (response_call), which the end of an
+                     # intent and each pass change after the checks that kept a pass: every intent derived the board once more
+                     "recent_born", "auto_passed",
+                     # -- gaps G2 (playtest 3f) -- and the per-object records that grow with every object a loop makes in one turn
+                     # (Worldgorger Dragon + Animate Dead: a new dragon and aura each pass), which few kept answers read: compared
+                     # whole, each made every check of a long loop slower than the one before
+                     "last_attached_hosts", "crafted_materials", "noted_mana", "exiled_with", "entry_life_origins", "aura_links",
+                     # -- vivi loops (finding 3) -- and every spell's payment record (one more each cast: 92% of the comparison after 30
+                     # Hullbreaker Horror loops), read by few kept answers ("if mana from a Treasure was spent")
+                     "payments"})
+WATCHED_LOG = frozenset({"facts", "entered",  # fields of TurnLog (both RulesState.turn_log and .last_turn_log: one key for the two)
+                         "left", "entered_graveyard", "left_graveyard", "left_graveyard_creature110o", "casts"})  # (gaps G2: as above)
 _INCLUDE: dict[str, Any] = {**{name: {name} for name in WATCHED},
                             **{f"log.{name}": {"turn_log": {name}, "last_turn_log": {name}} for name in WATCHED_LOG}}
 # what ``Plan._mark`` leaves out of the rules state for them (``exclude`` of pydantic's serialiser)

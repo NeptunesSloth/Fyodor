@@ -21,6 +21,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.game import actions as A
+from app.game.actions import MAX_OPTION_IDS
 from app.game.rules_state import ControlMark, Decision, DecisionOption, ReconcileItem, TurnCount
 from app.game.state import COMBAT_PHASES, PHASES, GameState, zone_key
 from app.rules.characteristics import CardInfo
@@ -65,14 +66,53 @@ def reconcile(plan: Plan, *, fresh: bool) -> None:
     questions = _questions(plan, unknown_history=unknown_history)
     r.reconcile = [item for item, _ in questions]
     if questions:
-        options = [o for _, opts in questions for o in opts]
-        n = len(questions)
-        decide(plan, player=plan.turn_player, kind="reconcile",
-               prompt=f"Automation needs {n} answer{'s' if n != 1 else ''} it can't work out from the table",
-               options=options, min_choices=n, max_choices=n, resume={"step": "reconcile"})
+        _ask(plan, questions)
     elif r.decision is None and (r.priority is None or r.priority not in plan.live()):
         r.priority = plan.active
     plan.note("Automation reconciled with the table" + (f": {len(questions)} to confirm" if questions else ""))
+
+
+def _ask(plan: Plan, questions: list[tuple[ReconcileItem, list[DecisionOption]]]) -> None:
+    """The questions still open, one answer each. -- gaps G1 -- an answer names at most MAX_OPTION_IDS options (``Choose.option_ids``):
+    past that many questions (automation turned on with 300 creatures on the table), the first MAX_OPTION_IDS are asked now and the rest
+    next (``resume_reconcile``); each answer stands on its own, so a page's answers are taken in as it is answered. The list stays in
+    ``RulesState.reconcile`` (saved with the table), the questions not answered yet."""
+    n, page = len(questions), questions[:MAX_OPTION_IDS]
+    more = f": {len(page)} now, the rest next" if n > len(page) else ""
+    decide(plan, player=plan.turn_player, kind="reconcile",
+           prompt=f"Automation needs {n} answer{'s' if n != 1 else ''} it can't work out from the table{more}",
+           options=[o for _, opts in page for o in opts], min_choices=len(page), max_choices=len(page), resume={"step": "reconcile"})
+
+
+def forget(plan: Plan, player: str) -> None:
+    """-- gaps H (review 5) -- ``player`` left the game (800.4a): the questions still open about them or their cards go with them (their
+    summoning sickness, their land for the turn: nothing the engine needs from them any more). -- gaps J (review 7 m2) -- a card that left the
+    game with them is gone from the table (their tokens: leave.leave_game deletes them); and the page already open loses those questions too:
+    it is asked again, the questions left (none left: play goes on, as ``resume_reconcile`` ends). -- gaps J (review 7 m3) -- so do the
+    questions about anyone who left before (never asked of who answers for the turn now)."""
+    r = plan.rules
+    cards = plan.state.cards
+    live = set(plan.live()) - {player}
+    gone = {cid for cid, c in cards.items() if c.owner == player or c.controller == player}
+    r.reconcile = [item for item in r.reconcile if (item.player is None or item.player in live)
+                   and (item.card is None or (item.card in cards and item.card not in gone))]
+    d = r.decision
+    if d is None or d.kind != "reconcile" or {o.group for o in d.options} <= {item.id for item in r.reconcile}:
+        return
+    r.decision = None
+    if not ask_rest(plan):
+        r.passed = []
+        r.priority = plan.turn_player  # (800.4j: the active player may have left already)
+
+
+def ask_rest(plan: Plan) -> bool:
+    """-- gaps H (review 5) -- the reconciliation question was dropped as its player left: the questions still open (``forget`` took
+    theirs) are asked of who answers for the turn now (800.4h-j: ``Plan.turn_player``). False: none is left."""
+    r = plan.rules
+    if not r.reconcile or r.decision is not None:
+        return False
+    _ask(plan, [(item, _options(item)) for item in r.reconcile])
+    return True
 
 
 def _derive(plan: Plan) -> None:
@@ -143,20 +183,25 @@ def _questions(plan: Plan, *, unknown_history: bool) -> list[tuple[ReconcileItem
                 continue
             item = ReconcileItem(id=f"sick:{cid}", card=cid, player=ap,
                                  question=f"Did {card.name or 'this creature'} come under your control this turn?")
-            out.append((item, [
-                DecisionOption(id=f"{cid}:new", label="This turn", card_id=cid, group=item.id),
-                DecisionOption(id=f"{cid}:old", label="Before this turn", card_id=cid, group=item.id),
-                DecisionOption(id=f"{cid}:manual", label="Leave it manual", card_id=cid, group=item.id),
-            ]))
+            out.append((item, _options(item)))
     # The land for the turn (only matters in the active player's main phases and later).
     phase = state.turn.phase
     if phase in PHASES and PHASES.index(phase) >= MAIN1 and r.lands_this_turn(ap, turn) == 0:
         item = ReconcileItem(id="land", player=ap, question=f"Has {plan.name(ap)} played a land this turn?")
-        out.append((item, [
-            DecisionOption(id="land:yes", label="Yes", group=item.id),
-            DecisionOption(id="land:no", label="Not yet", group=item.id),
-        ]))
+        out.append((item, _options(item)))
     return out
+
+
+def _options(item: ReconcileItem) -> list[DecisionOption]:
+    """The answers to one question (read again from the saved list for the questions asked next: ``_ask``)."""
+    if item.id == "land":
+        return [DecisionOption(id="land:yes", label="Yes", group=item.id), DecisionOption(id="land:no", label="Not yet", group=item.id)]
+    cid = item.card or item.id.removeprefix("sick:")
+    return [
+        DecisionOption(id=f"{cid}:new", label="This turn", card_id=cid, group=item.id),
+        DecisionOption(id=f"{cid}:old", label="Before this turn", card_id=cid, group=item.id),
+        DecisionOption(id=f"{cid}:manual", label="Leave it manual", card_id=cid, group=item.id),
+    ]
 
 
 def resume_reconcile(plan: Plan, d: Decision, chosen: list[str]) -> None:
@@ -175,7 +220,11 @@ def resume_reconcile(plan: Plan, d: Decision, chosen: list[str]) -> None:
             r.card_modes[subject] = "manual"
         else:
             r.controlled_since[subject] = ControlMark(controller=card.controller, turn=turn if value == "new" else 0)
-    r.reconcile = []
+    answered = {o.group for o in d.options}
+    r.reconcile = [item for item in r.reconcile if item.id not in answered]
+    if r.reconcile:  # -- gaps G1 -- more questions than one answer could name: the next ones (``_ask``)
+        _ask(plan, [(item, _options(item)) for item in r.reconcile])
+        return
     plan.note(f"{plan.name(d.player)} answered the reconciliation questions")
     r.passed = []
     r.priority = plan.active

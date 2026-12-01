@@ -7,6 +7,9 @@ from pydantic import BaseModel, Field
 
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption, ObjectRef
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
 from app.rules.plan import Plan, decide
 
 MOONLIGHT = 'Look at the top five cards of your library. For each card, put that card into your graveyard unless you pay 2 life. Then put the rest into your hand.'
@@ -74,7 +77,7 @@ def begin(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     if not rows:
         return True
     amount = 2 if mode == 'moonlight' else 4
-    decide(plan, player=player, kind='choose_cards', prompt=f"{ctx.get('name') or 'The spell'}: choose cards to pay {amount} life for each",
+    answer_pages.choose(plan, player=player, kind='choose_cards', prompt=f"{ctx.get('name') or 'The spell'}: choose cards to pay {amount} life for each",
            options=[DecisionOption(id=r.object.card, label=r.name, card_id=r.object.card) for r in rows],
            min_choices=0, max_choices=len(rows), resume={'step': 'life_cards86', 'ctx': ctx, 'packet': packet.model_dump(mode='json')})
     return False

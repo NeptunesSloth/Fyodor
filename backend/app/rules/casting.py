@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 import secrets
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import islice, product
 from typing import Any
@@ -40,6 +40,7 @@ from app.game.rules_state import (
 from app.game.state import ALL, STACK, CardInstance, GameState, zone_key
 from app.rules import (
     alt_costs,
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
     attachments,
     cost_changes,
     cost_payment,
@@ -404,7 +405,9 @@ def mana_abilities(state: GameState, card: CardInstance, info: CardInfo) -> list
     return _mana_abilities(state, card, info)
 
 
-def _mana_abilities(state: GameState, card: CardInstance, info: CardInfo) -> list[tuple[int, M.ManaAbility]]:
+def _mana_abilities(state: GameState, card: CardInstance, info: CardInfo, *, none_ok: bool = False) -> list[tuple[int, M.ManaAbility]]:
+    """(``none_ok``: an ability whose X is 0 now is kept, adding no mana: activating it is legal, 107.3, 605.3a; only an activation asks
+    for it, never a payment, where it would pay nothing)"""
     from app.rules.layers import derive
 
     ch = derive(state, card, chars.of(card, info), info)  # (granted mana abilities: Cryptolith Rite …)
@@ -487,6 +490,8 @@ def _mana_abilities(state: GameState, card: CardInstance, info: CardInfo) -> lis
                     state.players[card.controller].resources.get("energy", 0) < energy:
                 continue
         options = _resolve_options(state, card, parsed, info)
+        if not options and none_ok and (parsed.count or "").startswith("value:"):
+            options = ((),)  # -- vivi loops (finding 6) -- X is 0: it adds nothing (Vivi Ornitier with power 0)
         if options:
             out.append((ab.index, replace(parsed, options=options)))
     # -- attached events (wave 4L) -- "Whenever enchanted land is tapped for mana"
@@ -603,6 +608,11 @@ def mana_sources(state: GameState, player: str, info: CardInfo, purpose: Purpose
     """Untapped permanents ``player`` controls that can pay for things right now. Each permanent
     is one source whose options are ordered painless-first; a filter-style ability (with its own
     mana cost) is a separate source that other mana must pay for."""
+    with read_pass.frozen(state, info):  # (-- vivi loops (finding 2) -- it only reads: the board's mana statics read once, not per source)
+        return _mana_sources(state, player, info, purpose)
+
+
+def _mana_sources(state: GameState, player: str, info: CardInfo, purpose: Purpose | None = None) -> list[M.Source]:
     out: list[M.Source] = []
     from app.rules import wave110j_final  # -- Piracy (wave 110J) -- lands the player doesn't control
 
@@ -894,7 +904,7 @@ def ask_targets(plan: Plan, player: str, found: Any, specs: list[dict[str, Any]]
         _, g, options, lo, hi = found.ask
         count = str(lo) if lo == hi else f"up to {hi}" if lo == 0 else f"{lo} to {hi}"
         cut = f" (the rules allow up to {found.capped}, but at most {hi} targets can be chosen at once)" if found.capped else ""  # (wave 29C)
-        decide(plan, player=player, kind="choose_cards",
+        answer_pages.choose(plan, player=player, kind="choose_cards",
                prompt=f"Choose {count} target{'s' if hi != 1 else ''} for {what}" + (f" (group {g + 1} of {len(specs)})" if many else "") + cut,
                options=[DecisionOption(id=x, label=target_label(plan, x), card_id=x if x in plan.state.cards else None)
                         for x in options],
@@ -1015,7 +1025,7 @@ def choose_modes(plan: Plan, a: A.CastSpell | A.ActivateAbility, definition: dic
         raise ActionError(f"{what} has no mode you can choose")
     per = hi if repeat else 1  # "You may choose the same mode more than once": each mode offered N times
     opp = getattr(a, "chooser110f", None) if modal.get("chooser") else None  # -- wave 110F -- 700.2e: an opponent chooses
-    decide(plan, player=opp or plan.actor, kind="choose_cards",
+    answer_pages.choose(plan, player=opp or plan.actor, kind="choose_cards",
            prompt=f"Choose {lo if lo == hi else f'{lo} to {hi}'} mode{'s' if hi > 1 else ''} for {what}",
            options=[DecisionOption(id=f"{i}:{k}", label=modes[i]["text"][:120]) for i in allowed for k in range(per)],
            min_choices=lo, max_choices=hi, resume=_announcing(plan, "cast_modes_opp110f" if opp else "cast_modes", a, **({"caster": plan.actor} if opp else {})))
@@ -2463,7 +2473,7 @@ def ask_sources(plan: Plan, cost: M.ManaCost, what: str, resume: dict[str, Any])
     sources = [s for s in mana_sources(plan.state, plan.actor, plan.info) if s.card_id not in exclude]
     options = [DecisionOption(id=s.card_id, label=plan.state.cards[s.card_id].name or "Source", card_id=s.card_id)
                for s in sources]
-    decide(plan, player=plan.actor, kind="choose_cards",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards",
            prompt=f"Choose the mana sources to pay {cost.text()} for {what} (your mana pool is used first)",
            options=options, min_choices=0, max_choices=max(len(options), 0),
            resume={**resume, "step": "payment_sources"})
@@ -2899,7 +2909,7 @@ def cast_grant(state: GameState, player: str, card: CardInstance, ch: Characteri
     only a free permission lets them cast isn't castable that way."""
     from app.rules import keyword_actions
 
-    if card.zone != zone_key(player, "graveyard") and any(d.get("only") for d in scripts.definitions(ch).values()):
+    if card.zone != zone_key(player, "graveyard") and permissions.graveyard_only(ch):
         return None  # -- cant restrictions (wave 50G) -- Haakon, Stromgald Scourge: "You may cast this card from your graveyard, but not from anywhere else."
     how = "hand" if card.zone == zone_key(player, "hand") else "command" if from_command_zone(card, player) else \
         "flashback" if from_graveyard(card, player, ch, state, info) else None
@@ -2918,7 +2928,12 @@ def cast_grant(state: GameState, player: str, card: CardInstance, ch: Characteri
             and _foretell_offers(state, player, card, ch, info):
         how = "foretell"  # -- hidden exile (wave 18A) -- 702.143a: cast from the foretell exile for the foretell cost (only that way)
     if "aftermath" in ch.keywords:  # -- static_other sweep (wave 16B) -- 702.127a: "can't be cast from any zone other than a graveyard"
-        return permissions.Grant("flashback", flash=flash) if how == "flashback" else None
+        if free and not any(g.free and (g.zone_ok or how is not None) for g in found):
+            return None  # 118.9: aftermath is a permission to cast by paying; only a real free permission makes the cast free
+        if not free or how != "flashback":
+            return permissions.Grant("flashback", flash=flash) if how == "flashback" else None
+        # (a real free permission, from the graveyard aftermath allows: the free grant is chosen below, as for any free cast, 118.9 — the
+        # Grant above would charge the mana cost the hint said wasn't paid)
     from app.rules import paid_effect_costs
 
     if not free and paid_effect_costs.active(state, player, card.id):
@@ -3333,6 +3348,12 @@ def castable(state: GameState, player: str, card: CardInstance, info: CardInfo, 
             continue  # (wave 3$) the additional cost can't be paid: not offered
         if announce and not manual and announce_problem(state, player, card, ch, info) is not None:
             continue  # -- hint/cast agreement (soak) -- cast_spell would refuse it: no mode or no legal target
+        # -- gaps F -- only the kicked cast (or the one with the gift promised) has its targets (Galadriel's Dismissal with no creature, Into
+        # the Flood Maw with no creature an opponent controls): castable only if that cast is, with the kicker paid (702.33a, 601.2f)
+        must_kick = announce and not manual and kicked_only(state, player, card, ch, info)
+        kicker_paid = 1 if must_kick and costs.kicker_cost(ch.abilities) is not None else 0
+        if kicker_paid and (parts := kicker_parts(ch, 1)) is not None and additional_problem(permissions._view(state, player, info), parts, card, player):
+            continue
         grant = cast_grant(state, player, card, ch, info)
         from app.rules import permission_spell_keywords, wave110a_grants, wave110g_cards
 
@@ -3365,7 +3386,7 @@ def castable(state: GameState, player: str, card: CardInstance, info: CardInfo, 
                     return [*(offering.reduce(cost, paid) for paid in paid_offerings), *([] if off_only else [cost])]
 
                 selected_costs: list[bool | None] = []
-                cost_ways = spell_cost_ways(state, card, ch, info=info, player=player, free=grant is not None and grant.free,
+                cost_ways = spell_cost_ways(state, card, ch, info=info, player=player, free=grant is not None and grant.free, kicker=kicker_paid,
                                                     alternative=M.parse_cost(grant.alt_mana) if grant is not None and grant.alt_mana else None,
                                                     flashback_choice=fb_index, targets=_hint_targets(ch), reduce=grant.generic_less if grant is not None else 0,  # (wave 110G)
                                                     additional=tuple(([mode_cost] if mode_cost is not None else []) +
@@ -3382,6 +3403,23 @@ def castable(state: GameState, player: str, card: CardInstance, info: CardInfo, 
                                reserve=(extra.life if extra is not None else 0) + (grant_extra.life if grant_extra is not None else 0) + (fb_more.life if fb_more is not None else 0) + life_due):
                         return True
     return False
+
+
+def kicked_only(state: GameState, player: str, card: CardInstance, ch: Characteristics, info: CardInfo) -> bool:
+    """-- gaps F -- a spell whose targets depend on its kicker or gift (702.33g, kicked_instead) only the kicked cast of which has its
+    targets now (601.2c: the plain cast would be refused). The hints say so (``kicked_only``), so the table casts it kicked."""
+    if not any("kicked" in g for g in scripts.target_groups(scripts.spell_definition(ch))):
+        return False
+    view = permissions._view(state, player, info)
+    return free_cast_problem(view, player, card, ch) is not None and free_cast_problem(view, player, card, ch, kicked=1) is None
+
+
+def cast_faces(state: GameState, player: str, card: CardInstance, info: CardInfo) -> list[int] | None:
+    """-- gaps F -- the halves of a split card or an adventure (709.3, 715.3) ``player`` could cast now (the hint, ``castable``'s checks),
+    so the table offers the right one (Murderous Rider at instant speed: only Swift End); None for a card cast one way."""
+    if not chars.is_two_spell_card(card, info):
+        return None
+    return [face for face in (0, 1) if castable(state, player, card, info, announce=True, face=face)]
 
 
 def announce_problem(state: GameState, player: str, card: CardInstance, ch: Characteristics, info: CardInfo) -> str | None:
@@ -3410,12 +3448,25 @@ def ability_target_problem(state: GameState, player: str, card: CardInstance, ch
     if state.rules is not None and state.rules.card_mode(card.id) == "manual":
         return None
     definition = scripts.definitions(ch).get(ab.index)
-    if definition is None or definition.get("kind") != "activated" or definition.get("modes"):
+    if definition is None or definition.get("kind") != "activated":
         return None
     plan = Plan.view(state, player, info)
     prev, plan.actor = plan.actor, player
     try:
         definition = per_opponent.for_cast(plan, card.id, definition)
+        if definition is not None and definition.get("modes"):
+            # -- gaps F -- 602.2b → 601.2b, 700.2a: a modal ability none of whose modes can be chosen (Phoenix Down with no creature card in
+            # the graveyard and no Skeleton, Spirit or Zombie) can't be activated: modal_abilities.announce refuses it, so the hint doesn't
+            # offer it (the modes chosen before for "choose one that hasn't been chosen" can't be chosen either)
+            from app.rules import modal_abilities
+
+            modal = definition["modal"]
+            done = modal_abilities.chosen_before(state.rules, plan.oid(card), ab.index, modal["memory"], state.turn.number, card.face)                 if state.rules is not None else ()
+            allowed = choosable_modes(plan, definition, card.id, done)
+            least = 0 if modal.get("x") else modal["min"]
+            if not allowed or (not modal["repeat"] and len(allowed) < least):
+                return f"{ch.name or 'Its'}’s ability has no mode you can choose"
+            return None
         specs = scripts.target_groups(definition)
         if not specs:
             return None
@@ -5110,7 +5161,7 @@ def crew(plan: Plan, card: CardInstance, ch: Characteristics, a: A.ActivateAbili
     if sum(crew_power_of(c) for c in candidates) < n and not pws:
         raise ActionError(f"{ch.name}: you don't control untapped creatures with total power {n} or greater")
     if a.crew is None:
-        decide(plan, player=plan.actor, kind="choose_cards", prompt=f"{kind.capitalize()} {n}: tap creatures with total power {n} or greater",
+        answer_pages.choose(plan, player=plan.actor, kind="choose_cards", prompt=f"{kind.capitalize()} {n}: tap creatures with total power {n} or greater",
                options=[DecisionOption(id=c, label=f"{plan.state.cards[c].name} ({crew_power_of(c)})", card_id=c)
                         for c in candidates] + [DecisionOption(id=c, label=f"Remove a loyalty counter from {plan.state.cards[c].name}", card_id=c) for c in pws],
                min_choices=1, max_choices=len(candidates) + len(pws),
@@ -5392,7 +5443,7 @@ def _ask_table_optional(plan: Plan, a: A.CastSpell, card: CardInstance, ch: Char
     offers = [o for o in optional_castable(plan.state, plan.actor, card, plan.info) if o.get("face") in (None, a.face)]
     if not offers:
         return False
-    decide(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (601.2b)",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (601.2b)",
            options=[DecisionOption(id=o["id"], label=o["label"]) for o in offers], min_choices=0, max_choices=len(offers),
            resume=_announcing(plan, "free_optional", a, card_object=plan.oid(card)), source=card)
     return True
@@ -5406,7 +5457,7 @@ def announce_free_optional(plan: Plan, a: A.CastSpell, card: CardInstance, ch: C
     offers = free_optional_offers(plan, card, ch)
     if not offers:
         return False
-    decide(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (118.9d, 601.2b)",
+    answer_pages.choose(plan, player=plan.actor, kind="choose_cards", prompt=f"{ch.name or 'This spell'}: pay any optional additional costs? (118.9d, 601.2b)",
            options=[DecisionOption(id=i, label=text) for i, text in offers], min_choices=0, max_choices=len(offers),
            resume=_announcing(plan, "free_optional", a, card_object=plan.oid(card)), source=card)
     return True
@@ -6194,6 +6245,8 @@ def activate_ability(plan: Plan, a: A.ActivateAbility) -> None:
         raise ActionError(f"“{ability.text}” isn't an ability you activate")
     parsed = dict(mana_abilities(plan.state, card, plan.info)).get(a.ability)
     if parsed is None:
+        parsed = dict(_mana_abilities(plan.state, card, plan.info, none_ok=True)).get(a.ability)
+    if parsed is None:
         if M.parse_mana_ability(ability.text, commander_identity(plan.state, card.controller, plan.info), card_name=ch.name) is not None:
             raise ActionError(f"{ch.name} can't use “{ability.text}” right now")
         raise ActionError(f"Fyodor can't carry out “{ability.text}” yet. Use the table tools.")
@@ -6218,9 +6271,10 @@ def activate_ability(plan: Plan, a: A.ActivateAbility) -> None:
             raise ActionError(f"{ch.name} can't add {{{a.mana_choice}}}")
         _manual_produce(plan, card, parsed, selected[1], a.ability, option_index=selected[0])
     else:
+        labels, split = mana_choice_labels(options)
         decide(plan, player=plan.actor, kind="choose_one", prompt=f"Which mana should {ch.name} add?",
-               options=[DecisionOption(id=str(i), label=M.symbols(_count(o))) for i, o in enumerate(options)],
-               resume={"step": "mana_ability", "card": card.id, "ability": a.ability}, source=card)
+               options=[DecisionOption(id=str(i), label=labels[i]) for i in range(len(options))],
+               resume={"step": "mana_ability", "card": card.id, "ability": a.ability}, source=card, display=split)
         return
     plan.rules.passed = []
 
@@ -7271,6 +7325,33 @@ def _can_crew(state: GameState, player: str, card: CardInstance, ch: Characteris
     return total >= n or bool(not saddle and wave110h_cards.crew_pws(ch, player, state.cards.values(), lambda c: "Planeswalker" in derive(state, c, chars.of(c, info), info).types))
 
 
+SPLIT_FROM = 4  # -- vivi loops (finding 6) -- the fewest mana a two-color mix is shown as a split for
+
+
+def mana_choice_labels(options: Sequence[tuple[str, ...]]) -> tuple[list[str], dict[str, Any] | None]:
+    """The words of a "Which mana should … add?" choice, and for a mix of two colors (106.1: "X mana in any combination of {U} and/or
+    {R}", Vivi Ornitier) a split the table can ask as one number: ``display`` {"kind": "mana_split", "colors": [a, b], "total": n,
+    "ids": the option for each number of the first color}. Each option reads "9 {U} + 3 {R}" rather than twelve symbols; the options
+    themselves are unchanged, so any answerer that picks one (the turn clock, a dummy, a bot) still answers it."""
+    labels = [M.symbols(_count(o)) for o in options]
+    colors = sorted({m for o in options for m in o}, key=lambda c: M.ALL_MANA.index(c) if c in M.ALL_MANA else 9)
+    total = len(options[0]) if options else 0
+    if len(colors) != 2 or total < SPLIT_FROM or any(len(o) != total for o in options) or len(options) != total + 1:
+        return labels, None
+    a, b = colors
+    ids: list[str | None] = [None] * (total + 1)
+    for i, o in enumerate(options):
+        ids[o.count(a)] = str(i)
+    if any(x is None for x in ids):
+        return labels, None
+
+    def words(o: tuple[str, ...]) -> str:
+        parts = [f"{o.count(c)} {{{c}}}" for c in (a, b) if o.count(c)]
+        return " + ".join(parts)
+    return [words(o) for o in options], {"kind": "mana_split", "colors": [a, b], "total": total, "ids": ids}
+
+
+
 def _count(option: tuple[str, ...]) -> dict[str, int]:
     out: dict[str, int] = {}
     for m in option:
@@ -7573,8 +7654,9 @@ def _chosen_mana_paid(plan: Plan, data: _ChosenManaPayment, payment: M.Payment |
 
             _replace_life.lose_life(plan, [(who, cost.life)], actor=who, paid=True)
     if option is None:
+        labels, split = mana_choice_labels(options)
         decide(plan, player=plan.actor, kind="choose_one", prompt=f"Which mana should {ch.name} add?",
-               options=[DecisionOption(id=str(i), label=M.symbols(_count(o))) for i, o in enumerate(options)],
+               options=[DecisionOption(id=str(i), label=labels[i]) for i in range(len(options))], display=split,
                resume={"step": "mana_ability", "card": card.id, "ability": index, "paid": True,
                        "options": [list(o) for o in options], "oid": mana_context["source_object"], "who": who, "mana_context": mana_context, "ability_snapshot": pc.ability_data(parsed), "source_snapshot": source_snapshot}, source=card)
         return

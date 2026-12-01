@@ -40,11 +40,11 @@ def piles(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
 
 
 def _separate(plan: Plan, ctx: dict[str, Any], e: dict[str, Any], opponent: str) -> bool:
-    from app.rules.effects import decide
 
     cards = _cards(plan, ctx)
     separator = opponent if e["separator"] == "opponent" else ctx["controller"]
-    decide(plan, player=separator, kind="choose_cards",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=separator, kind="choose_cards",
            prompt=f"{ctx.get('name') or 'Piles'}: separate the revealed cards into two piles — choose the cards of the "
                   "first pile (the others are the second; a pile may be empty)",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards],

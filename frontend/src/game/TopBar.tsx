@@ -25,6 +25,10 @@ import { toastError } from "../components/Toasts";
 import { TurnRecap } from "./TurnRecap";
 import { SharedChip } from "./InternetInvite";
 import { useTunnelState } from "../services/share";
+import { CedhChip } from "./CedhChip";
+
+/** -- cEDH match -- why a menu item that would put an earlier state on the table is off (the server refuses it too). */
+const CEDH_MENU_HINT = "no take-backs (cEDH)";
 
 export function TopBar() {
   const tunnel = useTunnelState(); // (the LAN room code is no use to a friend on the invite link)
@@ -55,6 +59,7 @@ export function TopBar() {
         <b title={view.game.name}>{view.game.name}</b>{/* (-- sweep B -- a crowded bar shortens it: the whole name on hover) */}
         {view.game.mode === "lan" && view.game.code && tunnel === false && <span className="room-code" title="Room code for other players">Room {view.game.code}</span>}
         {view.game.shared && <SharedChip />}
+        {view.game.settings.cedh && <CedhChip />}
         {status !== "open" && <span className={`status ${status}`}>{status === "reconnecting" ? "Reconnecting…" : status}</span>}
       </div>
       <span className="spacer" />
@@ -164,12 +169,13 @@ function tableMenu(isHost: boolean): MenuItem[] {
   const s = useGame.getState();
   const prefs = usePrefs.getState();
   const is3d = resolveRenderer(prefs.renderer) === "3d";
+  const cedh = !!s.view?.game.settings.cedh;
   return [
     ...(resolveRenderer("3d") === "3d" ? [{ label: is3d ? "Switch to the 2D table" : "Switch to the 3D table", onClick: () => prefs.set({ renderer: is3d ? "2d" : "3d" }) }] : []),
     { label: prefs.hud === "full" ? "Hide counters & tools" : "Show counters & tools", hint: "H", onClick: () => prefs.set({ hud: prefs.hud === "full" ? "minimal" : "full" }) },
     { label: "Rules automation…", onClick: () => window.dispatchEvent(new Event("fyodor:automation")) },
     "separator",
-    { label: "Save game…", onClick: () => s.openDialog("save") },
+    { label: "Save game…", ...(cedh ? { disabled: true, hint: CEDH_MENU_HINT } : {}), onClick: () => s.openDialog("save") },
     { label: "Snapshots & history…", onClick: () => s.openDialog("history") },
     { label: "Appearance…", hint: "sleeves & playmat", onClick: () => s.openDialog("appearance") },
     { label: "Settings…", hint: "profile, sound, keys", onClick: () => s.openDialog("settings") },
@@ -223,6 +229,7 @@ async function verifySync(): Promise<void> {
 function soloMenu(isHost: boolean): MenuItem {
   const s = useGame.getState();
   const allowed = !!s.view?.game.settings.allow_test_objects;
+  const cedh = !!s.view?.game.settings.cedh;
   return {
     label: "Solo tools",
     submenu: [
@@ -233,7 +240,7 @@ function soloMenu(isHost: boolean): MenuItem {
       ...(isHost
         ? ([
             "separator",
-            { label: "Restart game…", onClick: () => { if (window.confirm("Reset every deck and go back to turn 1?")) void send({ type: "restart_game", draw: 7 }); } },
+            { label: "Restart game…", ...(cedh ? { disabled: true, hint: CEDH_MENU_HINT } : {}), onClick: () => { if (window.confirm("Reset every deck and go back to turn 1?")) void send({ type: "restart_game", draw: 7 }); } },
             { label: allowed ? "Disallow test cards" : "Allow test cards", onClick: () => void send({ type: "configure", allow_test_objects: !allowed }) },
           ] as MenuItem[])
         : []),

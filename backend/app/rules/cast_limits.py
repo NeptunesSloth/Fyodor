@@ -941,9 +941,8 @@ def cast_problem(state: GameState, player: str, card: CardInstance, ch: Characte
     if (why := split_second.problem(state, info, "cast other spells", card.id)) is not None:
         return why
     from app.rules import permissions as _permissions
-    from app.rules import scripts
 
-    if card.zone != zone_key(player, "graveyard") and not _permissions.gy_aliased(state, player, card) and any(d.get("only") for d in scripts.definitions(ch).values()):
+    if card.zone != zone_key(player, "graveyard") and not _permissions.gy_aliased(state, player, card) and _permissions.graveyard_only(ch):
         return f"{ch.name or 'It'} can be cast only from your graveyard"  # -- review 43 -- Haakon's "but not from anywhere else" (101.2) also holds as something resolves (cascade; 2006-07-15 ruling)
     from app.rules import static_perm100d  # -- static permanents (wave 100D) -- Serra Avenger
 

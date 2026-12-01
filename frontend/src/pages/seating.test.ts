@@ -42,6 +42,14 @@ describe("the next game's order", () => {
   it("says the d20 decides under the pod rule's first game", () => {
     expect(previewLine(lobby("pod", { source: "d20", order: ["p1", "p2", "p4"], previous_winner: null }))).toMatch(/d20/);
   });
+  it("keeps the seating under a cEDH match's d20, nobody known to go first", () => {
+    const parts = previewParts(lobby("pod", { source: "d20_first", order: ["p4", "p1", "p2"], previous_winner: null }));
+    expect(parts.order).toEqual(["p4", "p1", "p2"]);
+    expect(parts.first).toBeNull();
+    expect(parts.source).toBe("d20_first");
+    expect(parts.note).toBe("Everyone rolls a d20 at the start: highest goes first, then around the table as seated. Ties reroll.");
+    expect(parts.note).not.toContain("set the seating");
+  });
   it("puts last game's winner last under the pod rule", () => {
     expect(previewLine(lobby("pod", { source: "winner_last", order: ["p1", "p4", "p2"], previous_winner: "p2" })))
       .toBe("Ann → Cat → Ben · Ben won last game and goes last.");

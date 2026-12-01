@@ -150,7 +150,6 @@ def start(plan: Plan) -> None:
 
 
 def ask(plan: Plan, order: list[str]) -> None:
-    from app.rules.plan import decide
 
     order = [p for p in order if p in plan.live()]  # (someone may have left the game meanwhile)
     if not order:
@@ -161,7 +160,8 @@ def ask(plan: Plan, order: list[str]) -> None:
     if not options and nobody_watches(plan, pid):  # (no choice to make, and no other person whom skipping it could tell anything)
         ask(plan, order[1:])
         return
-    decide(plan, player=pid, kind="choose_cards", prompt=PROMPT, options=options, min_choices=0, max_choices=len(options),
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=pid, kind="choose_cards", prompt=PROMPT, options=options, min_choices=0, max_choices=len(options),
            resume={"step": "opening_hand", "order": order})
 
 

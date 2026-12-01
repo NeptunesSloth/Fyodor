@@ -11,7 +11,17 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationInfo,
+    field_validator,
+    model_validator,
+)
+from pydantic_core import PydanticCustomError
 
 from app.game.macros import MacroDef
 from app.game.rules_state import EntryCharacteristics, ObjectSnapshot
@@ -28,7 +38,61 @@ from app.game.state import (
 from app.textutil import clean_text
 
 Id = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9:_\-]+$")]
-IdList = Annotated[list[Id], Field(min_length=1, max_length=250)]
+# -- engine-sized steps -- a list limit that bounds what a client may send. A step the rules engine builds itself (Plan.do) and its replay
+# (handlers.rules.replay_steps) validate with ENGINE as the context and aren't bound by it: the engine's own move of 317 face-down cards
+# (Doomsday Excruciator at a four-player table, then one renumber step: 406.3, 708.5) must never fail its own size check.
+ENGINE: dict[str, bool] = {"engine": True}
+# -- engine-sized steps -- an engine step has no client limit, but it is bounded by the table it names: at most the larger of ENGINE_CAP
+# and the number of objects on the table (``objects``: the cards and tokens there, ``engine_context``). A step the engine builds lists
+# the table's own objects, so a live table is never refused, however many tokens it made (many creations of up to 256 separate tokens
+# each, then one wipe); a save or a package from outside replays its recorded steps against the table they rebuild, so a crafted step
+# can't run a list longer than the table it is replayed on (it fails to validate, and a save drops its undo history and loads the table
+# from its saved state, app/storage/saves.py). 20,000 is far past any table's seated cards (6 seats, app/game/handlers/dummy.py
+# MAX_SEATS, of 600-card decks, app/multiplayer/lobby.py: 3,600), so a small table is never near the bound. (Every client cap is
+# below it: 5,000 at most.)
+ENGINE_CAP = 20_000
+
+
+def engine_context(objects: int = 0) -> dict[str, Any]:
+    """The validation context of an engine step (``ENGINE``) on a table of ``objects`` objects: its lists may name up to the larger of
+    ENGINE_CAP and ``objects`` items."""
+    return {**ENGINE, "objects": objects}
+
+
+def client_cap(limit: int) -> BeforeValidator:
+    """At most ``limit`` items in what a client sends (checked before the items are validated); in a step the engine built, the larger of
+    that, ENGINE_CAP and the table's objects (``engine_context``)."""
+
+    def check(value: Any, info: ValidationInfo) -> Any:
+        context = info.context or {}
+        most = max(limit, ENGINE_CAP, int(context.get("objects") or 0)) if context.get("engine") else limit
+        if isinstance(value, (list, tuple)) and len(value) > most:
+            raise PydanticCustomError("too_long", "List should have at most {max_length} items, not {actual_length}",
+                                      {"field_type": "List", "max_length": most, "actual_length": len(value)})
+        return value
+
+    return BeforeValidator(check)
+
+
+# -- engine-sized recorded fields -- an action read back from a save or a journal (``parse_recorded``): what the client sent is checked
+# as it was when sent (client limits), and only the server-filled resolution (``r`` of cascade, reveal until, fetch, discard at random:
+# resolve() wipes whatever a client put there, so a recorded one is always the server's own) is engine-sized.
+RECORDED: dict[str, bool] = {"recorded": True}
+
+
+def server_filled(model: str) -> BeforeValidator:
+    """A server-filled field holding a ``model``: engine-sized when a recorded action is read back (RECORDED), client-sized otherwise."""
+
+    def check(value: Any, info: ValidationInfo) -> Any:
+        if isinstance(value, dict) and (info.context or {}).get("recorded"):
+            return globals()[model].model_validate(value, context=engine_context(int((info.context or {}).get("objects") or 0)))
+        return value
+
+    return BeforeValidator(check)
+
+
+IdList = Annotated[list[Id], Field(min_length=1), client_cap(250)]
+Ids250 = Annotated[list[Id], client_cap(250)]
 ZoneName = Literal[
     "library", "hand", "battlefield", "graveyard", "exile", "command", "sideboard", "companion", "foretell", "setaside", "phased",
     "attractions", "stack",
@@ -42,6 +106,8 @@ MAX_AMOUNT = 2**31 - 1  # an amount to divide (damage, counters): a power can do
 # carries every group's targets: up to MAX_TARGETS for each of its MAX_GROUPS groups ("Target creature you control … each of X target
 # creatures": X + 1 in all)
 MAX_TARGETS = 250
+# -- answerable decisions -- the most options one answer names (Choose.option_ids): a decision never needs more picks (rules.plan.decide)
+MAX_OPTION_IDS = 250
 MAX_GROUPS = 10
 TargetCounts = Annotated[list[Annotated[int, Field(ge=0, le=MAX_TARGETS)]], Field(max_length=MAX_GROUPS)]
 Division = Annotated[list[Annotated[int, Field(ge=1, le=MAX_AMOUNT)]], Field(max_length=MAX_TARGETS * MAX_GROUPS)]
@@ -113,25 +179,25 @@ class Move(Base):
     # differ: the ones among them that enter tapped, and whose battlefield each enters (default: ``to``)
     # Prepared simultaneous zone changes whose individual destinations differ.
     routes: dict[Id, ZoneRef] | None = None
-    tapped_ids: list[Id] | None = Field(default=None, max_length=250)
+    tapped_ids: Ids250 | None = None
     controllers: dict[Id, Id] | None = None
     entry_characteristics: dict[Id, EntryCharacteristics] | None = None
     # -- transform (wave 11A) -- 712.14a: the double-faced cards among them that enter the battlefield transformed (back face up)
-    back_ids: list[Id] | None = Field(default=None, max_length=250)
-    flipped_ids: list[Id] | None = Field(default=None, max_length=250)  # -- flip (wave 110I) -- 710: the flip cards among them that enter the battlefield flipped
+    back_ids: Ids250 | None = None
+    flipped_ids: Ids250 | None = None  # -- flip (wave 110I) -- 710: the flip cards among them that enter the battlefield flipped
     # -- merged permanents (wave 18D) -- 903.9c: a merged or melded commander put into the command zone instead of its owner's hand or
     # library: the zone ("hand" / "library") every card of it that isn't a commander goes to
     rest_zone: Literal["hand", "library"] | None = None
     # -- counters (wave 51E) -- the cards among them whose counters stay on as they move (Skullbriar: server-built by the rules engine, 122.2)
-    keep_counters: list[Id] | None = Field(default=None, max_length=250)
+    keep_counters: Ids250 | None = None
     r: MoveData | None = None
     keep_ids: bool = False  # server-built: the rules engine renumbers the face-down cards when its intent is complete (Renumber)
-    died: list[Id] | None = Field(default=None, max_length=250)  # server-built by the rules engine: the creatures among them (the log says "dies", 700.4)
+    died: Ids250 | None = None  # server-built by the rules engine: the creatures among them (the log says "dies", 700.4)
 
 
 class SetPosition(Base):
     type: Literal["set_position"] = "set_position"
-    moves: list[tuple[Id, Coord, Coord]] = Field(min_length=1, max_length=250)
+    moves: Annotated[list[tuple[Id, Coord, Coord]], Field(min_length=1), client_cap(250)]
     with_attachments: bool = True  # attached cards follow their host (hold a modifier to move only the host)
     # -- saved rows -- server-filled: card name -> the row its owner just moved it into (None: back to its type's row)
     learned_rows: dict[str, BattlefieldRow | None] | None = None
@@ -142,7 +208,7 @@ class Shuffle(Base):
     player: Id | None = None
     zone: Literal["library", "hand", "graveyard", "exile"] = "library"
     # -- review (sys 18A) -- only these cards of the zone (a face-down pile, 406.3): they swap places among themselves, re-keyed
-    card_ids: list[Id] | None = Field(default=None, max_length=250)
+    card_ids: Ids250 | None = None
     r: ShuffleData | None = None
 
 
@@ -261,7 +327,7 @@ class RevealUntil(Base):
     type: Literal["reveal_until"] = "reveal_until"
     player: Id | None = None
     card_type: Annotated[str, Field(min_length=1, max_length=40)]
-    r: DigData | None = None
+    r: Annotated[DigData | None, server_filled("DigData")] = None
 
 
 class Cascade(Base):
@@ -271,7 +337,7 @@ class Cascade(Base):
     type: Literal["cascade"] = "cascade"
     player: Id | None = None
     below: int = Field(ge=1, le=30)
-    r: DigData | None = None
+    r: Annotated[DigData | None, server_filled("DigData")] = None
 
 
 class FetchData(BaseModel):
@@ -287,7 +353,7 @@ class FetchCard(Base):
     player: Id | None = None
     name: Annotated[str, Field(min_length=1, max_length=80)]
     to: Literal["hand", "battlefield"] = "hand"
-    r: FetchData | None = None
+    r: Annotated[FetchData | None, server_filled("FetchData")] = None
 
 
 class DiscardRandom(Base):
@@ -296,7 +362,7 @@ class DiscardRandom(Base):
     type: Literal["discard_random"] = "discard_random"
     player: Id | None = None
     count: int = Field(default=1, ge=1, le=20)
-    r: Move | None = None
+    r: Annotated[Move | None, server_filled("Move")] = None
 
 
 class SearchStart(Base):
@@ -329,7 +395,7 @@ class Tap(Base):
 class UntapAll(Base):
     type: Literal["untap_all"] = "untap_all"
     player: Id | None = None
-    keep_tapped: list[Id] = Field(default_factory=list, max_length=5000)  # see NextTurn
+    keep_tapped: Annotated[list[Id], client_cap(5000)] = Field(default_factory=list)  # see NextTurn
 
 
 class PhaseShift(Base):
@@ -618,7 +684,7 @@ class Cleanup(Base):
 
     type: Literal["cleanup"] = "cleanup"
     what: Annotated[list[CleanupWhat], Field(min_length=1, max_length=8)]
-    card_ids: list[Id] | None = Field(default=None, max_length=250)  # limit to these cards (effects/damage)
+    card_ids: Ids250 | None = None  # limit to these cards (effects/damage)
 
 
 class SetAppearance(Base):
@@ -1070,7 +1136,7 @@ class NextTurn(Base):
     player: Id | None = None  # explicit next active player (default: next in seat order)
     force: bool = False
     # Permanents that don't untap in this untap step (502.3: "doesn't untap during …"; set by the rules engine).
-    keep_tapped: list[Id] = Field(default_factory=list, max_length=5000)  # (wave 29C: all of them; 250 was cut silently by the engine)
+    keep_tapped: Annotated[list[Id], client_cap(5000)] = Field(default_factory=list)  # (wave 29C: all of them; 250 was cut silently by the engine)
 
 
 class Attack(Base):
@@ -1186,7 +1252,7 @@ class Detach(Base):
 
 class Group(Base):
     type: Literal["group"] = "group"
-    card_ids: Annotated[list[Id], Field(min_length=2, max_length=250)]
+    card_ids: Annotated[list[Id], Field(min_length=2), client_cap(250)]
     r: NewIds | None = None
 
 
@@ -1222,7 +1288,7 @@ class MergeTokens(Base):
     """Collapse identical tokens into one logical stack (explicit; never automatic)."""
 
     type: Literal["merge_tokens"] = "merge_tokens"
-    card_ids: Annotated[list[Id], Field(min_length=2, max_length=250)]
+    card_ids: Annotated[list[Id], Field(min_length=2), client_cap(250)]
 
 
 class AddMana(Base):
@@ -1516,7 +1582,7 @@ class Choose(_Intent):
 
     type: Literal["choose"] = "choose"
     decision_id: Id
-    option_ids: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=250)
+    option_ids: list[Annotated[str, Field(max_length=64)]] = Field(default_factory=list, max_length=MAX_OPTION_IDS)
     # A "divide" decision (601.2d): the amount for each option, in the options' order. -- playtest (nov 18) -- as large as a power
     # can get (a Mossborn Hydra with 262144 counters tramples over: 10000 refused its damage assignment)
     amounts: list[Annotated[int, Field(ge=0, le=MAX_AMOUNT)]] = Field(default_factory=list, max_length=MAX_TARGETS)
@@ -1646,8 +1712,11 @@ class RulesMana(Base):
 
     type: Literal["rules_mana"] = "rules_mana"
     player: Id
-    tap: list[Id] = Field(default_factory=list, max_length=100)
-    sacrifice: list[Id] = Field(default_factory=list, max_length=100)
+    tap: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
+    sacrifice: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
+    # -- rakdos loops (finding 3) -- sacrificed cards left where they are: the rules engine moves them next, through the zone-change
+    # replacements (614.1a: Yawgmoth's Will, Rest in Peace exile a Lotus Petal sacrificed for mana). Older saves: none.
+    sacrifice_moved: Annotated[list[Id], client_cap(100)] = Field(default_factory=list)
     delta: dict[Literal["W", "U", "B", "R", "G", "C"], Annotated[int, Field(ge=-1000, le=1000)]] = Field(default_factory=dict)
     life: int = Field(default=0, ge=0, le=1000)
     empty_all: bool = False
@@ -1707,7 +1776,7 @@ class RulesDamage(Base):
     poison_by: dict[str, dict[str, Annotated[int, Field(ge=0, le=10 ** 15)]]] = Field(default_factory=dict)
     first_strike: bool = False
     combat: bool = True  # False: damage from a spell or ability
-    dealt: list[DamageDealt] = Field(default_factory=list, max_length=500)  # who dealt what to whom (events)
+    dealt: Annotated[list[DamageDealt], client_cap(500)] = Field(default_factory=list)  # who dealt what to whom (events)
 
 
 class DamageDealt(BaseModel):
@@ -1898,6 +1967,15 @@ Action = Annotated[
 ACTION_ADAPTER: TypeAdapter[Action] = TypeAdapter(Action)
 
 
-def parse_action(data: object) -> Action:
-    """Validate an untrusted action payload. Raises ``pydantic.ValidationError``."""
-    return ACTION_ADAPTER.validate_python(data)
+def parse_action(data: object, *, engine: bool = False, objects: int = 0) -> Action:
+    """Validate an untrusted action payload. Raises ``pydantic.ValidationError``. ``engine``: a step the rules engine built itself (or its
+    recorded replay), not bound by the client's list limits (``client_cap``) but by the table's: ``objects``, the objects on the table it
+    is built for or replayed on (``engine_context``)."""
+    return ACTION_ADAPTER.validate_python(data, context=engine_context(objects) if engine else None)
+
+
+def parse_recorded(data: object, *, objects: int = 0) -> Action:
+    """An action read back from a save's history or a journal: client limits for what the client sent, engine-sized for the resolution
+    the server filled in (``server_filled``; ``objects``: the objects on the loaded table, see ``engine_context``). Raises
+    ``pydantic.ValidationError``."""
+    return ACTION_ADAPTER.validate_python(data, context={**RECORDED, "objects": objects})

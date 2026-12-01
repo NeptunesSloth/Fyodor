@@ -25,7 +25,6 @@ def parse(body: str) -> tuple[list[dict[str, Any]], Any, bool] | None:
 def choose(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     from app.game.rules_state import DecisionOption
     from app.rules import effects, public_mill_attachment59
-    from app.rules.plan import decide
 
     public_mill_attachment59.prepare_public_mill(plan, ctx, {'who': 'ref:public_mill65'})
     options = []
@@ -37,7 +36,8 @@ def choose(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     ctx['returned65'] = []
     if not options:
         return True
-    decide(plan, player=ctx['controller'], kind='choose_cards', prompt='Choose milled cards to return to your hand',
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx['controller'], kind='choose_cards', prompt='Choose milled cards to return to your hand',
            options=[DecisionOption(id=cid, label=plan.state.cards[cid].name or 'Card', card_id=cid) for cid in options],
            min_choices=0, max_choices=1 if e.get('artifact66') else len(options) if e['nashi'] else min(2, len(options)),
            resume={'step': 'public_pick65', 'ctx': ctx, 'e': e})

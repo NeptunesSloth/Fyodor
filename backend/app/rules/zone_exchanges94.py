@@ -130,17 +130,16 @@ def exchange(plan: Plan, ctx: Any, e: Any) -> bool:
                 if len(pile) < 2:
                     ordered[key] = pile
                     continue
-                decide(
+                from app.rules import answer_pages
+
+                answer_pages.order(
                     plan,
                     player=owner,
-                    kind="order",
                     prompt=f"Order the cards for the {place} of your library",
                     options=[
                         DecisionOption(id=cid, label=plan.state.cards[cid].name or "Card", card_id=cid)
                         for cid in pile
                     ],
-                    min_choices=len(pile),
-                    max_choices=len(pile),
                     resume={"step": "exchange_zones94", "ctx": ctx, "e": e, "order": key},
                 )
                 return False

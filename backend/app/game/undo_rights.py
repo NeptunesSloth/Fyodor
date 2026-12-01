@@ -12,6 +12,9 @@
   without a seat is a spectator and can't undo at all, as before). At a hot-seat table everyone sits at the host
   computer, as for every host-only tool, so ``host`` allows everyone there; ``own`` still applies per acting seat.
 
+-- cEDH match -- a cEDH table takes nothing back, under any setting and for anyone, the host included (app/game/cedh.py):
+:func:`refusal` says so first, and :func:`check_take_backs` guards every undo, undo-to and redo.
+
 Who performed each entry is public (the log and GET /history show every action's actor), so telling a viewer whose
 action the next undo would take back reveals nothing hidden.
 """
@@ -20,6 +23,7 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
+from app.game import cedh
 from app.game.actions import Action
 from app.game.errors import ActionError
 from app.game.history import History
@@ -37,6 +41,8 @@ def entry(history: History, op: Op) -> Action | None:
 
 def refusal(state: GameState, history: History, actor: str, *, host: bool, op: Op) -> str | None:
     """Why ``actor`` may not undo (redo) now under the table's undo setting, or None (also when there is nothing to)."""
+    if (no := cedh.take_back_refusal(state)) is not None:
+        return no  # -- cEDH match -- first, for any op and any actor (the host too)
     policy = state.settings.undo_policy
     target = entry(history, op)
     if target is None or policy == "everyone":
@@ -49,6 +55,12 @@ def refusal(state: GameState, history: History, actor: str, *, host: bool, op: O
     whose = f"{owner.name}'s" if owner is not None else "another player's"
     which = "the last action" if op == "undo" else "the next action to redo"
     return f"Players may only {op} their own actions at this table: {which} was {whose}."
+
+
+def check_take_backs(state: GameState) -> None:
+    """-- cEDH match -- no undo, undo-to or redo at a cEDH table, whoever asks (an approved request included)."""
+    if (no := cedh.take_back_refusal(state)) is not None:
+        raise ActionError(no)
 
 
 def check(state: GameState, history: History, actor: str, *, host: bool, op: Op) -> None:

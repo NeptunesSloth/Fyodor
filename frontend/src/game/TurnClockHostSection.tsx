@@ -5,6 +5,8 @@ import { useGame } from "../state/gameStore";
 import { clockPatch } from "../pages/TurnClockSetting";
 import { CommitNumber } from "../components/CommitNumber";
 import type { ClockBody } from "../services/games";
+import type { ClockSettings } from "../types/game";
+import { CLOCK_LOCKED, clockHint } from "./cedh";
 
 /** The grace extension the host button gives, in seconds (the route takes seconds). */
 export const GRACE_EXTENSION_SECONDS = 120;
@@ -34,6 +36,37 @@ export function ClockRow({ pid, name, away, busy, go }: { pid: string; name: str
   );
 }
 
+/**
+ * The clock's settings: on/off, what happens at zero, the grace per decision and the reconnect grace. -- cEDH match -- the clock is
+ * part of the match (app/api/turn_clock.py refuses the change): On, At zero and the grace per decision are locked, and say why; the
+ * reconnect grace stays the host's.
+ */
+export function ClockSettingsRow({ s, busy, cedh, change }: { s: ClockSettings; busy: boolean; cedh: boolean; change: (p: Partial<ClockSettings>) => void }) {
+  const locked = busy || cedh;
+  return (
+    <>
+      <div className="row wrap">
+        <label className="check"><input type="checkbox" checked={s.on} disabled={locked} data-testid="clock-on" onChange={(e) => change({ on: e.target.checked })} /> {s.on ? "On" : "Off"}</label>
+        <label className="field inline">At zero
+          <select value={s.at_zero} disabled={locked} onChange={(e) => change({ at_zero: e.target.value as ClockSettings["at_zero"] })}>
+            <option value="act">Act for the player</option>
+            <option value="show">Only show it</option>
+          </select>
+        </label>
+        <label className="field inline">Grace per decision
+          <CommitNumber min={5} max={300} value={s.buffer_seconds} label="Grace per decision, in seconds" disabled={locked}
+            onCommit={(n) => change({ buffer_seconds: n })} /> seconds
+        </label>
+        <label className="field inline">Reconnect grace
+          <CommitNumber min={1} max={30} value={Math.round(s.grace_seconds / 60)} label="Reconnect grace, in minutes" disabled={busy}
+            onCommit={(n) => change({ grace_seconds: n * 60 })} onInvalid={() => toast("Enter a reconnect grace of 1 to 30 minutes")} /> minutes
+        </label>
+      </div>
+      {cedh && <p className="hint" data-testid="clock-locked">{CLOCK_LOCKED}</p>}
+    </>
+  );
+}
+
 /** -- turn clock -- the host's controls (server: app/api/turn_clock.py): on/off, what happens at zero, the grace, and time for a player. */
 export function TurnClockHostSection() {
   const view = useGame((s) => s.view);
@@ -58,28 +91,12 @@ export function TurnClockHostSection() {
   return (
     <section data-testid="host-turn-clock">
       <h3>Turn clock</h3>
-      <div className="row wrap">
-        <label className="check"><input type="checkbox" checked={s.on} disabled={busy} data-testid="clock-on" onChange={(e) => change({ on: e.target.checked })} /> {s.on ? "On" : "Off"}</label>
-        <label className="field inline">At zero
-          <select value={s.at_zero} disabled={busy} onChange={(e) => change({ at_zero: e.target.value as typeof s.at_zero })}>
-            <option value="act">Act for the player</option>
-            <option value="show">Only show it</option>
-          </select>
-        </label>
-        <label className="field inline">Grace per decision
-          <CommitNumber min={5} max={300} value={s.buffer_seconds} label="Grace per decision, in seconds" disabled={busy}
-            onCommit={(n) => change({ buffer_seconds: n })} /> seconds
-        </label>
-        <label className="field inline">Reconnect grace
-          <CommitNumber min={1} max={30} value={Math.round(s.grace_seconds / 60)} label="Reconnect grace, in minutes" disabled={busy}
-            onCommit={(n) => change({ grace_seconds: n * 60 })} onInvalid={() => toast("Enter a reconnect grace of 1 to 30 minutes")} /> minutes
-        </label>
-      </div>
+      <ClockSettingsRow s={s} busy={busy} cedh={!!view.game.settings.cedh} change={change} />
       {s.on && humans.map((pid) => {
         const p = view.players.find((x) => x.id === pid);
         return <ClockRow key={pid} pid={pid} name={p?.name ?? pid} away={!!clock?.players?.[pid]?.away} busy={busy} go={(b, ok) => void go(b, ok)} />;
       })}
-      <p className="hint">An optional clock for the whole game: each player has a bank, and each decision first gets a short grace that isn't charged. At zero Fyodor makes the safest choice for them, or only shows 0:00. It never concedes for anyone.</p>
+      <p className="hint">{clockHint(!!view.game.settings.cedh)}</p>
     </section>
   );
 }

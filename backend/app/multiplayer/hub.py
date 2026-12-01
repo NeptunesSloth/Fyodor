@@ -22,7 +22,7 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-from app.game import undo_requests, undo_rights
+from app.game import cedh, undo_requests, undo_rights
 from app.game.actions import INTENT_TYPES, Action
 from app.game.factory import PLAYER_COLORS
 from app.game.ops import down_public
@@ -199,6 +199,10 @@ class Room:
         return self.game is not None
 
     @property
+    def cedh_running(self) -> bool:
+        return self.started and self.game is not None and self.game.state.settings.cedh
+
+    @property
     def session(self) -> GameSession:
         if self.game is None:
             raise GameNotStarted("The game hasn't started yet")
@@ -366,7 +370,7 @@ class Room:
             # tonight's finished games (public: names, winners, turns), for the session recap
             "night": [dict(h) for h in self.night.history],
             # -- seating -- the next game's order as far as it is known before the start (public)
-            "turn_preview": Night.preview(self.claimed_seats(), self.last_winner_seat(), settings.turn_order),
+            "turn_preview": Night.preview(self.claimed_seats(), self.last_winner_seat(), settings.turn_order, cedh=settings.cedh),
         }
 
     def start_blockers(self) -> list[str]:
@@ -379,6 +383,8 @@ class Room:
         policy = settings.policy()
         if policy is not None and policy.needs_definition:
             out.append(f"The {policy.display_name} mulligan isn't defined yet (Table settings)")
+        if settings.cedh and settings.automation == "off":
+            out.append(cedh.NEEDS_AUTOMATION)
         for pid in claimed:
             info = self.lobby_seats.get(pid) or LobbySeatInfo()
             if self.seats[pid].bot and settings.automation != "full":

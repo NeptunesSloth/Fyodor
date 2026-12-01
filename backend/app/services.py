@@ -33,7 +33,7 @@ from app.config import Settings
 from app.decks import archidekt
 from app.decks.repository import DeckRepository
 from app.game import engine, turn_clock
-from app.game.actions import ACTION_ADAPTER
+from app.game.actions import parse_recorded
 from app.game.session import GameSession
 from app.hostauth import SECRET_FILE, HostSecret
 from app.jobs import JobManager, ProgressFn
@@ -76,7 +76,7 @@ def replay_journal(session: GameSession, entries: list[dict[str, Any]]) -> int:
         kind = entry.get("k")
         try:
             if kind == "do":
-                action = ACTION_ADAPTER.validate_python(entry["a"])
+                action = parse_recorded(entry["a"], objects=len(session.state.cards))  # (-- engine-sized recorded fields --)
                 engine.apply(session.state, action)  # resolved actions replay exactly (randomness included)
                 session.history.record(action, session.state)
             elif kind == "undo":

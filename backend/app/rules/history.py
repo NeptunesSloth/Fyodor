@@ -481,6 +481,8 @@ def note_became(plan: Plan, spell_object: str, permanent_object: str) -> None:
         if note.object_id == spell_object:
             note.became = permanent_object
             log._cast_ids = None
+            # (gaps G2, review 6: with events not yet collected, log_for hands back a copy sharing the notes; the table's own cache goes too)
+            plan.rules.turn_log._cast_ids = None
 
 
 # The fields of a selector the recorded characteristics answer (anything else — keywords, tapped, control now —

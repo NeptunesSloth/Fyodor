@@ -52,6 +52,10 @@ def cancelable(d: Any) -> bool:
     resolution that offered it is over, so cancelling would strand the card and keep its grant; its own "no" is the way out.
     -- review (wave 29B) -- unless its end is recorded, ``abandon``: casting._announcing, permissions.free_cast_abandoned.)"""
     resume = getattr(d, "resume", None) or {}
+    if resume.get("step") == PAGES_STEP and isinstance(resume.get("request"), dict):
+        # (-- gaps F (review M2) -- a page: the question it stands for; -- gaps G1 -- read from the page's request, the resume
+        # ``paged_question`` would build, without building its options: called for every viewer of every update)
+        resume = resume["request"].get("final") or {}
     return resume.get("step") in CANCELLABLE_STEPS and (not (resume.get("intent") or {}).get("free") or bool(resume.get("abandon")))
 
 
@@ -80,6 +84,29 @@ class Decision(BaseModel):
     decider: str | None = None
     # -- declaration choosers (wave 110A) -- the decider only makes this choice: it sees nothing of ``player`` beyond the table (not 723.4)
     blind: bool = False
+
+
+# -- answer pages -- (app/rules/answer_pages.py) a question asked a page at a time: the pages' own step, and the question they stand for
+PAGES_STEP = "answer_pages"
+
+
+def paged_question(request: dict[str, Any], ctx: Any, *, id: str = PAGES_STEP, decider: str | None = None, blind: bool = False) -> Decision:
+    """The one question a paged ``request`` stands for: its own step and resume (with the pages' ``ctx``), every option, min = max = n
+    (an "up to" question, -- gaps E --: min ``least``, max n)."""
+    return Decision(id=id, player=request["player"], kind=request["kind"], prompt=request["prompt"],
+                    options=[DecisionOption.model_validate(o) for o in request["options"]], min_choices=request.get("least", request["n"]),
+                    max_choices=request["n"], resume={**request["final"], **({"ctx": ctx} if ctx is not None else {})},
+                    decider=decider, blind=blind)
+
+
+def whole_decision(d: Any) -> Any:
+    """What a pending decision is a question of: for a page of answer pages, the question it stands for (``paged_question``), so code
+    that reads the pending step (a player leaving, the turn clock, undo approval) sees the step it would see had one answer been
+    enough; any other decision as it is."""
+    resume = getattr(d, "resume", None) or {}
+    if resume.get("step") != PAGES_STEP or not isinstance(resume.get("request"), dict):
+        return d
+    return paged_question(resume["request"], resume.get("ctx"), id=d.id, decider=d.decider, blind=d.blind)
 
 
 class PlayerControl(BaseModel):
@@ -724,8 +751,9 @@ class TurnLog(BaseModel):
     _cast_ids: set[str] | None = PrivateAttr(default=None)  # cached ids of permanents that were cast this turn; history.py resets it
 
     def cast_ids(self) -> set[str]:
+        casts = self.casts  # (read through the watch first: a kept read pass answered from the cache notes ``casts``, read_pass._Watched)
         if self._cast_ids is None:
-            self._cast_ids = {n.became for n in self.casts if n.became}
+            self._cast_ids = {n.became for n in casts if n.became}
         return self._cast_ids
 
     def __eq__(self, other: object) -> bool:  # the cast-id cache is derived, so a loaded save equals the live log
@@ -1930,6 +1958,9 @@ class RulesState(BaseModel):
     recent: dict[str, list[dict[str, Any]]] = Field(default_factory=dict)
     recent_labels: dict[str, list[str]] = Field(default_factory=dict)  # the same intents in words, for its own player only ("Cast Sol Ring")
     recent_turn: int = 0
+    # -- gaps G1 (review 4 M3) -- for each of ``recent``'s intents, the objects it made (card ids not on the table as it began; at most
+    # RECENT_BORN): a repeated choice is matched to a new object only for an object itself made in the recorded run (engine._same_roles)
+    recent_born: dict[str, list[list[str]]] = Field(default_factory=dict)
     # Cast / play permissions granted by effects, cost modifiers with a duration, and which top
     # library cards are revealed by permanents on the table (app/rules/permissions.py).
     permissions: list[Permission] = Field(default_factory=list)

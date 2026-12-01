@@ -58,7 +58,6 @@ def available(plan: Plan, payer: str, exclude: tuple[str, ...] = ()) -> bool:
 def start(plan: Plan, card: CardInstance, ability: M.ManaAbility, index: int) -> None:
     from app.rules import mana_units, reveal_hand
     from app.rules import payment_continuations as pc
-    from app.rules.plan import decide
 
     nested = plan.rules.decision is not None
     if nested:
@@ -75,7 +74,8 @@ def start(plan: Plan, card: CardInstance, ability: M.ManaAbility, index: int) ->
     plan.do({'type': 'rules_mana', 'player': controller, 'tap': [card.id], 'sacrifice': [],
              'delta': {}, 'life': 0, 'label': f'activated {plan.ch(card).name}'}, actor=controller)
     options = reveal_hand._options(plan, ctx, {'sel': ability.reveal_hand})
-    decide(plan, player=controller, kind='choose_cards', prompt='Reveal any number of cards from your hand',
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=controller, kind='choose_cards', prompt='Reveal any number of cards from your hand',
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or 'Card', card_id=c) for c in options],
            min_choices=0, max_choices=len(options), resume={'step': 'reveal_mana', 'data': data})
 

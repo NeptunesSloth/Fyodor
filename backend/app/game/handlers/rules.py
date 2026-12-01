@@ -32,7 +32,8 @@ def replay_steps(state: GameState, steps: list[dict[str, Any]]) -> None:
     from app.game.engine import HANDLERS  # the engine imports this module
 
     for payload in steps:
-        step = A.parse_action(payload)
+        # (-- engine-sized steps -- recorded engine steps: bounded by the table they are replayed on, as when they were built)
+        step = A.parse_action(payload, engine=True, objects=len(state.cards))
         if step.type in _NOT_A_STEP or step.type == "configure":
             raise ActionError("Invalid rules step")
         before = capture(state) if step.type != "renumber" else None  # (a renumbered card is no zone change)
@@ -66,7 +67,7 @@ def rules_mana(state: GameState, a: A.RulesMana) -> None:
         card.tapped = True
         tapped.append(card)
         # A same-action sacrifice hides this intermediate tap from the final-state diff.
-        if cid in a.sacrifice:
+        if cid in a.sacrifice and cid not in a.sacrifice_moved:  # (one still there: the diff sees its tap)
             emit(state, "tapped", object_id=state.rules.object_id(cid) if state.rules else cid,
                  card=cid, actor=a.actor)
     # -- mana provenance (wave 18B) -- units spent, added, or emptied (the plain pool below is the rest)
@@ -103,7 +104,7 @@ def rules_mana(state: GameState, a: A.RulesMana) -> None:
              player=card.controller)
         if card.is_token:
             ops.delete(state, card)
-        else:
+        elif cid not in a.sacrifice_moved:  # (those: the rules engine's next step moves them, replacements applied)
             ops.move_card(state, card, f"{card.owner}:graveyard")
 
 
@@ -197,9 +198,10 @@ def rules_damage(state: GameState, a: A.RulesDamage) -> None:
 
 
 def rules_log(state: GameState, a: A.RulesLog) -> None:
-    if a.fold:
-        for entry in state.log[-a.fold:]:
-            entry.folded = True
+    if a.fold:  # (-- gaps G2 -- a folded copy in each line's place: a rules engine's scratch table shares the log's entries, plan.scratch_copy)
+        lines = state.log
+        for i in range(max(0, len(lines) - a.fold), len(lines)):
+            lines[i] = lines[i].model_copy(update={"folded": True})
     from app.game.visibility import mask_face_down  # -- keyword actions & face-down (wave 3F) -- 708.5
 
     parts = [text(mask_face_down(state, a.text, refs=a.card_ids))]

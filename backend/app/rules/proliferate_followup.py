@@ -5,7 +5,9 @@ from typing import TYPE_CHECKING, Any
 
 from app.game.errors import ActionError
 from app.game.rules_state import DecisionOption
-from app.rules.plan import decide
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+)
 
 if TYPE_CHECKING:
     from app.rules.plan import Plan
@@ -65,7 +67,7 @@ def choose(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     if not options:
         effects._remember(plan, ctx, e, [])
         return True
-    decide(plan, player=ctx['controller'], kind='choose_cards',
+    answer_pages.choose(plan, player=ctx['controller'], kind='choose_cards',
            prompt='Choose any number of your permanents that received counters this way to phase out',
            options=[DecisionOption(id=cid, label=plan.state.cards[cid].name or 'Permanent', card_id=cid) for cid in options],
            min_choices=0, max_choices=len(options), resume={'step': STEP, 'ctx': ctx, 'e': e})

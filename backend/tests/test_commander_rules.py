@@ -70,6 +70,28 @@ def test_partner_abilities_702_124():
     assert C.deck_identity([card("W", "Legendary Creature", cost="{W}"), card("U", "Legendary Creature", cost="{U}")]) == ("W", "U")
 
 
+def test_reversible_partner_with_printings_are_a_pair():
+    """-- gaps E -- 702.124j: Zndrsplt and Okaun have "Partner with" each other's name. Their reversible printings (Heads I Win, Tails You
+    Lose, SLD) are named "Zndrsplt, Eye of Wisdom // Zndrsplt, Eye of Wisdom": the partner names are read against each face's name."""
+    def reversible(name, type_line, text):
+        face = {"name": name, "type_line": type_line, "oracle_text": text, "mana_cost": "{2}{U}", "colors": ["U"]}
+        return card(f"{name} // {name}", f"{type_line} // {type_line}", text=f"{text}\n//\n{text}", layout="reversible_card",
+                    faces=[face, dict(face)])
+    z_text = ("Partner with Okaun, Eye of Chaos (When this creature enters, target player may put Okaun into their hand from their library, "
+              "then shuffle.)\nAt the beginning of combat on your turn, flip a coin until you lose a flip.\nWhenever a player wins a coin flip, "
+              "draw a card.")
+    o_text = ("Partner with Zndrsplt, Eye of Wisdom (When this creature enters, target player may put Zndrsplt into their hand from their "
+              "library, then shuffle.)\nAt the beginning of combat on your turn, flip a coin until you lose a flip.\nWhenever a player wins a "
+              "coin flip, double Okaun's power and toughness until end of turn.")
+    zndrsplt = reversible("Zndrsplt, Eye of Wisdom", "Legendary Creature — Homunculus", z_text)
+    okaun = reversible("Okaun, Eye of Chaos", "Legendary Creature — Cyclops Berserker", o_text)
+    assert C.pair_problem(zndrsplt, okaun) is None and C.configuration_problems([zndrsplt, okaun]) == []
+    plain_okaun = card("Okaun, Eye of Chaos", "Legendary Creature — Cyclops Berserker", text=o_text)
+    assert C.pair_problem(zndrsplt, plain_okaun) is None  # (a reversible printing with an ordinary one)
+    other = reversible("Lore Weaver", "Legendary Creature — Human", "Partner with Ley Weaver")
+    assert C.pair_problem(zndrsplt, other) is not None  # (still only the card it names)
+
+
 def _deck(commanders, others):
     data = {}
     entries = []

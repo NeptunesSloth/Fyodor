@@ -32,13 +32,13 @@ def _available(plan: Plan, ctx: dict[str, Any], card: Any) -> bool:
 
 def start(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     from app.rules import context
-    from app.rules.plan import decide
 
     refs = [ref for card in plan.state.cards.values() if _available(plan, ctx, card)
             and (ref := context.ref_of(plan, card.id)) is not None]
     if not refs:
         return True
-    decide(plan, player=ctx['controller'], kind='choose_cards', prompt='Choose any number of untapped Vampires to tap',
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx['controller'], kind='choose_cards', prompt='Choose any number of untapped Vampires to tap',
            options=[DecisionOption(id=r.card, label=plan.state.cards[r.card].name or 'Vampire', card_id=r.card) for r in refs],
            min_choices=0, max_choices=len(refs),
            resume={'step': STEP, 'ctx': ctx, 'objects': [r.model_dump(mode='json') for r in refs]})

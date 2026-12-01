@@ -107,7 +107,6 @@ def _matches(plan: Plan, e: dict[str, Any], card: Any, ch: Any, pid: str, source
 def put_from_hand(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     """Its controller chooses up to one matching card in their hand (privately), then it enters."""
     from app.rules import effects, selectors
-    from app.rules.plan import decide
 
     pid = ctx["controller"]
     options = [c for k in (e["sel"], *e.get("alt", ()))
@@ -131,7 +130,8 @@ def put_from_hand(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
         return True  # (nothing is announced: the hand is hidden)
     # (-- review 25C -- a "you may" is asked whenever the hand holds cards, so whether the question appears doesn't tell the other
     # players that a matching card is there: the triggered abilities' "may" moved here, scripts._own_choice)
-    decide(plan, player=pid, kind="choose_cards",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=pid, kind="choose_cards",
            prompt=f"{ctx.get('name') or 'It'}: {'you may ' if may else ''}put a {e.get('label') or 'permanent'} card from "
                   "your hand onto the battlefield",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],
@@ -253,7 +253,6 @@ def each_put(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
 
 def _ask_each(plan: Plan, ctx: Context, e: dict[str, Any], who: list[str], picks: list[dict[str, Any]]) -> bool:
     from app.rules import attachments, selectors
-    from app.rules.plan import decide
 
     if not who:
         ctx["_put_none"] = [p for p in ctx.get("_each_put_who", ()) if not any(x["player"] == p for x in picks)]  # (wave 44B: players who put nothing)
@@ -261,7 +260,8 @@ def _ask_each(plan: Plan, ctx: Context, e: dict[str, Any], who: list[str], picks
     pid = who[0]
     options = [c for c in selectors.candidates(plan, selectors.from_key(e["sel"]), pid, ctx.get("source_card"))
                if plan.state.cards[c].zone == f"{pid}:hand" and _permanent_card(plan, c)]
-    decide(plan, player=pid, kind="choose_cards",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=pid, kind="choose_cards",
            prompt=f"{ctx.get('name') or 'It'}: you may put {'any number of ' if e.get('many') else 'a '}{e.get('label') or 'permanent'} "
                   "card from your hand onto the battlefield",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in options],

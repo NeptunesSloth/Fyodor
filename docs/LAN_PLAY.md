@@ -250,6 +250,56 @@ you. Look at the table and try again.* (a concession always goes through).
 down is not charged, and a decision that was waiting starts again with a full grace. Undo never gives time back: a decision the
 clock made can be undone, but with an empty bank the player then has only that decision's grace (the host can add time first).
 
+## cEDH match
+
+A table where the rules are fixed before the game and cannot drift during it. It is **off** unless the host ticks **cEDH match**
+in the lobby, so a normal pod night is unchanged. It is offered where the turn clock is: LAN Commander tables, never Sandbox, the
+hot-seat table or a practice table. A table shared over the internet is a LAN table, so it works there too.
+
+**What it fixes.** Four rules:
+
+1. **Turn order by d20.** Every seated player rolls a d20 on the server; the highest goes first (a tie rerolls among the tied
+   players only) and the others follow the seats as arranged. The rolls are shown to everyone. A rematch rolls again; the pod
+   rule's "winner goes last" does not apply, and the host can't pick the first player.
+2. **The Commander London mulligan** (London mulligan, the first free).
+3. **No take-backs.** Undo, redo and undo requests are refused for everyone, the host included, and so is every other way back
+   to an earlier state (below).
+4. **The turn clock stays on.** With the lobby's Bank, Grace and At zero as the host set them before the start; from the start
+   they are locked.
+
+Because the clock runs only with rules automation, a cEDH match needs **Assisted or Full** automation: the lobby will not start it with
+automation Off, and the table can't switch automation Off.
+
+**What stays.** The host's clock tools: **+1:00** / **+5:00** (Add time) and **Give 2 more minutes to reconnect**, and the **Reconnect grace**
+setting (the grace per decision is locked); the **automation pause**, kept as the host's escape hatch for an engine bug (while
+automation is paused the turn clock charges nobody, and the pause is logged); the manual table tools (moving cards by hand
+and the rest), as at any table, and "New opening hand" for your own hand while the opening hands are decided; ending the game, removing a player and closing the table; and
+**crash recovery**, which brings a table back as it was when Fyodor stopped (the latest state, not an earlier one). Everyone
+sees a **cEDH** badge in the lobby and in the top bar; its hover text says what the match fixes.
+
+**What is refused** (the host included), in the server's words:
+
+- Undo, redo, "Undo back to here", undo requests and a restart from the host's tools: *No take-backs: this is a cEDH match.*
+  (Karn Liberated's own restart, a card's effect, still happens.)
+- Restore from a snapshot or from a history step, taking a snapshot, saving the game by hand, and loading any save over a
+  running cEDH table: the same words. Loading a save of a cEDH game at all, even after closing the table (its older autosaves too),
+  is refused with them as well; a closed cEDH game can't be reopened from an autosave.
+- **Reset my deck…** (life back to the start, every card gathered, a fresh 7), loading a new deck at the table, and **New opening
+  hand** once the opening hands are kept (or for someone else's hand at any time), by any player or the host: the same words. They are a player's own do-over.
+- Restoring a backup while a cEDH table runs: *No take-backs: this is a cEDH match. Go back to the lobby or close “<table>” before restoring a
+  backup.* A backup restored at the next start also never brings a cEDH table back: its cEDH tables are taken out of the backup's
+  database before it replaces yours, so even a start that fails halfway can't bring one back on the next.
+- Turning the turn clock off, or changing its bank, grace per decision or At zero: *The turn clock is part of this cEDH match.*
+- Switching automation Off: *A cEDH match needs rules automation (Assisted or Full): the turn clock runs only with it.*
+- Starting with a chosen first player: *A cEDH match's first player is decided by d20.*
+- Starting without shuffling the libraries: *A cEDH match always shuffles the libraries.*
+
+The cost is that a bug in the engine or a card at a cEDH table can't be rolled back: the table fixes it by hand with the manual
+tools, or the host ends the game.
+
+**Switching it off.** Only between games. Back in the lobby after a game (or a rematch) the cEDH switch is the host's again; if it
+is off, the next game starts as a casual one. While a game runs, nothing changes it.
+
 ## Limits you can run into
 
 A normal night doesn't touch these. They slow down someone guessing a table's **password**; they do not hide the room code:

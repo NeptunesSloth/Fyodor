@@ -19,6 +19,7 @@ automate, decisions, and conceding. Casting, abilities and combat arrive with mi
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
 import secrets
 from collections.abc import Callable
@@ -36,6 +37,7 @@ from app.game.rules_state import (
     TurnCount,
     Yield,
     cancelable,
+    whole_decision,
 )
 from app.game.state import STACK, CardInstance, GameState, zone_key
 from app.rules import (
@@ -109,6 +111,8 @@ from app.rules.leave import leave_game
 from app.rules.plan import Plan, decide, require_no_decision, require_priority, scratch_copy
 from app.rules.targets import as_spell, still_legal
 
+log = logging.getLogger(__name__)
+
 MAIN_PHASES = ("main1", "main2")
 
 NOT_YET: dict[str, str] = {}
@@ -129,26 +133,64 @@ def automation_on(state: GameState) -> bool:
 def compile_intent(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any) -> list[dict[str, Any]]:
     """-- engine token stacks -- A step that would treat a token stack as one token (``token_stacks.StackGate``) stops the action: it
     runs again with every stack spread into separate tokens, or, when a stack is too big to spread, is refused (docs/TOKEN_STACKS.md)."""
+    from app.rules import answer_pages
+
+    used = getattr(rng, "used", None)  # (-- gaps G1 -- the quick-undo Recorder's flag, as the action began)
     with progress.compiling():  # -- resolving progress -- (only the outermost compile is the action's own)
-        return _compile_intent_spread(state, intent, actor=actor, info=info, rng=rng)
+        try:
+            return _compile_intent_spread(state, intent, actor=actor, info=info, rng=rng)
+        except answer_pages.Refused as refused:
+            if isinstance(used, bool):
+                rng.used = used  # -- gaps G1 -- the refused attempt's randomness was thrown away with it: only the steps kept say "random"
+            # -- gaps G1 (review 4 I2) -- another answer to that last page would be accepted: the refusal is plain, the pages taken kept
+            if (mends := _page_mendable(state, intent, refused.tries, actor=actor, info=info)) is not None:
+                raise answer_pages.Mendable(str(refused), mends) from None  # (-- gaps H (review 5 m1) -- the answer found, for the server's seats)
+            # -- gaps F (review I1) -- the whole answer of a paged question was refused once its last page was in, and the pages taken can't
+            # be changed: the answer runs again from the table as it was, and the question is asked again from its first page
+            return _compile_intent_spread(state, intent, actor=actor, info=info, rng=rng, pages_refused=str(refused),
+                                          pages_whole=refused.whole)
 
 
-def _compile_intent_spread(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any) -> list[dict[str, Any]]:
+def _page_mendable(state: GameState, intent: A.Action, tries: list[list[str]], *, actor: str, info: CardInfo) -> list[str] | None:
+    """-- gaps G1 (review 4 I2) -- the first of ``tries`` (other answers to the same page) that would be accepted, or None. Each is compiled
+    from the table as it was (its own scratch copy, its own random source: the action's isn't touched; one level deeper, so the resolving
+    progress never shows it), and thrown away."""
+    import random
+
+    for option_ids in tries:
+        try:
+            with progress.compiling():
+                _compile_intent_spread(state, intent.model_copy(update={"option_ids": option_ids}), actor=actor, info=info,
+                                       rng=random.Random(0))
+        except ActionError:  # (a trial refused: "not that answer")
+            continue
+        except Exception:  # noqa: BLE001 - -- gaps H (review 5 m4) -- a trial that failed: an engine bug, logged; still "not that answer"
+            log.exception("A trial answer to a page of %s failed", intent.type)
+            continue
+        return option_ids
+    return None
+
+
+def _compile_intent_spread(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any,
+                           pages_refused: str | None = None, pages_whole: list[str] | None = None) -> list[dict[str, Any]]:
     from app.rules import token_stacks
 
     try:
-        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=False)
+        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=False, pages_refused=pages_refused,
+                               pages_whole=pages_whole)
     except token_stacks.StackGate as gate:
         big = [state.cards[cid] for cid in token_stacks.stacks(state) if state.cards[cid].quantity > token_stacks.INDIVIDUAL_LIMIT]
         if big:
             raise ActionError(token_stacks.refusal(big, [gate.message])) from None
     try:
-        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=True)
+        return _compile_intent(state, intent, actor=actor, info=info, rng=rng, force_spread=True, pages_refused=pages_refused,
+                               pages_whole=pages_whole)
     except token_stacks.StackGate as gate:
         raise ActionError(f"The rules engine can't do this exactly: {gate.message} Pause automation and do it by hand.") from None
 
 
-def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any, force_spread: bool) -> list[dict[str, Any]]:
+def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: CardInfo, rng: Any, force_spread: bool,
+                    pages_refused: str | None = None, pages_whole: list[str] | None = None) -> list[dict[str, Any]]:
     if not automation_on(state):
         raise ActionError("Rules automation is off at this table. Use the table tools, or ask the host to turn it on.")
     assert state.rules is not None
@@ -172,12 +214,15 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         concede(plan, intent)
         plan.do({"type": "rules_sync", "rules": plan.rules.model_dump(mode="json")})
         return plan.steps
+    client = actor  # -- gaps J (review 7 m1) -- who sent it, kept on the plan
     if intent.type != "concede":  # -- controlling another player (wave 18H) -- 723.5: the controller acts for the player (723.6: a
         try:  # player always concedes for themselves)
             actor = acting_as(state, actor)
         except ValueError as exc:
             raise ActionError(str(exc)) from None
     plan = Plan(state, actor, info, rng)
+    plan.client = client
+    plan.pages_refused, plan.pages_whole = pages_refused, pages_whole  # (-- gaps F, G1 -- read by answer_pages.resume)
     from app.rules import text_global_word71
 
     progress.adopt(plan)  # -- resolving progress -- the tables may watch this plan's resolutions as it goes
@@ -199,12 +244,11 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         what = NOT_YET.get(intent.type, intent.type)
         raise ActionError(f"{what} through the rules engine arrives with the next milestone. "
                           "Use the table tools for now (e.g. drag the card to the stack).")
-    if intent.type in ACTION_INTENTS or intent.type == "pass_priority":
-        miracle.clear(plan)  # -- casting extras (wave 18E) -- 702.94a: the moment to reveal a just-drawn card has passed
-    if intent.type in ACTION_INTENTS:
-        plan.rules.actions += 1  # for "pass until next action"
-        plan.rules.last_actor = actor
+    start_intent(plan, intent)
     said = intent_label(plan, intent)  # (before it happens: a choice's options are gone once it's answered)
+    d = plan.rules.decision
+    asked = question_key(d, plan) if intent.type == "choose" and d is not None and d.id == getattr(intent, "decision_id", None) else None
+    order = _order_keys(d, list(getattr(intent, "option_ids", None) or [])) if asked and d is not None else None
     handler(plan, intent)
     if plan.rules.decision is not None and (plan.rules.decision.resume or {}).get('step') == 'restore_global_word71':
         # Another unknown layer-3 source is still awaiting manual restoration.
@@ -214,7 +258,7 @@ def _compile_intent(state: GameState, intent: A.Action, *, actor: str, info: Car
         return plan.steps
     settle(plan)
     if intent.type != "repeat_sequence":
-        remember_intent(plan, intent, said)
+        remember_intent(plan, intent, said, asked, order)
     from app.rules import linked_exile_look
 
     linked_exile_look.refresh(plan)
@@ -250,6 +294,23 @@ def compile_first_turn(state: GameState, info: CardInfo, rng: Any) -> list[dict[
     plan.rules.engine_version = RULES_ENGINE_VERSION
     plan.do({"type": "rules_sync", "rules": plan.rules.model_dump(mode="json")})
     return plan.steps
+
+
+def start_intent(plan: Plan, intent: A.Action) -> None:
+    """What every intent starts with, sent by a player or replayed by REPEAT (repeat_sequence): each replayed action must do exactly what
+    it does played by hand. Nobody keeps priority yet (``plan.hold``: HOLD PRIORITY is kept by the cast or activation that sets it, for
+    that intent only, 117.3c), and its resolutions are counted afresh (runaway chains)."""
+    plan.hold, plan.chain = None, None
+    # -- vivi loops (finding 3) -- the events already looked at for triggers are let go, as ``begin`` does before an intent a player sends
+    # (603.2: only events not yet looked at can still trigger anything): replayed by Repeat, a long turn's every event was kept
+    r = plan.rules
+    if any(e.batch <= r.trigger_batch for e in r.events):
+        r.events = [e for e in r.events if e.batch > r.trigger_batch]
+    if intent.type in ACTION_INTENTS or intent.type == "pass_priority":
+        miracle.clear(plan)  # -- casting extras (wave 18E) -- 702.94a: the moment to reveal a just-drawn card has passed
+    if intent.type in ACTION_INTENTS:
+        plan.rules.actions += 1  # for "pass until next action"
+        plan.rules.last_actor = plan.actor
 
 
 def begin(plan: Plan) -> None:
@@ -371,17 +432,25 @@ def sync_step(plan: Plan) -> None:
 # -- repeating a sequence ------------------------------------------------------------------
 MAX_REPEAT_STEPS = 50000
 RECENT_LIMIT = 30
+RECENT_BORN = 64  # -- gaps G1 -- the most new objects remembered for one intent (more: the rest can't be matched, the repeat stops there)
 RANDOM_STEPS = frozenset({"shuffle", "roll", "coin", "mulligan", "reset_deck"})
 
 
-def remember_intent(plan: Plan, intent: A.Action, label: str | None = None) -> None:
+def remember_intent(plan: Plan, intent: A.Action, label: str | None = None, question: str | None = None,
+                    order: list[str] | None = None) -> None:
     r = plan.rules
     turn = plan.state.turn.number
     if r.recent_turn != turn:
-        r.recent, r.recent_labels, r.recent_turn = {}, {}, turn
+        r.recent, r.recent_labels, r.recent_born, r.recent_turn = {}, {}, {}, turn
     mine = r.recent.setdefault(plan.actor, [])
-    mine.append(intent.model_dump(mode="json", exclude={"r", "actor", "ts"}))
+    mine.append(intent.model_dump(mode="json", exclude={"r", "actor", "ts"}) | ({"q": question} if question else {})
+                | ({"ok": order} if order else {}))
     del mine[:-RECENT_LIMIT]
+    # -- gaps G1 (review 4 M3) -- the objects this intent made (an older save's intents: none known)
+    start = getattr(plan, "cards_at_start", None)
+    born = r.recent_born.setdefault(plan.actor, [])
+    born[:] = [[] for _ in range(len(mine) - 1 - len(born))] + born[-(len(mine) - 1):] if len(mine) > 1 else []
+    born.append([cid for cid in plan.state.cards if start is not None and cid not in start][:RECENT_BORN])
     said = r.recent_labels.setdefault(plan.actor, [])
     said.append(label or intent.type.replace("_", " ").capitalize())
     del said[:-RECENT_LIMIT]
@@ -450,37 +519,81 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     seq = r.recent.get(plan.actor, [])[-a.count:] if r.recent_turn == plan.state.turn.number else []
     if len(seq) < a.count:
         raise ActionError("Do the whole sequence once first (this turn), then repeat it")
-    if seq and seq[0]["type"] == "choose":
-        raise ActionError("Start the sequence with an action, not with a choice")
+    answers = bool(seq) and seq[0]["type"] == "choose"  # -- rakdos loops (finding 6) -- a loop of answers (Dualcaster Mage + Twinflame)
+    if answers and (r.decision is None or r.decision.player != plan.actor):
+        raise ActionError("Start the sequence with an action, or repeat a loop of answers while its first question is asked")
     if any(p["type"] in ("concede", "repeat_sequence") or p["type"] in PREF_INTENTS for p in seq):
         raise ActionError("That sequence can't be repeated automatically")
+    if all(p["type"] == "pass_priority" for p in seq):  # -- rakdos loops (finding 5) -- passes alone: nothing to repeat but letting go
+        raise ActionError("Passing priority alone isn't repeated: use RESOLVE or PASS UNTIL to let the stack resolve")
+    if why := _game_over(plan):
+        raise ActionError(why)
     plan.max_steps = MAX_REPEAT_STEPS
     log_start = len(plan.state.log)
     done, reason = 0, ""
+    seq = [dict(p) for p in seq]  # (-- gaps F -- a choice of an object made anew each time is carried to the next iteration: _same_roles)
+    names: dict[str, str] = {}
+    born = r.recent_born.get(plan.actor, [])  # (-- gaps G1 -- the objects the recorded run made: only those may be stood in for)
+    aligned = len(born) == len(r.recent.get(plan.actor, []))
+    made = {cid for ids in born[-a.count:] for cid in ids} if aligned else set()
+    # -- rakdos loops (finding 6) -- the objects each intent of the previous iteration made (at first: the recorded run's), and the roles of
+    # the recorded choices that named an object made the period before the recorded run (the Dualcaster Mage token the last copy made)
+    previous = [list(ids) for ids in born[-a.count:]] if aligned else [[] for _ in seq]
+    # (only in a loop of answers: an action loop answers as it always has, the same object while it is offered, else _same_roles)
+    roles = _previous_roles(plan, seq, [[] for _ in range(max(0, 2 * a.count - len(born)))] + [list(ids) for ids in born[-2 * a.count:-a.count]]
+                            if aligned else []) if answers else {}
+    ends = _step_of(plan)  # (the step and turn the recorded sequence ended in: the table as Repeat is asked)
     for _ in range(a.times):
         if _until_met(plan, a):
             reason = "the condition was reached"
             break
         snapshot, mark = scratch_copy(plan.state), len(plan.steps)
+        carried: dict[int, list[str]] = {}
+        made_now: list[list[str]] = []
         try:
             for i, payload in enumerate(seq):
+                if _game_over(plan):  # -- rakdos loops (finding 2) -- this iteration ended the game (104.2a, 104.3a): it is kept
+                    break
                 if payload["type"] == "choose":  # the same answer to the same question, as the player gave it the first time
                     d = plan.rules.decision
                     if d is None:
                         raise _Stop("a choice from the first time didn't come up")
-                    wanted = set(payload.get("option_ids") or [])
-                    if d.player != plan.actor or not wanted <= {o.id for o in d.options}:
+                    wanted = list(payload.get("option_ids") or [])
+                    if d.player != plan.actor or (payload.get("q") and question_key(d, plan) != payload["q"]):
                         raise _Stop("it needed a different choice")
-                    payload = {**payload, "decision_id": d.id}
-                elif plan.rules.decision is not None:
+                    if payload.get("ok") and d.kind == "order" and not set(wanted) <= {o.id for o in d.options}:
+                        # -- vivi loops (finding 4) -- the triggers of this iteration, in the recorded order of their abilities
+                        stood = _order_stand_in(d, payload["ok"])
+                        if stood is None:
+                            raise _Stop("it needed a different trigger order (“Always use this order” for these triggers lets Repeat go on)")
+                        wanted = stood
+                    elif any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
+                        stood = _stand_in(plan, d, wanted, roles, i, previous)
+                        if stood is None:
+                            raise _Stop("it needed a different choice")
+                        wanted = stood
+                    elif not set(wanted) <= {o.id for o in d.options}:
+                        same = _same_roles(plan, d, wanted, set(snapshot.cards), names, made)
+                        if same is None:
+                            raise _Stop("it needed a different choice")
+                        wanted = carried[i] = same
+                    payload = {**{k: v for k, v in payload.items() if k not in ("q", "ok")}, "option_ids": wanted, "decision_id": d.id}
+                elif plan.rules.decision is not None and not _declares(plan, payload):
                     raise _Stop("it needed a choice")
                 intent = A.parse_action(payload)
-                plan.chain = None  # (-- runaway chains -- each repeated intent counts its own resolutions, as it would played by hand)
+                start_intent(plan, intent)  # (-- rakdos loops (finding 1) -- as played by hand: a held priority ends with its intent)
+                before = set(plan.state.cards)
                 INTENTS[intent.type](plan, intent)
                 settle(plan)
-                if plan.rules.decision is not None and (i + 1 == len(seq) or seq[i + 1]["type"] != "choose"):
+                made_now.append([cid for cid in plan.state.cards if cid not in before][:RECENT_BORN])
+                # (a loop of answers ends on its first question asked again: the next iteration answers it)
+                following = seq[i + 1] if i + 1 < len(seq) else seq[0] if answers else None
+                if plan.rules.decision is not None and (following is None or not (following["type"] == "choose"
+                                                                                  or _declares(plan, following))):
                     raise _Stop("it needed a choice")
-            if any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):
+            if _step_of(plan) != ends and not _game_over(plan):  # -- rakdos loops (finding 5) -- each iteration ends where the recorded one
+                raise _Stop("it would end this step")  # did (732.2a: a loop may span steps; one that passes the turn away is undone)
+            if not _game_over(plan) and any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):  # (a game won is final: kept)
                 raise _Stop("it isn't deterministic")
         except (ActionError, _Stop) as exc:
             plan.state, plan.steps = snapshot, plan.steps[:mark]
@@ -489,12 +602,160 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
             read_pass.own(plan.state, plan)  # (the table is the snapshot now: its readers use this plan's passes)
             reason = str(exc).rstrip(".")
             break
+        for i, ids in carried.items():
+            seq[i] = {**seq[i], "option_ids": ids}
+        if len(made_now) == len(seq):
+            previous = made_now
         done += 1
+        if _game_over(plan):
+            reason = _game_over(plan)
+            break
     if done == 0 and not (a.until is not None and reason == "the condition was reached"):
         raise ActionError(f"The sequence can't be repeated: {reason or 'nothing to do'}")
     folded = len(plan.state.log) - log_start
     plan.do({"type": "rules_log", "text": f"{plan.name(plan.actor)} repeated the sequence ×{done}"
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
+
+
+def question_key(d: Decision, plan: Plan | None = None) -> str:
+    """-- rakdos loops (finding 6) -- the question a recorded answer was given to, as REPEAT compares it: its kind, the rules step it
+    resumes, the name of the object it is about and its options that aren't objects ("keep", "yes"). Not its words, nor how many answers it
+    takes: a prompt names objects and players that may differ from one iteration to the next (a new token, review), and a count may grow
+    with the board (82 triggers to order). Kept with the player's own recorded intents only."""
+    source = _visible_name(plan, d.source_id) if plan is not None and d.source_id else ""
+    words = sorted(o.id for o in d.options if re.fullmatch(r"[a-z_]{1,24}", o.id))[:20]  # (words, not object or player ids)
+    resume = d.resume or {}
+    # (which target is asked, 601.2c: the targets already chosen for the spell or ability, the picks of a copy's new targets, 707.10c; a
+    # question the engine skips, one legal choice, must not shift a recorded answer onto the next target)
+    asked = len((resume.get("intent") or {}).get("targets") or []) + len(resume.get("picks") or []) \
+        if isinstance(resume.get("intent"), dict) or "picks" in resume else ""
+    return f"{d.kind}|{resume.get('step', '')}#{asked}|{source}|{','.join(words)}"[:300]
+
+
+def _previous_roles(plan: Plan, seq: list[dict[str, Any]], before: list[list[str]]) -> dict[tuple[int, str], tuple[int, str, int]]:
+    """-- rakdos loops (finding 6) -- for each recorded answer (its index in ``seq``, the object it named) that named an object made in the
+    period just before the recorded run (``before``: the objects each intent of that period made, aligned with ``seq``): which intent
+    made it, its name, and which of the objects of that name that intent made it was. Dualcaster Mage + Twinflame: "choose the new
+    Dualcaster token" names the token the last copy of the previous iteration made (400.7: a new object each time)."""
+    out: dict[tuple[int, str], tuple[int, str, int]] = {}
+    if len(before) != len(seq):
+        return out
+    for i, payload in enumerate(seq):
+        if payload["type"] != "choose":
+            continue
+        for w in payload.get("option_ids") or []:
+            j = next((j for j, ids in enumerate(before) if w in ids), None)
+            if j is None or not (name := _last_name(plan, w)):
+                continue
+            out[(i, w)] = (j, name, [c for c in before[j] if _last_name(plan, c) == name].index(w))
+    return out
+
+
+def _stand_in(plan: Plan, d: Decision, wanted: list[str], roles: dict[tuple[int, str], tuple[int, str, int]], i: int,
+              previous: list[list[str]]) -> list[str] | None:
+    """The answer with each object named by role replaced by the object the previous iteration made in its place (the same intent, the
+    same name, the same place among the objects of that name it made), or None when there is none or it isn't offered."""
+    offered = {o.id for o in d.options}
+    out: list[str] = []
+    for w in wanted:
+        if (i, w) in roles:
+            j, name, m = roles[(i, w)]
+            same = [c for c in previous[j] if _last_name(plan, c) == name] if j < len(previous) else []
+            if m >= len(same):
+                return None
+            w = same[m]
+        if w not in offered or w in out:
+            return None
+        out.append(w)
+    return out
+
+
+def _declares(plan: Plan, payload: dict[str, Any]) -> bool:
+    """Does the recorded intent answer the pending decision as an action of its own (the attack declaration, 508.1, 509.1)?"""
+    d = plan.rules.decision
+    return d is not None and d.player == plan.actor and payload["type"] == d.kind and d.kind in ("declare_attackers", "declare_blockers")
+
+
+def _step_of(plan: Plan) -> tuple[int, str, str]:
+    turn = plan.state.turn
+    return turn.number, turn.phase, turn.active_player
+
+
+def _game_over(plan: Plan) -> str:
+    """Why the game is over (the words require_priority refuses an action with), or "" while it goes on."""
+    r = plan.rules
+    if r.draw_reason is not None:
+        return "The game is over: draw"
+    return f"The game is over: {plan.name(r.winner)} won" if r.winner is not None else ""
+
+
+def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], names: dict[str, str],
+                made: set[str] | None = None) -> list[str] | None:
+    """-- gaps F (playtest 3 finding 9) -- the answer a repeated choice gives when an object it chose the time before no longer exists and a
+    new one stands in its place: Isochron Scepter's copy of the imprinted card (707.12) is a new object each time (400.7), so "cast the copy"
+    names a new option each iteration. Each chosen object not offered now is matched to the one option that stands for it: an object made
+    during this iteration (not on the table as it began), controlled by the player repeating, with the same name. No such option, or more than one, and there is no telling which
+    the player meant: None (the repeat stops, as before). -- gaps G1 (review 4 M3) -- only an object that was itself made during the
+    recorded run (``made``: RulesState.recent_born) or stood in for one in an earlier iteration (``names``) is matched: a chosen object that
+    was on the table before the run and is gone stops the repeat, never silently replaced by a new object of its name. Deterministic: read
+    from the table and the options only."""
+    offered = {o.id for o in d.options}
+    out: list[str] = []
+    for w in wanted:
+        if w in offered:
+            out.append(w)
+            continue
+        if w not in names and (made is None or w not in made):
+            return None
+        name = names.get(w) or _last_name(plan, w)
+        if not name:
+            return None
+        found = [o.id for o in d.options if o.id not in out and (cid := o.card_id or o.id) not in before
+                 and (c := plan.state.cards.get(cid)) is not None and c.name == name and c.controller == plan.actor]
+        if len(found) != 1:
+            return None
+        out.append(found[0])
+        names[found[0]] = name
+    return out
+
+
+def _order_keys(d: Decision, chosen: list[str]) -> list[str] | None:
+    """-- vivi loops (finding 4) -- a trigger order answer as the abilities it ordered (their keys: source and ability, first one first),
+    for Repeat to carry over to the next iteration's triggers (new objects each time). None for any other answer."""
+    keys_of = (d.resume or {}).get("keys") or {}
+    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers" or not keys_of or not all(c in keys_of for c in chosen):
+        return None
+    return [keys_of[c] for c in chosen]
+
+
+def _order_stand_in(d: Decision, order: list[str]) -> list[str] | None:
+    """The recorded order of abilities (``_order_keys``) as this order prompt's options: each ability's trigger of this iteration, in
+    the recorded order (two of one ability: in the order they triggered). None when the abilities aren't the same ones."""
+    keys_of = (d.resume or {}).get("keys") or {}
+    if d.kind != "order" or (d.resume or {}).get("step") != "order_triggers":
+        return None
+    out: list[str] = []
+    for key in order:
+        found = next((o.id for o in d.options if o.id not in out and keys_of.get(o.id) == key), None)
+        if found is None:
+            return None
+        out.append(found)
+    return out if len(out) == len(d.options) else None
+
+
+def _visible_name(plan: Plan, card_id: str) -> str:
+    """The name of an object as anyone may know it: nothing for a face-down one (708.2: its name is hidden), so no hidden name is kept in
+    the rules state (the recorded question key)."""
+    if (card := plan.state.cards.get(card_id)) is not None:
+        return "" if card.face_down else card.name or ""
+    return next((snap.name for snap in plan.rules.lki.values() if snap.card == card_id and snap.name and not snap.face_down), "")
+
+
+def _last_name(plan: Plan, card_id: str) -> str:
+    """The name of an object as it is, or as it last existed (608.2h: a spell copy that ceased to exist)."""
+    if (card := plan.state.cards.get(card_id)) is not None:
+        return card.name or ""
+    return next((snap.name for snap in plan.rules.lki.values() if snap.card == card_id and snap.name), "")
 
 
 # -- priority ----------------------------------------------------------------------------
@@ -1230,15 +1491,22 @@ def cleanup_step(plan: Plan) -> None:
 
     limit = hand_size.maximum(plan, ap, warn_legacy=True)  # -- static statics (wave 10B) -- (changed by statics; None: no maximum)
     excess = 0 if limit is None else len(hand) - limit
-    if excess > 0:
-        decide(
-            plan, player=ap, kind="choose_cards",
-            prompt=f"Discard {excess} card{'s' if excess != 1 else ''} down to your maximum hand size ({limit})",
-            options=[DecisionOption(id=cid, label=plan.state.cards[cid].name or "Card", card_id=cid) for cid in hand],
-            min_choices=excess, max_choices=excess, resume={"step": "cleanup_discard"},
-        )
+    if limit is None or excess <= 0:
+        finish_cleanup(plan)
         return
-    finish_cleanup(plan)
+    if limit == 0 and excess > A.MAX_OPTION_IDS:  # -- huge hand -- (nothing to choose: the whole hand is discarded)
+        plan.do({"type": "move", "card_ids": list(hand), "to": {"zone": "graveyard"}}, actor=ap)
+        finish_cleanup(plan)
+        return
+    # -- huge hand -- an answer names at most MAX_OPTION_IDS options: past that the discard is chosen a page at a time (answer_pages.pick,
+    # any hand and any maximum hand size), and the cards are discarded together as one answer would have discarded them (514.1)
+    from app.rules import answer_pages
+
+    answer_pages.pick(
+        plan, player=ap, prompt=f"Discard {excess} card{'s' if excess != 1 else ''} down to your maximum hand size ({limit})",
+        options=[DecisionOption(id=cid, label=plan.state.cards[cid].name or "Card", card_id=cid) for cid in hand], n=excess,
+        resume={"step": "cleanup_discard"},
+    )
 
 
 def finish_cleanup(plan: Plan) -> None:
@@ -1937,7 +2205,8 @@ def _resume_manual_done(plan: Plan, d: Decision, _: list[str]) -> None:
 
 
 def _resume_cleanup_discard(plan: Plan, d: Decision, chosen: list[str]) -> None:
-    plan.do({"type": "move", "card_ids": chosen, "to": {"zone": "graveyard"}}, actor=d.player)
+    if chosen:  # (a move names at least one card)
+        plan.do({"type": "move", "card_ids": chosen, "to": {"zone": "graveyard"}}, actor=d.player)
     finish_cleanup(plan)
 
 
@@ -1971,6 +2240,7 @@ def concede(plan: Plan, _: A.Action) -> None:
     if len(left) == 1:  # 104.2a: at once, overriding "can't win the game" (review of wave 10B)
         plan.note(f"{plan.name(left[0])} is the last player standing")
         r.decision = None
+        r.reconcile = []  # -- gaps J (review 7 m3) -- a finished game keeps no question open
         r.winner = left[0]
         r.priority = left[0]
         return
@@ -1990,6 +2260,7 @@ def _settle_decision(plan: Plan, d: Decision, leaver: str) -> None:
     """The decision pending as ``leaver`` left the game: keep it, re-ask it as things now are, or
     end it (and with it the resolution it belonged to) — never leave the others stuck."""
     r = plan.rules
+    d = whole_decision(d)  # (-- answer pages -- a page stands for its question: its step decides what leaving does)
     resume = d.resume or {}
     found = resume.get("ctx")
     ctx: dict[str, Any] = found if isinstance(found, dict) else {}
@@ -2016,6 +2287,12 @@ def _settle_decision(plan: Plan, d: Decision, leaver: str) -> None:
                 combat.blocks_declared(plan)
         return
     r.decision = None  # (leave_game dropped it already)
+    if resume.get("step") == "reconcile":  # -- gaps H (review 5) -- turning automation on: the questions still open (leave_game took theirs)
+        from app.rules import reconcile  # are asked of who answers for the turn now; none left: play goes on
+
+        if reconcile.ask_rest(plan):
+            return
+        r.passed = []
     if resolving:
         from app.rules import repeated_graveyard_offer89
 
@@ -2341,6 +2618,9 @@ from app.rules import zone_exchanges94 as _zone_exchanges94  # noqa: E402
 RESUME.update(_zone_exchanges94.RESUME)
 
 RESUME['graveyard_order_page94'] = graveyard_order.resume_page
+from app.rules import answer_pages as _answer_pages  # noqa: E402  -- answer pages -- a question past what one answer names, a page at a time
+
+RESUME.update(_answer_pages.RESUME)
 
 from app.rules import modal_clauses101 as _modal101  # noqa: E402
 

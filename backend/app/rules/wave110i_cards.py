@@ -263,13 +263,13 @@ def raiding(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
 
 def _raiding_next(plan: Plan, ctx: Context, players: list[str], chosen: list[str]) -> bool:
     from app.game.rules_state import DecisionOption
-    from app.rules.plan import decide
 
     for i, pid in enumerate(players):
         whites = [c for c in plan.state.zones.get(f"{pid}:battlefield", []) if not plan.state.cards[c].tapped and "W" in plan.ch(plan.state.cards[c]).colors
                   and plan.ch(plan.state.cards[c]).is_creature]
         if whites:
-            decide(plan, player=pid, kind="choose_cards", prompt="Tap any number of untapped white creatures you control", min_choices=0, max_choices=len(whites),
+            from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+            answer_pages.choose(plan, player=pid, kind="choose_cards", prompt="Tap any number of untapped white creatures you control", min_choices=0, max_choices=len(whites),
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Creature", card_id=c) for c in whites],
                    resume={"step": "raiding_tap110i", "ctx": ctx, "rest": players[i + 1:], "chosen": chosen, "pid": pid})
             return False
@@ -284,7 +284,6 @@ def _raiding_next(plan: Plan, ctx: Context, players: list[str], chosen: list[str
 def resume_raiding_tap(plan: Plan, d: Any, chosen: list[str]) -> None:
     from app.game.rules_state import DecisionOption
     from app.rules import effects
-    from app.rules.plan import decide
 
     r = d.resume
     ctx = r["ctx"]
@@ -292,7 +291,8 @@ def resume_raiding_tap(plan: Plan, d: Any, chosen: list[str]) -> None:
         plan.do({"type": "tap", "card_ids": chosen, "tapped": True}, actor=r["pid"])
         plains = [c.id for c in plan.state.cards.values() if c.zone.endswith(":battlefield") and "Plains" in plan.ch(c).subtypes]
         if plains:
-            decide(plan, player=r["pid"], kind="choose_cards", prompt=f"Choose up to {2 * len(chosen)} Plains", min_choices=0, max_choices=min(2 * len(chosen), len(plains)),
+            from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+            answer_pages.choose(plan, player=r["pid"], kind="choose_cards", prompt=f"Choose up to {2 * len(chosen)} Plains", min_choices=0, max_choices=min(2 * len(chosen), len(plains)),
                    options=[DecisionOption(id=c, label=f"{plan.state.cards[c].name} ({plan.name(plan.state.cards[c].controller)})", card_id=c) for c in plains],
                    resume={"step": "raiding_plains110i", "ctx": ctx, "rest": r["rest"], "chosen": r["chosen"], "pid": r["pid"]})
             return

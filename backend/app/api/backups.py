@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from app.api.deps import get_services, require_local
+from app.game.cedh import NO_TAKE_BACKS
 from app.services import Services
 from app.storage.backup import (
     MAX_BACKUP_BYTES,
@@ -85,9 +86,17 @@ def download_backup(name: str, request: Request, services: ServicesDep) -> FileR
     return FileResponse(path, media_type="application/zip", filename=path.name)
 
 
+def cedh_block(services: Services) -> None:
+    """-- cEDH match -- a backup is a way back: none is restored while a match is at its table (go back to the lobby or close it first)."""
+    for room in services.hub.rooms.values():
+        if room.cedh_running:
+            raise HTTPException(409, f"{NO_TAKE_BACKS} Go back to the lobby or close “{room.session.state.name}” before restoring a backup.")
+
+
 @router.post("/backups/{name}/restore")
 def restore_listed(name: str, request: Request, services: ServicesDep) -> dict[str, Any]:
     require_local(request)
+    cedh_block(services)
     try:
         path = backup_path(services.settings.data_dir, name)
         return stage_restore(services.settings.data_dir, path)  # (unpacked from disk: hand-made backups carry art)
@@ -98,6 +107,7 @@ def restore_listed(name: str, request: Request, services: ServicesDep) -> dict[s
 @router.post("/backups/restore")
 async def restore_upload(request: Request, services: ServicesDep) -> dict[str, Any]:
     require_local(request)
+    cedh_block(services)
     # to a file, not memory: a backup made by hand carries the decks' card art (hundreds of megabytes)
     upload = services.settings.data_dir / ".restore-upload.part"
     try:

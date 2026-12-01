@@ -53,9 +53,12 @@ def run(plan: Plan, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     if progress['victims'] is None:
         if not progress['n']:
             return True
-        decide(plan, player=ctx['controller'], kind='choose_cards', prompt='Choose the opposing creatures that will fight',
+        # -- answer pages -- past what one answer names, a page at a time
+        from app.rules import answer_pages
+
+        answer_pages.pick(plan, player=ctx['controller'], prompt='Choose the opposing creatures that will fight',
                options=[DecisionOption(id=cid, label=plan.state.cards[cid].name or 'Creature', card_id=cid) for cid in progress['prey']],
-               min_choices=progress['n'], max_choices=progress['n'],
+               n=progress['n'],
                resume={'step': STEP, 'ctx': ctx, 'e': e, 'key': key, 'stage': 'victims'})
         return False
     if len(progress['pairs']) < progress['n']:

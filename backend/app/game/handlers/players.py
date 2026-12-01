@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from app.game import actions as A
-from app.game import ops
+from app.game import cedh, ops
 from app.game.errors import ActionError
 from app.game.ops import log, pname, text
 from app.game.rules_state import emit
@@ -200,6 +200,8 @@ RESTORE_FIELDS = ("players", "seat_order", "cards", "zones", "turn", "table", "a
 def restore_state(state: GameState, a: A.RestoreState) -> None:
     """Replace the table with an earlier state. Private views and response checks end; the log
     and the game's secret ordering key stay, so hidden cards stay anonymous afterwards."""
+    if (refusal := cedh.take_back_refusal(state)) is not None:  # -- cEDH match -- no snapshot or history restore, whatever brings it
+        raise ActionError(refusal)
     old = GameState.model_validate(a.state)
     if old.id != state.id:
         raise ActionError("That state belongs to another game")

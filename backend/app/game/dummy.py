@@ -19,8 +19,9 @@ again and again (at most ``MAX_ANSWERS`` times), until nothing is waiting for it
     that fits), the smallest number, "no cards" for a splice history. Not answerable: restoring the names of spells cast before an
     old save kept them (``historical spell names``: only the table knows them).
 
-  The engine stays the judge of every answer: a refused one is followed by the next, and a question none of them answers is left to
-  the table (the session says so once).
+  The engine stays the judge of every answer: a refused one is followed by the next, then the turn clock's defaults
+  (``with_clock``: the blocks a requirement demands, 509.1c), and a question none of them answers is left to the table (the session
+  says so once).
 
 Each answer is an ordinary recorded action whose actor is the dummy, so history replays it like any other (deterministic under
 undo, redo and a reload). Undo and redo treat the dummy's answers as part of the action they answered: one undo takes the
@@ -31,6 +32,7 @@ pass; the dummy's turns are skipped anyway), or once the game is over.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import TYPE_CHECKING, Any
 
 from app.game.control import decider_of
@@ -81,10 +83,47 @@ def _to_answer(state: GameState, pid: str, info: CardInfo | None) -> tuple[str, 
     if d is not None:
         if decider_of(state, d) != pid:
             return None
-        return pid, answers(d, state=state, info=info, blocks=state.players[pid].dummy_blocks)
+        return pid, with_clock(answers(d, state=state, info=info, blocks=state.players[pid].dummy_blocks), state, pid, info)
     if r.priority == pid:
         return pid, [{"type": "pass_priority"}]
     return None
+
+
+class Tries:
+    """-- gaps H (review 5 m1) -- the answers a seat the server answers for tries in turn (the target dummy, the test opponent, the turn
+    clock): a refusal that names an answer to the same page it would accept (``answer_pages.Mendable``: a whole answer refused once its last
+    page was in, which another last page mends) puts that answer next, instead of giving up on a question an answer exists to."""
+
+    def __init__(self, tries: list[dict[str, Any]]) -> None:
+        self.queue = list(tries)
+        self._at = 0
+
+    def __iter__(self) -> Iterator[dict[str, Any]]:
+        while self._at < len(self.queue):
+            self._at += 1
+            yield self.queue[self._at - 1]
+
+    def refused(self, payload: dict[str, Any], exc: Exception) -> None:
+        answer = getattr(exc, "answer", None)
+        if not isinstance(answer, list) or payload.get("type") != "choose":
+            return
+        mended = {**payload, "option_ids": list(answer)}
+        if mended not in self.queue:
+            self.queue.insert(self._at, mended)
+
+
+def with_clock(tries: list[dict[str, Any]], state: GameState, pid: str, info: CardInfo | None) -> list[dict[str, Any]]:
+    """-- gaps E -- ``tries``, then the turn clock's answers not among them (app/game/clock_defaults.py: the fewest blocks that obey a
+    requirement, 509.1c, "must be blocked if able"; the safest legal default of any other decision): a seat the server plays for
+    never leaves the table waiting while the clock has an answer the engine accepts."""
+    from app.game import clock_defaults  # (clock_defaults imports this module)
+
+    try:
+        more = clock_defaults.decision_answers(state, pid, info)
+    except Exception:  # noqa: BLE001 - never fail over a fallback: its own answers remain
+        log.exception("The turn clock's default couldn't be worked out")
+        more = []
+    return [*tries, *(p for p in more if p not in tries)]
 
 
 def answers(d: Decision, *, state: GameState | None = None, info: CardInfo | None = None,

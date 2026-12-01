@@ -41,6 +41,8 @@ from typing import Any
 
 from app import __version__
 from app.cards.images import CARD_BACK_ID, IMAGE_SIZES, MAX_FACES, SYMBOL_INDEX, UUID_RE, ImageStore
+from app.game.state import GameSettings
+from app.storage.save_format import decode
 
 log = logging.getLogger(__name__)
 
@@ -433,6 +435,48 @@ def take_restored_browser_decks(data_dir: Path, *, consume: bool) -> list[Any]:
     return decks if isinstance(decks, list) else []
 
 
+def _is_cedh_checkpoint(blob: Any) -> bool:
+    """A live table's checkpoint is a cEDH match: read from the save's own settings, with no history replay."""
+    state = decode(blob).get("state")
+    settings = state.get("settings") if isinstance(state, dict) else None
+    # read as the game reads it (``GameSettings``, lax: a stored 1 or "true" is a cEDH match too); not valid settings: the game
+    # can't load the table either, and crash recovery forgets it
+    return isinstance(settings, dict) and GameSettings.model_validate(settings).cedh
+
+
+def forget_cedh_tables(db: Path) -> list[str]:
+    """-- cEDH match -- no way back: a backup holds the live tables of when it was taken, and a cEDH match among them must not be
+    rebuilt from it (casual tables are). Run on the staged database before it is swapped in, so the guard is part of the restore
+    itself: a start that fails after the swap leaves nothing to rebuild the match from. A checkpoint that can't be read is left
+    alone (logged): crash recovery reads it with the same ``decode`` and forgets a table it can't read, so it never comes back."""
+    conn = sqlite3.connect(db)
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+        if not {"live_rooms", "saves"} <= tables:
+            return []  # (a backup from before game-night recovery: no live tables)
+        gone: list[str] = []
+        for game_id, blob in conn.execute(
+                "SELECT l.game_id, s.payload FROM live_rooms l JOIN saves s ON s.id = l.checkpoint").fetchall():
+            try:
+                cedh = _is_cedh_checkpoint(blob)
+            except (ValueError, LookupError, TypeError, AttributeError) as exc:  # (SaveFormatError is a ValueError)
+                log.warning("Restore: live table %s has an unreadable checkpoint (%s); crash recovery will forget it", game_id, exc)
+                continue
+            if cedh:
+                gone.append(game_id)
+        with conn:
+            for game_id in gone:
+                for table in ("live_rooms", "room_journal", "client_actions"):
+                    if table in tables:
+                        conn.execute(f"DELETE FROM {table} WHERE game_id = ?", (game_id,))  # noqa: S608 - fixed table names
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # (a database in WAL mode: every change in the file that is moved in)
+    finally:
+        conn.close()
+    for game_id in gone:
+        log.info("Restore: not bringing back cEDH table %s from the backup", game_id)
+    return gone
+
+
 def apply_pending_restore(data_dir: Path, app_db: Path, assets_dir: Path, images_dir: Path | None = None) -> bool:
     """On start: swap a staged backup in (the current database is backed up first). Its art goes into the image cache
     (``images_dir``) only where the cache has none: newer art already on this computer stays."""
@@ -446,6 +490,7 @@ def apply_pending_restore(data_dir: Path, app_db: Path, assets_dir: Path, images
             copy_sqlite(app_db, keep)
         except sqlite3.DatabaseError:
             shutil.copy2(app_db, keep)  # a damaged database is still worth keeping
+    forget_cedh_tables(staged)  # (idempotent: a start that dies before the swap does it again)
     for suffix in ("", "-wal", "-shm"):
         Path(f"{app_db}{suffix}").unlink(missing_ok=True)
     shutil.move(str(staged), app_db)

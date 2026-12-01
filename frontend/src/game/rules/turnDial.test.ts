@@ -92,3 +92,17 @@ describe("a long chain resolving (playtest nov 17: the dial said \"Your priority
     expect(dial("p1", {})).toContain("Your priority");
   });
 });
+
+describe("REPEAT while controlling another player", () => {
+  beforeEach(() => {
+    vi.stubGlobal("window", { innerWidth: 1600, innerHeight: 900, addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout });
+    vi.stubGlobal("document", { documentElement: {}, querySelector: () => null, activeElement: null, body: { classList: { contains: () => false } } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("offers Repeat for the controlled player's recorded actions (the server sends the sequence it would repeat)", () => {
+    const html = dial("p1", { priority: "p2", acting_as: "p2", repeatable: ["Activate Hidden Gem"] });
+    expect(html).toContain('data-testid="open-repeat"');
+    expect(dial("p1", { priority: "p2", acting_as: "p2", repeatable: ["Pass priority"] })).not.toContain('data-testid="open-repeat"');
+  });
+});

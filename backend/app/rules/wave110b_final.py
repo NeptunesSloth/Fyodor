@@ -247,7 +247,6 @@ def lich_graveyard(plan: Any, ctx: dict[str, Any], e: Def) -> bool:
     what they have ("as much as possible") and lose the game."""
     from app.game.rules_state import DecisionOption
     from app.rules import effects
-    from app.rules.plan import decide
 
     pid = ctx["controller"]
     n = max(0, int(effects._amount(plan, ctx, e["n"])))
@@ -259,8 +258,11 @@ def lich_graveyard(plan: Any, ctx: dict[str, Any], e: Def) -> bool:
         if len(yard) < n:
             return effects.PRIMITIVES["lose_game"](plan, ctx, {"do": "lose_game", "who": "you"})
         return True
-    decide(plan, player=pid, kind="choose_cards", prompt=f"{ctx.get('name') or 'Exile'}: exile {n} cards from your graveyard instead of the damage",
-           options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in yard], min_choices=n, max_choices=n,
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=pid, prompt=f"{ctx.get('name') or 'Exile'}: exile {n} cards from your graveyard instead of the damage",
+           options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in yard], n=n,
            resume={"step": "lich_gy110b", "ctx": ctx})
     return False
 

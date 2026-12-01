@@ -138,7 +138,7 @@ def load_payload(payload: dict[str, Any], *, history_limit: int = 500) -> tuple[
     except (KeyError, ValueError) as exc:
         raise SaveFormatError(f"Save contents are invalid: {exc}") from exc
     try:
-        history = History.from_dict(payload["history"], limit=history_limit) if payload.get("history") else None
+        history = History.from_dict(payload["history"], limit=history_limit, objects=len(state.cards)) if payload.get("history") else None
         replayed = history.state_at(history.cursor) if history is not None else None
     except (KeyError, ValueError, ActionError) as exc:
         # e.g. an action type that no longer exists: the table loads, only undo history is lost.

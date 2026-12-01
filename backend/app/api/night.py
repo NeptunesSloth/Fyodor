@@ -21,17 +21,18 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import is_local_request, room_host
 from app.api.games import ServicesDep, _room, authorize, record_game_result
+from app.game import cedh
 from app.game.factory import PlayerSetup, new_game
 from app.game.mulligan import PRESETS
 from app.game.rules_state import start_rules
 from app.game.session import GameSession
 from app.game.state import GameState, PlayerState
-from app.game.turn_clock import TurnClock
+from app.game.turn_clock import ClockSettings, TurnClock
 from app.game.visibility import publicly_visible
 from app.multiplayer import response_call
 from app.multiplayer.hub import Room
 from app.multiplayer.lobby import LobbySeatInfo, LobbySettings, SubmittedDeck
-from app.multiplayer.night import Night, Proposal, bot_seat, rematch_missing
+from app.multiplayer.night import Night, OrderSource, Proposal, bot_seat, cedh_first, rematch_missing
 from app.rules import commander as commander_rules
 from app.services import Services
 
@@ -196,15 +197,25 @@ def rematch(services: Services, room: Room) -> None:
         raise HTTPException(409, f"The decks for {', '.join(missing)} aren't known here; return to the lobby instead")
     result = night.result or {}
     winner = result["winners"][0] if result.get("result_type") == "single" and len(result.get("winners") or []) == 1 else None
-    order, source, rolls = Night.plan(seats, winner)
+    match = old.settings.cedh  # (a cEDH match: a d20 for the first player again, the seating kept, no winner-goes-last)
+    first = 0
+    source: OrderSource
+    if match:
+        first_seat, rolls = cedh_first(seats)
+        order, source, winner, first = seats, "d20", None, seats.index(first_seat)
+    else:
+        order, source, rolls = Night.plan(seats, winner)
     settings = old.settings.model_copy(deep=True)
     state = new_game([night.setups[pid] for pid in order], name=old.name, format=old.format, settings=settings,
-                     shuffle=True, first_player=0, related_tokens=services.related_tokens, deck_rows=services.decks.row_overrides)
+                     shuffle=True, first_player=first, related_tokens=services.related_tokens, deck_rows=services.decks.row_overrides)
     state.id = room.game_id  # the table keeps its address for the whole night
     if settings.automation != "off":
         start_rules(state)
     session = GameSession(state, cards=services.cards, history_limit=services.settings.history_limit, rules=services.rules)
-    if room.session.clock is not None:  # -- turn clock (stage 3) -- the same settings, full banks
+    if match:  # (the clock stays on through a cEDH match: the same settings, full banks)
+        kept = room.session.clock.settings if room.session.clock is not None else ClockSettings.model_validate({})
+        session.clock = TurnClock(settings=kept.model_copy(update={"on": True}))
+    elif room.session.clock is not None:  # -- turn clock (stage 3) -- the same settings, full banks
         session.clock = TurnClock(settings=room.session.clock.settings.model_copy())
     session.begin_first_turn()  # -- first turn (S7) -- 502.4: no priority in the untap step
     night.number += 1
@@ -213,7 +224,10 @@ def rematch(services: Services, room: Room) -> None:
     room.result_id = None
     services.hub.start(room, session, order)
     session.notice(f"Game {night.number}: rematch with the same decks. {state.players[state.turn.active_player].name} goes first.")
-    if source == "winner_last":
+    if match:
+        session.notice(cedh.NOTICE)
+        session.notice(cedh.ORDER_NOTICE)
+    elif source == "winner_last":
         session.notice(f"Turn order: {room.seat_name(night.previous_winner or '')} won the last game and goes last.")
     else:
         session.notice("Turn order: everyone rolled a d20, highest first.")
@@ -243,7 +257,7 @@ def _settings_of(old: GameState) -> LobbySettings:
     return LobbySettings(name=old.name, format=old.format, seats=len(old.seat_order), starting_life=s.starting_life,
                          deck_privacy=s.deck_privacy, auto_untap=s.auto_untap, automation=s.automation,
                          planechase=s.planechase, planar_deck_size=s.planar_deck_size, planar_phenomena=s.planar_phenomena,
-                         **({"mulligan_rule": rule} if rule is not None else {}))
+                         cedh=s.cedh, **({"mulligan_rule": rule} if rule is not None else {}))
 
 
 def to_lobby(services: Services, room: Room) -> None:

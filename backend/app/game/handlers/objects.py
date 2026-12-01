@@ -4,7 +4,7 @@ mana pools and table settings."""
 from __future__ import annotations
 
 from app.game import actions as A
-from app.game import ops
+from app.game import cedh, ops
 from app.game.errors import ActionError
 from app.game.ops import group, log, pname, text
 from app.game.rules_state import AUTOMATION_PRESETS, preset_name, start_rules
@@ -257,6 +257,11 @@ def empty_mana_pools(state: GameState) -> None:
 
 
 def configure(state: GameState, a: A.Configure) -> None:
+    if state.settings.cedh:  # -- cEDH match -- checked before anything changes
+        if a.undo_policy is not None and a.undo_policy != state.settings.undo_policy:
+            raise ActionError(cedh.NO_TAKE_BACKS)
+        if a.automation == "off":
+            raise ActionError(cedh.NEEDS_AUTOMATION)
     changed = []
     for key in ("undo_policy", "card_permissions", "clear_mana_on_step", "auto_untap", "auto_commander_tax", "auto_clear_combat",
                 "allow_test_objects"):

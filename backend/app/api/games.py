@@ -27,6 +27,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     TypeAdapter,
     ValidationError,
     field_validator,
@@ -57,7 +58,7 @@ from app.decks.models import DeckEntry, DeckImportRequest, DeckIn
 from app.decks.parser import DeckTextTooLarge, format_deck_text
 from app.decks.repository import DeckNotFound
 from app.game import actions as A
-from app.game import placement, turn_clock, undo_requests
+from app.game import cedh, placement, turn_clock, undo_requests
 from app.game.errors import ActionError
 from app.game.factory import STARTING_LIFE, DeckCard, PlayerSetup, new_game
 from app.game.handlers import planechase
@@ -87,7 +88,7 @@ from app.multiplayer.lobby import (
     TurnOrder,
     check_bounds,
 )
-from app.multiplayer.night import follow_rules
+from app.multiplayer.night import cedh_first, follow_rules
 from app.rules import commander as commander_rules
 from app.rules import coverage
 from app.services import CLOSED_TABLE, STOPPED_SHARING, Services
@@ -248,6 +249,7 @@ class CreateGameIn(BaseModel):
     planar_deck_size: int = Field(default=10, ge=2, le=60)
     planar_phenomena: bool = True
     clock: ClockSettings = Field(default_factory=lambda: ClockSettings.model_validate({}))  # -- turn clock (stage 3) -- a lobby's setting
+    cedh: StrictBool = False  # a cEDH match (app/game/cedh.py): a lobby's setting (a JSON true or false, nothing loose)
 
     @field_validator("name")
     @classmethod
@@ -335,7 +337,7 @@ def _create_lobby(services: Services, body: CreateGameIn) -> dict[str, Any]:
                              auto_untap=body.auto_untap, automation=body.automation, turn_order=body.turn_order,
                              card_permissions=body.card_permissions, planechase=body.planechase,
                              planar_deck_size=body.planar_deck_size, planar_phenomena=body.planar_phenomena,
-                             clock=body.clock)
+                             clock=body.clock, cedh=body.cedh)
     room = services.hub.create_lobby(settings, password=body.password)
     result: dict[str, Any] = {"game": room.summary(), "host_token": room.host_token}
     if body.host_seat:
@@ -563,6 +565,8 @@ async def save_game(game_id: str, body: SaveIn, request: Request, services: Serv
                     x_seat_token: Annotated[str | None, Header()] = None) -> dict[str, Any]:
     room = _room(services, game_id)
     authorize(room, conn=request, token=x_seat_token, viewer=None, as_player=None)
+    if room.cedh_running:  # -- cEDH match -- no save to come back to (the autosaves crash recovery uses go on)
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     name = clean_text(body.name, 80) or f"{room.session.state.name} — turn {room.session.state.turn.number}"
     async with room.lock:
         summary = services.saves.save(room.session.state, room.session.history, name=name,
@@ -690,6 +694,10 @@ def load_save(save_id: str, body: LoadIn, request: Request, services: ServicesDe
     except SaveFormatError as exc:
         raise HTTPException(422, str(exc)) from exc
     existing = services.hub.get(state.id)
+    # -- cEDH match -- no way back: a save of a match is never loaded (crash recovery loads it itself), and nothing is loaded over a
+    # running match. Checked before anything is closed.
+    if state.settings.cedh or (existing is not None and existing.cedh_running):
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     if existing is not None:
         if existing.shared:  # -- invite over the internet -- the table it replaces stops being shared (and the tunnel, if unused)
             from_thread.run(services.stop_sharing, existing, CLOSED_TABLE)  # (a sync route: on a worker thread)
@@ -829,6 +837,7 @@ class LobbySettingsIn(BaseModel):
     planar_deck_size: int | None = Field(default=None, ge=2, le=60)
     planar_phenomena: bool | None = None
     clock: ClockSettings | None = None  # -- turn clock (stage 3) -- (no Ready reset either)
+    cedh: StrictBool | None = None  # a cEDH match (app/game/cedh.py): resets Ready, it changes the rules everyone agreed to
 
 
 class ArrangeIn(BaseModel):
@@ -1241,7 +1250,7 @@ async def lobby_settings(
     # Changing the rules of the game means everyone confirms again.
     if any(
         getattr(updated, k) != getattr(current, k)
-        for k in ("format", "starting_life", "mulligan_rule", "mulligan_policy", "deck_privacy")
+        for k in ("format", "starting_life", "mulligan_rule", "mulligan_policy", "deck_privacy", "cedh")
     ):
         for info in room.lobby_seats.values():
             info.ready = False
@@ -1352,12 +1361,22 @@ async def start_game(
         order = room.claimed_seats()  # -- seating -- as the host arranged them
         if not order:
             raise HTTPException(409, "Nobody has taken a seat")
+        lobby = room.lobby or LobbySettings()
+        if lobby.cedh:  # (a cEDH match: the clock needs automation, a d20 decides who goes first, the libraries are shuffled; no override)
+            if lobby.automation == "off":
+                raise HTTPException(409, cedh.NEEDS_AUTOMATION)
+            if isinstance(body.first_player, int):
+                raise HTTPException(409, cedh.D20_ONLY)
+            if not body.shuffle:
+                raise HTTPException(409, cedh.ALWAYS_SHUFFLES)
         if blockers and not body.force:
             raise HTTPException(409, "Not everyone is ready: " + "; ".join(blockers))
-        lobby = room.lobby or LobbySettings()
         night = room.night
-        pod_rule = lobby.turn_order == "pod" and body.first_player == "random"
-        if pod_rule:
+        pod_rule = not lobby.cedh and lobby.turn_order == "pod" and body.first_player == "random"
+        if lobby.cedh:  # -- seating -- kept; the rolls are by lobby seat here (hub.start remaps them)
+            first_seat, night.rolls = cedh_first(order)
+            night.order_source, night.previous_winner = "d20", None
+        elif pod_rule:
             winner = room.last_winner_seat()
             order, night.order_source, night.rolls = night.plan(order, winner)
             night.previous_winner = winner
@@ -1380,7 +1399,9 @@ async def start_game(
                 )
             )
         first: int | None = None
-        if pod_rule:
+        if lobby.cedh:
+            first = order.index(first_seat)
+        elif pod_rule:
             first = 0  # the seats are already in turn order
         elif body.first_player == "random" and lobby.turn_order == "seats":
             first = 0  # -- seating -- the seats as the host arranged them, seat 1 first
@@ -1403,6 +1424,7 @@ async def start_game(
             planechase=lobby.planechase,  # -- planechase --
             planar_deck_size=lobby.planar_deck_size,
             planar_phenomena=lobby.planar_phenomena,
+            cedh=lobby.cedh,
         )
         state = new_game(
             setups,
@@ -1425,7 +1447,10 @@ async def start_game(
             session.clock = TurnClock(settings=lobby.clock)  # -- turn clock (stage 3) --
         session.begin_first_turn()  # -- first turn (S7) -- 502.4: no priority in the untap step
         session.notice(f"Game started. {state.players[state.turn.active_player].name} goes first.")
-        if night.order_source == "winner_last":
+        if lobby.cedh:
+            session.notice(cedh.NOTICE)
+            session.notice(cedh.ORDER_NOTICE)
+        elif night.order_source == "winner_last":
             session.notice(f"Turn order: {room.seat_name(night.previous_winner or '')} won the last game and goes last.")
         elif night.order_source == "d20":
             session.notice("Turn order: everyone rolled a d20, highest first.")
@@ -1571,6 +1596,8 @@ async def take_snapshot(game_id: str, body: SnapshotIn, request: Request, servic
     viewer, actor = _seated(room, request, x_seat_token)
     if actor is None:
         raise HTTPException(403, "Spectators can't take snapshots")
+    if room.cedh_running:  # -- cEDH match -- no snapshot to come back to
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     async with room.lock:
         st = room.session.state
         snap = {"id": secrets.token_hex(6), "name": clean_text(body.name, 80) or f"Turn {st.turn.number} · {st.turn.phase}",
@@ -1613,6 +1640,8 @@ async def load_deck_at_table(game_id: str, body: LoadDeckIn, request: Request, s
         raise HTTPException(403, "Spectators can't load a deck")
     if room.mode == "lan" and seat != actor:
         raise HTTPException(403, "You can only load a deck into your own seat")
+    if room.cedh_running:  # -- cEDH match -- no new deck, fresh life and 7 mid-match (a do-over); checked before the import
+        raise HTTPException(409, cedh.NO_TAKE_BACKS)
     try:
         deck = await run_in_threadpool(_import_for_lobby, services, body, local)
     except DeckTooLarge as exc:

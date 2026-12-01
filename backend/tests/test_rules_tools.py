@@ -159,3 +159,15 @@ def test_an_engine_bug_changes_nothing_and_is_reported(cards, monkeypatch):
     assert s.view("p2")["rules"]["failure"]["intent"] == "pass_priority"
     act(s, "p1", type="configure", automation_paused=True)  # the table goes on by hand
     act(s, "p1", type="draw")
+
+
+def test_scenario_replay_reads_a_big_server_filled_move_back(cards):
+    """A recorded action is read back as a save reads it (``parse_recorded``): a manual Cascade through 300 cards with no hit exiles them all
+    with one server-filled move of 300 ids (702.85a), more than a client's list may name, and the scenario still replays."""
+    from tests.test_engine_sized_recorded import table as big_table
+
+    s = big_table(cards, library=300)
+    act(s, "p1", type="cascade", below=3)
+    data = scenario.export(s, cards)
+    assert len(data["actions"][-1]["r"]["move"]["card_ids"]) == 300
+    assert scenario.replay(json.loads(json.dumps(data)), cards) == []

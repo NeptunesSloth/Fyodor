@@ -223,6 +223,12 @@ def statics(state: GameState, info: CardInfo) -> list[Static]:
     memo = _T.memo  # -- review (wave 5R) -- one derive reads the table up to four times: its key once
     if memo is not None and memo[0] is state and memo[1] is info and memo[2] is not None:
         return memo[2]
+    # -- gaps G2 (playtest 3d) -- a reader outside any derivation (memo None, nothing part-way: what ``derive`` checks before it uses the
+    # pass's table) in a read pass over exactly this table: the table the pass's derivations read (``derive`` keeps it in the pass). A cast
+    # check of each graveyard card (casting.from_graveyard: Yixlid Jailer, group_layers.graveyard_wiped) worked the key out from every
+    # card in the game, once per card per check: the square of the table at every priority stop of a big trigger batch.
+    if memo is None and (sc := read_pass.current(state, info)) is not None and sc.table is not None and settled():
+        return sc.table
     r = state.rules
     live = {p for p in state.seat_order if not state.players[p].left} - (set(r.conceded) | set(r.lost) if r else set())
     # -- copy system (wave 2F): statics are read from copiable values (613.2c: a Clone of an anthem
@@ -530,6 +536,16 @@ def _table_key(state: GameState) -> tuple:
     prospective = probe is not None and (state is probe.origin or state is probe.state)
     if prospective:
         state = probe.state
+    memo = _T.memo
+    if not prospective and memo is not None and memo[0] is state and memo[1] is not None:
+        # -- vivi loops (finding 2) -- in a read pass the key is read once, as the statics table and each object's derived characteristics
+        # are kept (``read_pass.once``: only at a derivation's top level, where it reads the settled table). Storm-Kiln Artist's "for each
+        # artifact you control" with 165 Treasures: every object's derivation read the whole battlefield again for it.
+        return read_pass.once(state, memo[1], "layers.table_key", lambda: _table_key_now(state))
+    return _table_key_now(state, prospective, probe)
+
+
+def _table_key_now(state: GameState, prospective: bool = False, probe: Any = None) -> tuple:
     r = state.rules
     players = tuple((pid, state.players[pid].life, len(state.zones.get(f"{pid}:hand", ())),
                      tuple(state.zones.get(f"{pid}:graveyard", ())), tuple(state.zones.get(f"{pid}:exile", ())),
@@ -543,7 +559,8 @@ def _table_key(state: GameState) -> tuple:
                tuple(sorted(log.drew.items())), len(log.left), len(log.left_graveyard),
                len(log.entered_graveyard), len(log.entered),  # (wave 3R1: entered)
                # -- this-turn history (wave 4D) -- spells cast, facts, attackers, lands played
-               len(log.casts), len(log.facts), tuple(sorted((p, len(a)) for p, a in log.attackers.items())),
+               # (gaps G2, review 6: what each became too, written in place as it resolves: "~ was cast this turn", history.note_became)
+               tuple(n.became for n in log.casts), len(log.facts), tuple(sorted((p, len(a)) for p, a in log.attackers.items())),
                len(r.events), r.trigger_batch,  # (wave 24A: facts of events not yet looked at are read too, history.log_for)
                tuple(sorted((p, (c.turn, c.count)) for p, c in r.lands_played.items()))) if log is not None and r else ()
     designations = (tuple(r.monstrous), tuple(r.renowned), tuple(r.suspected),  # -- conditional statics (wave 4B) --

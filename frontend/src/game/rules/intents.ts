@@ -98,7 +98,9 @@ export function dropAsIntent(ids: string[], target: DropResult | null, seat?: st
     if (kicker && now) {
       // -- second pass S1 -- the chooser opens where the card was clicked or dropped (`at`, as handDrop.ts's face chooser), else mid-screen
       const at = target.at ?? { clientX: Math.round((globalThis.innerWidth ?? 800) / 2), clientY: Math.round((globalThis.innerHeight ?? 600) / 2) };
-      openMenu(at, [{ label: "Cast without kicker", onClick: () => void send({ type: "cast_spell", card_id: card.id, ask_optional: true, ...spot }) },
+      // (-- gaps F -- greyed when only the kicked cast has its targets now: the hints' kicked_only, 601.2c)
+      openMenu(at, [{ label: "Cast without kicker", disabled: !!view.rules?.hints?.kicked_only?.includes(card.id),
+        onClick: () => void send({ type: "cast_spell", card_id: card.id, ask_optional: true, ...spot }) },
         ...kickerItems(card.id, kicker, true, spot)], `${data?.name ?? "Cast"}: kicker?`);
       return true;
     }

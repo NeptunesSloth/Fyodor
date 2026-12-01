@@ -17,7 +17,10 @@ import re
 from typing import Any
 
 from app.game.rules_state import DecisionOption
-from app.rules import scripts
+from app.rules import (
+    answer_pages,  # -- gaps E -- (an "up to" question past what one answer names, a page at a time)
+    scripts,
+)
 from app.rules.plan import Plan, decide
 
 # "Tap target creature. It doesn't untap during its controller's untap step for as long as ~ remains tapped." (611.2b):
@@ -113,10 +116,12 @@ def _limits(plan: Plan, r: dict[str, Any]) -> None:
         r = {**r, "groups": r["groups"][1:]}
         live = [c for c in cands if c in plan.state.cards and c not in r["denied"]]
         if len(live) > n:
-            decide(plan, player=plan.active, kind="choose_cards",
-                   prompt=f"Untap step: choose {n} of these to untap (the others stay tapped)",
+            # -- answer pages -- past what one answer names, a page at a time
+            from app.rules import answer_pages
+
+            answer_pages.pick(plan, player=plan.active, prompt=f"Untap step: choose {n} of these to untap (the others stay tapped)",
                    options=[DecisionOption(id=c, label=f"Untap {plan.state.cards[c].name or 'permanent'}", card_id=c) for c in live],
-                   min_choices=n, max_choices=n, resume={**r, "step": "untap_limit", "live": live})
+                   n=n, resume={**r, "step": "untap_limit", "live": live})
             return
     free = [c for c in r["held"] if c in plan.state.cards and c not in r["denied"]]
     stuck = effects.keyword_actions.stunned(plan, free)
@@ -155,7 +160,7 @@ def ask(plan: Plan, asked: list[str], then: dict[str, Any], groups: list[list[An
         keep = [c for c in then["keep"] if c not in held]
         _limits(plan, {"keep": keep, "held": held, "groups": groups, "denied": [], "fin": then})
         return True
-    decide(plan, player=plan.active, kind="choose_cards",
+    answer_pages.choose(plan, player=plan.active, kind="choose_cards",
            prompt="Untap step: choose the permanents to keep tapped (the others untap)",
            options=[DecisionOption(id=c, label=f"Keep {plan.state.cards[c].name or 'permanent'} tapped", card_id=c)
                     for c in asked],

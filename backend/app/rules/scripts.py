@@ -7387,6 +7387,21 @@ def spell_definition(ch: Characteristics) -> Definition | None:
     return whole if _chosen.chosen_value_ok(whole, ch) else None
 
 
+def _keywords_only(ch: Characteristics) -> bool:
+    """-- gaps E -- an instant or sorcery whose only abilities are keywords the engine carries out (Into the Time Vortex: "Cascade",
+    "Rebound"): its keywords do all it does (702.85a cascade triggers as it is cast, 702.88a rebound exiles it as it resolves), so it
+    resolves with no instruction of its own (608.2) instead of asking for it to be resolved by hand."""
+    from app.rules.coverage import SUPPORTED_KEYWORDS  # (coverage reads this module)
+
+    def bare(ab: AbilityText) -> bool:  # (the line is its keywords and nothing else: never a sentence that starts with a keyword's word,
+        # "Storm of Steel deals 2 damage …")
+        words = re.sub(r"\s*\([^)]*\)", "", ab.text).strip().lower()
+        return words in (", ".join(ab.keywords), " ".join(ab.keywords))
+
+    return bool(ch.abilities) and all(ab.kind == "keywords" and ab.keywords and all(k in SUPPORTED_KEYWORDS for k in ab.keywords) and bare(ab)
+                                      for ab in ch.abilities)
+
+
 def _spell_definition(ch: Characteristics) -> Definition | None:
     if not ch.is_instant_or_sorcery:
         return None
@@ -7443,7 +7458,8 @@ def _spell_definition(ch: Characteristics) -> Definition | None:
         modal = modal_definition(lines, ch.name)
         # (a spell has no trigger event: "that player" / "that much" can't be bound)
         return modal if modal is not None and _event_refs_ok(modal) else None
-    if (not lines and not any(defs.get(ab.index, {}).get("zone") in ("graveyard", "exile") for ab in ch.abilities)) \
+    if (not lines and not any(defs.get(ab.index, {}).get("zone") in ("graveyard", "exile") for ab in ch.abilities)
+        and not _keywords_only(ch)) \
             or any(ab.index not in defs or defs[ab.index]["kind"] != "spell" for ab in lines):
         return None  # (wave 17C: a retrace spell with nothing else on it, Throes of Chaos: cascade does it all)
     # Each line's "target" words are the spell's target groups, in printed order (601.2c, 115.3:

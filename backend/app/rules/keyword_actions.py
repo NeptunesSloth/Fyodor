@@ -122,7 +122,7 @@ def resume_amass(plan: Plan, d: Any, chosen: list[str]) -> None:
 # 701.71a: "To empower Jace N means 'If you don't control a Jace planeswalker token, create a blue Jace planeswalker token with 0
 # loyalty, "[−1]: Surveil 1," and "[−3]: Draw a card." Choose a Jace planeswalker token you control. Put N loyalty counters on it.'"
 JACE: dict[str, Any] = {"name": "Jace", "power": None, "toughness": None, "colors": ["U"], "type_line": "Token Planeswalker — Jace",
-                        "text": "−1: Surveil 1\n−3: Draw a card."}
+                        "text": "−1: Surveil 1.\n−3: Draw a card."}  # (-- gaps E -- each ability a sentence: "Surveil 1" without its period was read by hand)
 JACE_KEY = selectors.Selector(controller="you", types=("Planeswalker",), subtypes=("Jace",), token=True).key()
 
 
@@ -219,9 +219,12 @@ def _connive_after_draw(plan: Plan, ctx: Context, cid: str | None, oid: str | No
     hand = list(plan.state.zones.get(zone_key(pid, "hand"), []))
     if n >= len(hand):  # no choice: the whole hand (or nothing) is discarded
         return _connive_discard(plan, ctx, cid, oid, pid, hand, n, queue)
-    decide(plan, player=pid, kind="choose_cards", prompt=f"Connive: discard {n} card{'s' if n != 1 else ''}",
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=pid, prompt=f"Connive: discard {n} card{'s' if n != 1 else ''}",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in hand],
-           min_choices=n, max_choices=n,
+           n=n,
            resume={"step": "connive_discard", "ctx": ctx, "card": cid, "object": oid, "player": pid, "n": n,
                    "queue": [list(q) for q in queue]})
     return False

@@ -261,9 +261,9 @@ def test_beacon_of_kahless_adds_one_of_a_color_per_opponent_you_attacked(cards, 
     to_phase(s, "main2", turn=4)
     if attacked:
         act(s, "p1", type="activate_ability", card_id=beacon.id, ability=1, mana_choice="R")
-    else:  # (no mana to add: the engine doesn't offer the empty activation, as for any counted mana ability)
-        with pytest.raises(ActionError):
-            act(s, "p1", type="activate_ability", card_id=beacon.id, ability=1, mana_choice="R")
+    else:  # (X = 0 is legal, 107.3, 605.3a: the activation pays its cost and adds nothing; payments never use it)
+        act(s, "p1", type="activate_ability", card_id=beacon.id, ability=1, mana_choice="R")
+        assert s.state.cards[beacon.id].tapped
     assert mana_pool(s) == ({"R": attacked} if attacked else {})  # (two attackers at one opponent: one opponent, 508.6)
     check(s)
 

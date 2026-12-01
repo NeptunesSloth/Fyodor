@@ -89,7 +89,8 @@ def choose(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
         for cid in attachments.apnap(plan, pool):
             attachments.attach(plan, cid, host, me)  # (613.7e, 613.7m: attached at once, they receive their timestamps in APNAP order)
         return True
-    effects.decide(plan, player=me, kind="choose_cards", prompt=f"{ctx.get('name') or 'Attach'}: attach which to {label(plan, host)}?",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=me, kind="choose_cards", prompt=f"{ctx.get('name') or 'Attach'}: attach which to {label(plan, host)}?",
                    options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Equipment", card_id=c) for c in pool],
                    min_choices=1 if e.get("n") == 1 and not e.get("optional") else 0, max_choices=1 if e.get("n") == 1 else len(pool), resume={"step": "attach_choose", "ctx": ctx, "host": host})
     return False

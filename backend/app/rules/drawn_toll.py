@@ -50,13 +50,15 @@ def _label(plan: Plan, cid: str) -> str:
 
 def toll(plan: Plan, ctx: Context, e: dict[str, Any]) -> bool:
     from app.rules import selectors
-    from app.rules.effects import decide
 
     me = ctx["controller"]
     held = [c for c in plan.state.zones.get(zone_key(me, "hand"), []) if selectors.drawn_now(plan, plan.state.cards[c])]
     n = min(int(e["n"]), len(held))
-    decide(plan, player=me, kind="choose_cards", prompt=f"{ctx.get('name') or 'Choose'}: choose {n} of the cards in your hand drawn this turn",
-           options=[DecisionOption(id=c, label=_label(plan, c), card_id=c) for c in held], min_choices=n, max_choices=n,
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=me, prompt=f"{ctx.get('name') or 'Choose'}: choose {n} of the cards in your hand drawn this turn",
+           options=[DecisionOption(id=c, label=_label(plan, c), card_id=c) for c in held], n=n,
            resume={"step": "drawn_toll", "ctx": ctx, "e": e})  # (asked even with nothing to choose: the timing says nothing)
     return False
 

@@ -173,10 +173,25 @@ def step(session: GameSession) -> str | None:
     except Exception:  # noqa: BLE001 - the policy must never break the table: it passes / answers the smallest way instead
         log.exception("The test opponent couldn't work out its move")
         tries = _safe(observe(state, pid, info), info)
-    for payload in tries[: MAX_TRIES + 4]:
+    tries = tries[: MAX_TRIES + 4]
+    if session.state.rules is not None and session.state.rules.decision is not None:
+        # -- gaps E -- then the turn clock's defaults (the blocks a requirement demands, 509.1c: "must be blocked if able"), then the target
+        # dummy's: never no answer while one of them is accepted (the table would wait for it forever)
+        from app.game import dummy
+
+        tries = dummy.with_clock(tries, session.state, pid, info)
+        try:
+            tries += [p for p in dummy.answers(session.state.rules.decision, state=session.state, info=info) if p not in tries]
+        except Exception:  # noqa: BLE001 - -- gaps F (review M4) -- never fail over a fallback: the answers so far remain
+            log.exception("The target dummy's answers couldn't be worked out for the test opponent")
+    from app.game import dummy
+
+    each = dummy.Tries(tries)  # (-- gaps H (review 5 m1) -- an answer a refusal says would mend the page: tried next)
+    for payload in each:
         try:
             session.perform_bot(pid, payload)
-        except (ActionError, ValidationError):
+        except (ActionError, ValidationError) as exc:
+            each.refused(payload, exc)
             continue
         except Exception:  # noqa: BLE001 - an engine failure on one try: the next one
             log.exception("The test opponent's %s failed", payload.get("type"))
@@ -374,7 +389,26 @@ def decide(view: dict[str, Any], info: CardInfo, memory: dict[str, Any] | None =
         memory["acts"] = {"turn": turn, "n": {}, "total": 0}
     if memory["count"] >= MAX_PER_WINDOW or not b.hints.get("has_priority"):
         return [{"type": "pass_priority"}]
-    return [*_plays(b, memory)[:MAX_TRIES + 3], {"type": "pass_priority"}]  # (short enough that :func:`step` always reaches the pass)
+    plays = [_as_hinted(b, p) for p in _plays(b, memory)[:MAX_TRIES + 3]]
+    return [*plays, {"type": "pass_priority"}]  # (short enough that :func:`step` always reaches the pass)
+
+
+def _as_hinted(b: Board, payload: dict[str, Any]) -> dict[str, Any]:
+    """-- gaps G1 -- a cast sent the one way the engine's hints say it can be cast now (what a player's table sends): with its optional cost
+    when only that cast has its targets (``kicked_only``, 601.2c: a gift promised, 702.174a, or a bargain, 702.166a, announced as
+    ``optional_costs``; a kicker, CastSpell.kicker 1), and the half of a split card or an adventure that can be cast when the other can't
+    (``castable_faces``, 709.3 / 715.3: Murderous Rider at instant speed is Swift End)."""
+    if payload.get("type") != "cast_spell":
+        return payload
+    cid = str(payload.get("card_id") or "")
+    if cid in (b.hints.get("kicked_only") or ()) and not payload.get("kicker") and not payload.get("optional_costs"):
+        c = b.cards.get(cid)
+        word = next((w for w in ("gift", "bargain") if c is not None and re.search(rf"(?m)^{w}\b", c.text)), None)
+        payload = {**payload, **({"optional_costs": [f"{cid}:{word}"]} if word else {"kicker": 1})}
+    faces = (b.hints.get("castable_faces") or {}).get(cid)
+    if faces and payload.get("face") is None and 0 not in faces:
+        payload = {**payload, "face": faces[0]}
+    return payload
 
 
 def _stops(view: dict[str, Any]) -> list[dict[str, Any]]:

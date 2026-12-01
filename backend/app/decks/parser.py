@@ -167,6 +167,18 @@ def section_for_categories(
     return "main"
 
 
+def _unquoted(name: str) -> str:
+    """The name without quotes around it ("'Sol Ring'", '"Sol Ring'), keeping a quote that belongs to the name: Kongming, "Sleeping
+    Dragon" ends with the closing quote of its own pair (-- gaps E --)."""
+    name = name.strip("'")
+    while name.startswith('"') and (name.endswith('"') and len(name) > 1 or name.count('"') % 2):
+        name = name[1:-1] if name.endswith('"') and len(name) > 1 else name[1:]
+        name = name.strip().strip("'")
+    if name.endswith('"') and name.count('"') % 2:
+        name = name[:-1].strip()
+    return name
+
+
 def parse_line(raw: str, deck: ParsedDeck | None = None) -> ParsedEntry | None:
     """Parse one card line. Returns None when the line holds no card.
 
@@ -256,7 +268,7 @@ def parse_line(raw: str, deck: ParsedDeck | None = None) -> ParsedEntry | None:
         mapped = section_for_categories(categories, premier=premier, excluded=excluded)
         section = mapped if mapped != "main" else None
 
-    name = re.sub(r"\s+", " ", text).strip().strip("\"'")
+    name = _unquoted(re.sub(r"\s+", " ", text).strip())
     if not name or not re.search(r"[A-Za-z]", name):
         return None
     return ParsedEntry(

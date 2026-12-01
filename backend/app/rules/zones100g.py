@@ -172,15 +172,17 @@ def face_down_looked(plan: Any, ctx: dict[str, Any], e: dict[str, Any]) -> bool:
     learn which), manifested / cloaked one at a time (701.40e, 701.58b: facedown.put_face_down)."""
     from app.game.rules_state import DecisionOption
     from app.rules import effects
-    from app.rules.plan import decide
 
     owner, cards = effects._looked(plan, ctx)
     n = min(int(e["n"]), len(cards))
     if n == len(cards):
         _face_down(plan, ctx, e, owner, cards)
         return True
-    decide(plan, player=owner, kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose {n} to {e['kind']} (put onto the battlefield face down)",
-           options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards], min_choices=n, max_choices=n,
+    # -- answer pages -- past what one answer names, a page at a time
+    from app.rules import answer_pages
+
+    answer_pages.pick(plan, player=owner, prompt=f"{ctx.get('name') or 'It'}: choose {n} to {e['kind']} (put onto the battlefield face down)",
+           options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in cards], n=n,
            resume={"step": "face_down_looked100g", "ctx": ctx, "e": e})
     return False
 
@@ -296,14 +298,14 @@ def return_total_power(plan: Any, ctx: dict[str, Any], e: dict[str, Any]) -> boo
     on the battlefield (the official ruling; 608.2h) — chosen as it resolves (608.2d), then returned together (the ruling: even if it left)."""
     from app.game.rules_state import DecisionOption
     from app.rules import selectors, values
-    from app.rules.plan import decide
 
     cap = values.evaluate(plan, ctx, {"power": "self"})
     pool = sorted(c for c in selectors.candidates(plan, selectors.from_key(e["sel"]), ctx["controller"], ctx.get("source_card"))
                   if c != ctx.get("source_card"))
     if not pool:
         return True
-    decide(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose creature cards with total power {cap} or less to return",
+    from app.rules import answer_pages  # (-- gaps E -- past what one answer names, a page at a time)
+    answer_pages.choose(plan, player=ctx["controller"], kind="choose_cards", prompt=f"{ctx.get('name') or 'It'}: choose creature cards with total power {cap} or less to return",
            options=[DecisionOption(id=c, label=plan.state.cards[c].name or "Card", card_id=c) for c in pool], min_choices=0, max_choices=len(pool),
            resume={"step": "return_total_power100g", "ctx": ctx, "e": e, "cap": cap, "pool": pool})
     return False

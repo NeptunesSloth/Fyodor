@@ -315,6 +315,8 @@ export interface GameMeta {
     planechase?: boolean;
     planar_deck_size?: number;
     planar_phenomena?: boolean;
+    /** -- cEDH match -- fixed for the game: no take-backs, the clock stays on (app/game/cedh.py). */
+    cedh?: boolean;
   };
   /** The history has an action to undo / redo (whether this viewer may: game/undoPolicy.ts). */
   can_undo: boolean;
@@ -562,6 +564,8 @@ export interface RulesHints {
   has_priority?: boolean;
   playable_lands?: string[];
   castable?: string[];
+  castable_faces?: Record<string, number[]>; // -- gaps F -- a castable split card or adventure → the halves castable now (709.3, 715.3: Murderous Rider at instant speed, only Swift End)
+  kicked_only?: string[]; // -- gaps F -- castable cards only a kicked cast (a gift promised) of which has its targets now (601.2c): cast them with `kicker: 1`
   free_castable?: string[]; // a permission lets you cast these without paying their mana costs
   alt_castable?: Record<string, { id: string; label: string; x?: boolean }[]>; // alternative costs (118.9): card id → costs it can be cast for now (x: the cost has {X}, 107.3a)
   optional_costs?: Record<string, { id: string; label: string; face?: number }[]>; // optional additional costs (Defiler of Vigor): card id → sources (face: the half of a split card or adventure)
@@ -715,6 +719,8 @@ export interface LobbySettings {
   planar_phenomena?: boolean;
   /** -- turn clock -- optional; a PATCH carrying it REPLACES the whole object, so always send all of it. */
   clock?: ClockSettings;
+  /** -- cEDH match -- d20 turn order, Commander London mulligan, no take-backs, clock on (absent from an older server: off). */
+  cedh?: boolean;
 }
 
 export interface LobbyDeckSummary {
@@ -773,7 +779,7 @@ export interface LobbyView {
    * -- seating -- the next game's order as far as the server knows it before the start: the claimed seats in turn order
    * (under a d20 roll, just the seating), and the seat of last game's winner when they go last.
    */
-  turn_preview?: { source: "d20" | "winner_last" | "random" | "seats"; order: string[]; previous_winner: string | null };
+  turn_preview?: { source: "d20" | "d20_first" | "winner_last" | "random" | "seats"; order: string[]; previous_winner: string | null };
 }
 
 export interface CardStats {
