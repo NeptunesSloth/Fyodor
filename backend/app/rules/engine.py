@@ -434,6 +434,9 @@ MAX_REPEAT_STEPS = 50000
 RECENT_LIMIT = 30
 RECENT_BORN = 64  # -- gaps G1 -- the most new objects remembered for one intent (more: the rest can't be matched, the repeat stops there)
 RANDOM_STEPS = frozenset({"shuffle", "roll", "coin", "mulligan", "reset_deck"})
+# -- landfall playtest (finding 2) -- steps that take or show cards by their place in a library: with a shuffle in the same repeat, what
+# they do depends on the shuffle
+LIBRARY_ORDER_STEPS = frozenset({"draw", "mill", "look_top", "reveal_top", "reveal_until", "cascade", "put_top_face_down", "discard_random"})
 
 
 def remember_intent(plan: Plan, intent: A.Action, label: str | None = None, question: str | None = None,
@@ -539,9 +542,11 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     # -- rakdos loops (finding 6) -- the objects each intent of the previous iteration made (at first: the recorded run's), and the roles of
     # the recorded choices that named an object made the period before the recorded run (the Dualcaster Mage token the last copy made)
     previous = [list(ids) for ids in born[-a.count:]] if aligned else [[] for _ in seq]
-    # (only in a loop of answers: an action loop answers as it always has, the same object while it is offered, else _same_roles)
+    # (a loop of answers uses them for every such choice; an action loop answers as it always has, the same object while it is offered,
+    # then by these roles, else _same_roles. -- landfall playtest (finding 2) -- Perilous Forays sacrifices the Elemental that the
+    # iteration before made: gone by now, and never made during the recorded run itself)
     roles = _previous_roles(plan, seq, [[] for _ in range(max(0, 2 * a.count - len(born)))] + [list(ids) for ids in born[-2 * a.count:-a.count]]
-                            if aligned else []) if answers else {}
+                            if aligned else [])
     ends = _step_of(plan)  # (the step and turn the recorded sequence ended in: the table as Repeat is asked)
     for _ in range(a.times):
         if _until_met(plan, a):
@@ -550,6 +555,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
         snapshot, mark = scratch_copy(plan.state), len(plan.steps)
         carried: dict[int, list[str]] = {}
         made_now: list[list[str]] = []
+        picked: set[str] = set()  # (the objects this iteration's answers named)
         try:
             for i, payload in enumerate(seq):
                 if _game_over(plan):  # -- rakdos loops (finding 2) -- this iteration ended the game (104.2a, 104.3a): it is kept
@@ -567,16 +573,21 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                         if stood is None:
                             raise _Stop("it needed a different trigger order (“Always use this order” for these triggers lets Repeat go on)")
                         wanted = stood
-                    elif any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
+                    elif answers and any((i, w) in roles for w in wanted):  # (the object the previous iteration made in its place)
                         stood = _stand_in(plan, d, wanted, roles, i, previous)
                         if stood is None:
                             raise _Stop("it needed a different choice")
                         wanted = stood
                     elif not set(wanted) <= {o.id for o in d.options}:
-                        same = _same_roles(plan, d, wanted, set(snapshot.cards), names, made)
-                        if same is None:
-                            raise _Stop("it needed a different choice")
-                        wanted = carried[i] = same
+                        stood = _stand_in(plan, d, wanted, roles, i, previous) if any((i, w) in roles for w in wanted) else None
+                        if stood is not None:  # (by role: the recorded answer stays, and the next iteration stands in again)
+                            wanted = stood
+                        else:
+                            same = _same_roles(plan, d, wanted, set(snapshot.cards), names, made)
+                            if same is None:
+                                raise _Stop("it needed a different choice")
+                            wanted = carried[i] = same
+                    picked.update(o.card_id or o.id for o in d.options if o.id in wanted)
                     payload = {**{k: v for k, v in payload.items() if k not in ("q", "ok")}, "option_ids": wanted, "decision_id": d.id}
                 elif plan.rules.decision is not None and not _declares(plan, payload):
                     raise _Stop("it needed a choice")
@@ -593,7 +604,7 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
                     raise _Stop("it needed a choice")
             if _step_of(plan) != ends and not _game_over(plan):  # -- rakdos loops (finding 5) -- each iteration ends where the recorded one
                 raise _Stop("it would end this step")  # did (732.2a: a loop may span steps; one that passes the turn away is undone)
-            if not _game_over(plan) and any(step["type"] in RANDOM_STEPS for step in plan.steps[mark:]):  # (a game won is final: kept)
+            if not _game_over(plan) and not _deterministic(plan.steps[mark:], snapshot, picked):  # (a game won is final: kept)
                 raise _Stop("it isn't deterministic")
         except (ActionError, _Stop) as exc:
             plan.state, plan.steps = snapshot, plan.steps[:mark]
@@ -615,6 +626,22 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
     folded = len(plan.state.log) - log_start
     plan.do({"type": "rules_log", "text": f"{plan.name(plan.actor)} repeated the sequence ×{done}"
              + (f" (stopped: {reason})" if reason else ""), "fold": folded})
+
+
+def _deterministic(steps: list[dict[str, Any]], before: GameState, picked: set[str]) -> bool:
+    """Did an iteration's steps do nothing random that shows? No die, coin or mulligan; a shuffle only when nothing in the iteration
+    depends on a library's order (732.2a: a shortcut's actions can't depend on an unknown outcome): no step that takes or shows cards by
+    their place in a library (LIBRARY_ORDER_STEPS), and every card that left a library was named by one of the player's own answers
+    (``picked``: the land Perilous Forays searched for, 701.23). Such an iteration does the same whatever the shuffles before it did."""
+    kinds = {step["type"] for step in steps}
+    if kinds & (RANDOM_STEPS - {"shuffle"}):
+        return False
+    if "shuffle" not in kinds:
+        return True
+    if kinds & LIBRARY_ORDER_STEPS:
+        return False
+    return all(cid in picked for step in steps if step["type"] == "move" for cid in step.get("card_ids") or []
+               if (c := before.cards.get(cid)) is not None and c.zone.endswith(":library"))
 
 
 def question_key(d: Decision, plan: Plan | None = None) -> str:
@@ -835,6 +862,34 @@ def bluff_stop(state: GameState, player: str) -> bool:
     return any(not state.cards[cid].tapped for cid in state.zones.get(zone_key(player, "battlefield"), []))
 
 
+def mana_about_to_leave(plan: Plan, player: str) -> bool:
+    """-- landfall playtest (finding 3) -- is ``player``'s own spell or ability on top of the stack about to make them return or
+    sacrifice a permanent, with an untapped mana source of theirs among those it could take? Then this priority is their last chance
+    to tap it for mana (117.3b, 605.3a: Amulet of Vigor untapped the bounce land whose own trigger returns a land), and it is never
+    passed for them. Public information only: the stack and the battlefield."""
+    from app.rules import selectors
+
+    state = plan.state
+    stack = state.zones.get(STACK) or []
+    top = plan.rules.stack.get(stack[-1]) if stack else None
+    if top is None or top.controller != player:
+        return False
+    takes = [e for e in top.effects if e.get("do") == "return_yours" or (e.get("do") == "sacrifice_choice" and e.get("who") == "you")]
+    if not takes:
+        return False
+    sources = {src.card_id for src in casting.mana_sources(state, player, plan.info) if not src.sacrifice}
+    for e in takes:
+        if e["do"] == "return_yours":
+            kind = "Land" if e.get("what") == "land" else "Creature"
+            mine = [cid for cid in state.zones.get(zone_key(player, "battlefield"), []) if kind in plan.ch(state.cards[cid]).types]
+        else:
+            mine = [cid for cid in selectors.candidates(plan, selectors.from_key(e["sel"]), player, top.source_card)
+                    if state.cards[cid].controller == player and state.cards[cid].zone.endswith(":battlefield")]
+        if any(cid in sources and not state.cards[cid].tapped for cid in mine):
+            return True
+    return False
+
+
 def is_stop(plan: Plan, player: str) -> bool:
     """Does ``player`` get to act at this priority, or does the engine pass for them?
 
@@ -879,7 +934,8 @@ def is_stop(plan: Plan, player: str) -> bool:
     if plan.state.zones.get(STACK):
         if prefs.response == "off":
             return False
-        return casting.has_responses(plan.state, player, plan.info) or (prefs.bluff_stops and bluff_stop(plan.state, player))
+        return (casting.has_responses(plan.state, player, plan.info) or (prefs.bluff_stops and bluff_stop(plan.state, player))
+                or mana_about_to_leave(plan, player))
     if prefs.response == "off":
         # Only a turn's first main phase, and only if there is something at all to do there.
         return mine and phase == "main1" and casting.can_act(plan.state, player, plan.info)

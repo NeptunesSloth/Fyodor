@@ -44,7 +44,7 @@ export interface Invite {
   handoff: string | null;
 }
 
-export type InvitePlan = { kind: "open"; gameId: string } | { kind: "password" } | { kind: "join"; spectate: boolean } | { kind: "fill" };
+export type InvitePlan = { kind: "open"; gameId: string } | { kind: "password" } | { kind: "name" } | { kind: "join"; spectate: boolean } | { kind: "fill" };
 
 const CODE = /^[A-Za-z0-9]{4,12}$/;
 const TOKEN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -72,12 +72,14 @@ export function readInvite(query: URLSearchParams): Invite | null {
  * What a join link does once the tables are listed: open a seat this browser already holds at that table, ask for the
  * password the table needs, or join (or watch) at once. A table that isn't listed is tried anyway: the server says why not.
  */
-export function planInvite(invite: Invite, games: GameSummary[], held: (gameId: string) => boolean, tunnel = false): InvitePlan {
+/** ``named``: the link or this browser's profile gives a name of the player's own; without one a seat is never taken unasked. */
+export function planInvite(invite: Invite, games: GameSummary[], held: (gameId: string) => boolean, tunnel = false, named = true): InvitePlan {
   if (invite.action === "fill") return { kind: "fill" };
   const listed = games.find((g) => g.code === invite.code);
   if (listed && held(listed.id)) return { kind: "open", gameId: listed.id };
   if (tunnel) return { kind: "password" }; // through the invite link a table always has a password
   if (listed?.has_password) return { kind: "password" };
+  if (invite.action === "join" && !named) return { kind: "name" }; // (the form asks for it: no table of "Player"s)
   return { kind: "join", spectate: invite.action === "watch" };
 }
 

@@ -1,4 +1,6 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
+import * as fs from "node:fs";
+import * as path from "node:path";
 import * as zlib from "node:zlib";
 
 export const PORT = Number(process.env.E2E_PORT ?? 8765);
@@ -42,6 +44,12 @@ export const ALICE_SECRETS = ["Counterspell", "Swords to Plowshares", "Opt", "Ar
 
 export async function newPlayer(browser: Browser, remote = false): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext(remote ? remoteDevice() : {});
+  if (!remote) {
+    // the host's browser holds the server's host secret in a cookie (the launcher hands it over; here it is read from the data folder)
+    const dir = process.env.E2E_DATA_DIR ?? path.join("test-results", "e2e-data");
+    const secret = fs.readFileSync(path.join(dir, "host.secret"), "utf-8").trim();
+    await context.addCookies([{ name: "fyodor_host", value: secret, url: `http://127.0.0.1:${PORT}` }]);
+  }
   const page = await context.newPage();
   return { context, page };
 }

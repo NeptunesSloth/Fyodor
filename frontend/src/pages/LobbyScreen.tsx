@@ -340,7 +340,7 @@ function useInviteLink(code: string | null): string | null {
     if (!code) return;
     lanInfo().then((i) => setAddr(i.reachable && i.addresses[0] ? `http://${i.addresses[0]}:${i.port}` : null), () => setAddr(null));
   }, [code]);
-  return addr && code ? `${addr}/#/play?code=${code}` : null;
+  return addr && code ? `${addr}/#/play?code=${code}&join=1` : null; // (joins at once with the player's own name, else asks for it)
 }
 
 function InviteControl({ gameId, link, code }: { gameId: string; link: string | null; code: string | null }) {

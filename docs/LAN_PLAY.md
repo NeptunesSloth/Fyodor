@@ -9,7 +9,7 @@ Fyodor answers to*: use the IP address, or add the name to `FYODOR_EXTRA_HOSTS` 
 
 ## Setting up a table
 
-1. **Host:** *Host a LAN night* on the launcher (or *Play*): every new game is a LAN night (hot-seat tables are no longer
+1. **Host:** *Host a game* on the launcher (or *Play*): every new game is a LAN night (hot-seat tables are no longer
    offered; a saved game loads as a LAN night too). With *Decks: Players bring their own*, pick the format (below), seats,
    deck privacy, mulligan rule and automation (Commander starts at Full), then **Open the table**. With *You deal them*,
    give each seat a deck from your library and **Deal and start**: the pod joins with the room code and takes the open
@@ -326,7 +326,7 @@ Two ways: an **invite link** from Fyodor itself (below), or a **private network*
 
 For a friend who is not on your network, with nothing for them to install: they need only a browser.
 
-1. **Host:** in the table's lobby press **Invite** → **Invite over the internet** (or, at the table, **⋯ → Host tools → Invite
+1. **Host:** in the table's lobby press **Invite** → **Make an internet link** (or, at the table, **⋯ → Host tools → Invite
    over the internet**). Only a LAN table can be shared, and only from the window the launcher opened.
 2. If the table has no password, type one (8 to 100 characters) and press **Share with this password**: a table shared over the
    internet always has a password, and from then on LAN players need it too. If it already has one, the panel says *This table
@@ -345,7 +345,7 @@ gives anyone host tools (even from your own computer), and the LAN room code doe
 10-character invite code). Friends on your LAN keep joining with the room code as always.
 
 **Stop sharing** (same panel) closes the link's players' tables at once (*The host stopped sharing this table.*); LAN players play on.
-Pressing **Invite over the internet** again gives a new invite code (an old link no longer opens the table), with the table's password
+Pressing **Make an internet link** again gives a new invite code (an old link no longer opens the table), with the table's password
 unless you set a new one. The address (`https://<random name>.trycloudflare.com`) is new only when no other table was being shared: the
 link's program keeps running, with the same address, while any table is shared. Closing the table ends its
 sharing (and the link, when no other table is shared); closing Fyodor ends the link: an old link stops answering. If the link goes down by itself, the panel says *The internet link went down.*
@@ -364,7 +364,7 @@ Things to know:
 - Friends over the internet can't upload their own sleeves or playmats (players on your network can); they play with the defaults.
 
 - `FYODOR_ALLOW_NETWORK=0` turns it off: nothing is downloaded and the panel says internet features are turned off. A server started
-  without the launcher (for example `uvicorn --factory`) cannot share. With nobody pressing **Invite over the internet**, nothing is
+  without the launcher (for example `uvicorn --factory`) cannot share. With nobody pressing **Make an internet link**, nothing is
   downloaded and no tunnel runs; `--local` still allows it (the tunnel only talks to this computer).
 - On macOS and Linux, if Fyodor is killed outright (not closed), `cloudflared` can be left running; it reaches nothing, and you can end
   it by hand. On Windows it always ends with Fyodor.

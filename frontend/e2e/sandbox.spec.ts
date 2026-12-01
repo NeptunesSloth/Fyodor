@@ -12,7 +12,7 @@ test("test a deck alone: Sandbox goes straight to a one-seat table with the deck
   expect(made.ok()).toBeTruthy();
 
   await page.goto("/#/play");
-  await expect(page.getByRole("heading", { name: "Host a LAN night" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Host a game" })).toBeVisible();
   await page.getByTestId("format-sandbox").check();
   await expect(page.getByRole("heading", { name: "Test a deck" })).toBeVisible();
   // one seat (yours), no lobby, no room code or password, no extra seats

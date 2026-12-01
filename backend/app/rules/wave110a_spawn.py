@@ -29,15 +29,22 @@ def triggers(plan: Plan, pending: Any, cause: Any) -> None:
     """An entering creature caused ``pending`` (and its 603.2d copies) to trigger; each Aboleth Spawn whose controller is an opponent of the creature's controller
     triggers for each."""
     from app.game.rules_state import PendingTrigger
-    from app.rules import scripts, trigger_multipliers
+    from app.rules import read_pass, scripts, trigger_multipliers
 
     src = plan.state.cards.get(pending.source_card or "")
-    if cause is None or cause.kind != "enter" or src is None or not plan.ch(src).is_creature or src.id not in {o.card for o in cause.objects}:
+    if cause is None or cause.kind != "enter" or src is None or src.id not in {o.card for o in cause.objects}:
         return
-    for c in plan.state.cards.values():
-        if c.controller == pending.controller or not c.zone.endswith(":battlefield") or not plan.in_game(c) or plan.manual(c) or c.face_down:
-            continue
-        if not any(d.get("static") == "spawn110a" for d in scripts.definitions(plan.ch(c)).values()):
+    # (clone playtest 2: the Spawns are found in one read pass, once per pass, not once per trigger of a batch: this runs for every
+    # trigger an entering creature causes. The same Spawns in the same order; the list is only read.)
+    with plan.reading():
+        if not plan.ch(src).is_creature:
+            return
+        spawns = read_pass.once(plan.state, plan.info, ("spawns110a",), lambda: [
+            c for c in plan.state.cards.values()
+            if c.zone.endswith(":battlefield") and plan.in_game(c) and not plan.manual(c) and not c.face_down
+            and any(d.get("static") == "spawn110a" for d in scripts.definitions(plan.ch(c)).values())])
+    for c in spawns:
+        if c.controller == pending.controller:
             continue
         for p in [pending, *trigger_multipliers._extras(plan).get(pending.id, ([], 0))[0]]:
             plan.rules.proctor_links110c.setdefault(p.id, "")

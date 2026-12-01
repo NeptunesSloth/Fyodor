@@ -12,4 +12,9 @@ describe("the Play page for a browser without the host cookie", () => {
     expect(html).toContain("You&#x27;re connected to a host");
     expect(html).toContain(HOST_ONLY_NOTE);
   });
+  it("greets a visitor with an invite code as invited", () => {
+    const html = renderToStaticMarkup(createElement(GuestDoor, { invited: true }));
+    expect(html).toContain("You&#x27;re invited");
+    expect(html).toContain("Enter your name and press Join.");
+  });
 });

@@ -406,10 +406,11 @@ class Plan:
         creature died this turn" asks what it was as it last existed there (608.2i, 700.4) — an
         animated land or a crewed Vehicle was a creature, whatever its printed types."""
         out: dict[str, list[str]] = {}
-        for cid in payload.get("card_ids") or []:
-            card = self.state.cards.get(cid) if isinstance(cid, str) else None
-            if card is not None and card.zone.endswith((":battlefield", ":graveyard")):  # (-- wave 110O -- a graveyard card's printed types: "a creature card left your graveyard")
-                out[cid] = sorted(self.ch(card).types)
+        with self.reading():  # (big boards: one read pass for a step of many cards, not the statics table's key once per card)
+            for cid in payload.get("card_ids") or []:
+                card = self.state.cards.get(cid) if isinstance(cid, str) else None
+                if card is not None and card.zone.endswith((":battlefield", ":graveyard")):  # (-- wave 110O -- a graveyard card's printed types: "a creature card left your graveyard")
+                    out[cid] = sorted(self.ch(card).types)
         return out
 
     def _battlefield_lki(self, payload: dict[str, Any]) -> dict[str, tuple[Any, Any, Any, Any, Any, Any]]:
@@ -421,14 +422,15 @@ class Plan:
         from app.rules import granted  # (granted → plan for type hints only)
 
         out: dict[str, tuple[Any, Any, Any, Any, Any, Any]] = {}
-        for cid in payload.get("card_ids") or []:
-            card = self.state.cards.get(cid) if isinstance(cid, str) else None
-            if card is not None and (card.zone.endswith(":battlefield") or (card.zone == 'stack' and card.ability is None)):
-                now = self.ch(card)
-                abilities, keywords, traits = granted.last_existed(chars.of(card, self.info), now)
-                goaded = {r[7:] for r in now.imposed if r.startswith("goaded:")}  # -- goad (wave 48D) -- (keyword_actions.GOADED, not imported: it would be a cycle for mypy) 701.15b, 608.2h: a goaded creature that dies was goaded as it last existed
-                if now.pt is not None or abilities is not None or keywords is not None or traits is not None or goaded:
-                    out[self.oid(card)] = (now.pt, abilities, keywords, traits, now.base_pt, goaded)
+        with self.reading():  # (big boards: one read pass for a step of many cards)
+            for cid in payload.get("card_ids") or []:
+                card = self.state.cards.get(cid) if isinstance(cid, str) else None
+                if card is not None and (card.zone.endswith(":battlefield") or (card.zone == 'stack' and card.ability is None)):
+                    now = self.ch(card)
+                    abilities, keywords, traits = granted.last_existed(chars.of(card, self.info), now)
+                    goaded = {r[7:] for r in now.imposed if r.startswith("goaded:")}  # -- goad (wave 48D) -- (keyword_actions.GOADED, not imported: it would be a cycle for mypy) 701.15b, 608.2h: a goaded creature that dies was goaded as it last existed
+                    if now.pt is not None or abilities is not None or keywords is not None or traits is not None or goaded:
+                        out[self.oid(card)] = (now.pt, abilities, keywords, traits, now.base_pt, goaded)
         return out
 
     def note(self, message: str, card_ids: list[str] | tuple[str, ...] = (), *, actor: str | None = None) -> None:

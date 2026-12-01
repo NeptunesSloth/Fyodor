@@ -1,0 +1,107 @@
+// super clons
+// https://archidekt.com/decks/27945162
+// exported from the owner's Fyodor library on 2026-12-01
+
+
+// commander
+1 Adrix and Nev, Twincasters
+
+// main
+1 Rampaging Baloths
+11 Island
+11 Forest
+1 Arcane Signet
+1 Command Tower
+1 Beast Within
+1 Hinterland Harbor
+1 Cultivate
+1 Dreamroot Cascade
+1 Yavimaya Coast
+1 Sol Ring
+1 Rampant Growth
+1 Kodama's Reach
+1 Reliquary Tower
+1 Vineglimmer Snarl
+1 Growth Spiral
+1 Rejuvenating Springs
+1 Rapid Hybridization
+1 Rite of Replication
+1 Farseek
+1 Three Visits
+1 Esix, Fractal Bloom
+1 Avenger of Zendikar
+1 Reef Worm
+1 Curiosity Crafter
+1 Double Major
+1 Pongify
+1 Perplexing Test
+1 Theoretical Duplication
+1 Replication Technique
+1 Sodden Verdure
+1 Combine Chrysalis
+1 Irenicus's Vile Duplication
+1 Spark Double
+1 Biovisionary
+1 Koma, World-Eater
+1 Boseiju, Who Endures
+1 Helm of the Host
+1 Willowrush Verge
+1 Heroic Intervention
+1 Doppelgang
+1 Extravagant Replication
+1 Scute Swarm
+1 Sakashima of a Thousand Faces
+1 Bootleggers' Stash
+1 For the Common Good
+1 Biowaste Blob
+1 Mystic Reflection
+1 Quantum Misalignment
+1 Octomancer
+1 Enduring Vitality
+1 Awaken the Woods
+1 Verdant Kraken
+1 Echocasting Symposium
+1 City of Death
+1 Mister Fantastic, Reed Richards
+1 Aggressive Biomancy
+1 Skyclave Relic
+1 Council of Reeds
+1 Evendo, Waking Haven
+1 Cryptolith Rite
+1 Oversimplify
+1 Multiversal Recruitment
+1 Craterhoof Behemoth
+1 Eureka Moment
+1 Relm's Sketching
+1 Concordant Crossroads
+1 Shamanic Revelation
+1 Garruk's Uprising
+1 Rhystic Study
+1 Primal Vigor
+1 Rally the Galadhrim
+1 Season of Weaving
+1 Giant Adephage
+1 Cyclonic Rift
+1 Quasiduplicate
+1 Cackling Counterpart
+1 Counterspell
+1 Defense of the Heart
+
+// maybeboard
+1 Beast
+1 Council of Reeds
+1 Ape
+1 Forest Dryad
+1 Forest Tentacle
+1 Frog Lizard
+1 Plant
+1 Koma's Coil
+1 Kraken
+1 Copy
+1 Fish
+1 Insect
+1 Octopus
+1 Beast
+1 Treasure
+1 Whale
+1 Fractal
