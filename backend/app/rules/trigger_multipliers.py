@@ -214,8 +214,15 @@ def _multipliers(plan: Plan, controller: str | None, batch: int | None,
                  look_back: bool, kind: str = STATIC) -> list[tuple[CardInstance, dict[str, Any]]]:
     """The multipliers ``controller`` (None: anyone) controlled when the event of ``batch`` happened (603.10): right after it, or
     right before it for an ability that looks back in time (603.10a). No batch: as they are now."""
-    with plan.reading():  # (a read-only scan of the battlefield: the statics table is read once; big boards)
-        return _multipliers_read(plan, controller, batch, look_back, kind)
+    from app.rules import read_pass
+
+    # (a read-only scan of the battlefield: the statics table is read once; big boards. -- clone playtest 2 -- and the answer once per
+    # pass: it is asked several times for every trigger a batch adds, 486 landfall triggers of Scute Swarms scanned the board 2000
+    # times. It reads the table, the events and the last known information, which the pass compares, ``read_pass.WATCHED``; the list
+    # is only read by its callers.)
+    with plan.reading():
+        return read_pass.once(plan.state, plan.info, ("trigger_multipliers", controller, batch, look_back, kind),
+                              lambda: _multipliers_read(plan, controller, batch, look_back, kind))
 
 
 def _multipliers_read(plan: Plan, controller: str | None, batch: int | None,
@@ -379,6 +386,11 @@ def _applies(plan: Plan, d: dict[str, Any], mult: CardInstance, t: PendingTrigge
 
 def count(plan: Plan, t: PendingTrigger, index: int, cause: TriggerEvent | None) -> int:
     """How many additional times this just-triggered ability triggers (603.2d)."""
+    with plan.reading():  # (it only reads the table: one pass, not the statics table's key again for the source; clone playtest 2)
+        return _count(plan, t, index, cause)
+
+
+def _count(plan: Plan, t: PendingTrigger, index: int, cause: TriggerEvent | None) -> int:
     if t.ability.get("trigger") == "room":  # (wave 43A) 309.4c: the room ability of a dungeon its controller owns (no source object); each effect adds one
         return sum(1 for _, d in _multipliers(plan, t.controller, None, False) if d.get("room"))
     if index in (DELAYED, REFLEXIVE, MADNESS) or t.ability.get("trigger") in ("delayed", "inherent") or not t.source_object:
@@ -398,6 +410,11 @@ def count(plan: Plan, t: PendingTrigger, index: int, cause: TriggerEvent | None)
 
 
 def suppressed(plan: Plan, event: TriggerEvent | None, controller: str | None = None, permanent: bool = True) -> bool:
+    with plan.reading():  # (it only reads the table: one pass; clone playtest 2)
+        return _suppressed(plan, event, controller, permanent)
+
+
+def _suppressed(plan: Plan, event: TriggerEvent | None, controller: str | None = None, permanent: bool = True) -> bool:
     """Is the trigger this event would cause (an ability ``controller`` controls) stopped by a "Creatures entering [or dying] don't cause abilities to trigger" effect?
     (-- review 37 -- ``permanent``: the ability is a permanent's; "abilities of permanents your opponents control" (Elesh Norn) doesn't stop a card's in a graveyard,
     Bloodghast's landfall, nor a delayed triggered ability, 603.2d, 110.1)"""

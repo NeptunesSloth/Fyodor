@@ -534,7 +534,8 @@ _FLAGS = {"Instant and sorcery spells you control have rebound.": REBOUND,
 
 
 def _sources(plan: Plan, kind: str) -> list[CardInstance]:
-    return [c for c in plan.state.cards.values() if c.zone.endswith(":battlefield") and not c.face_down and plan.in_game(c) and _statics(plan, c, kind)]
+    with plan.reading():  # (big boards: one read pass for the scan, not the statics table's key once per permanent)
+        return [c for c in plan.state.cards.values() if c.zone.endswith(":battlefield") and not c.face_down and plan.in_game(c) and _statics(plan, c, kind)]
 
 
 def yours(plan: Plan, kind: str, player: str) -> int:
