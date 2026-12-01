@@ -411,7 +411,20 @@ def _remember(plan: Plan, ctx: Context, e: dict[str, Any], cards: list[str]) -> 
     if not name:
         return []
     context.bind_objects(plan, ctx, name, cards)
+    if not cards and e.get("who") == "self" and (gone := _left_source_ref(plan, ctx)) is not None:
+        # -- vivi loops (finding 1) -- "put a +1/+1 counter on ~ and it deals 1 damage to each opponent" with ~ gone (blinked, bounced,
+        # dead): nothing gets the counter, but "it" still names ~, as it last existed (608.2h, 113.7a): the damage is dealt by it
+        context.refs(ctx)[name] = {"kind": "objects", "objects": [gone.model_dump(mode="json")]}
     return [r for r in (context.ref_of(plan, c) for c in cards) if r is not None]
+
+
+def _left_source_ref(plan: Plan, ctx: Context) -> ObjectRef | None:
+    """The source object of the resolving ability as it last existed, when it has left the battlefield (its last known information)."""
+    oid, cid = ctx.get("source_object"), ctx.get("source_card")
+    snap = plan.rules.lki.get(oid or "")
+    if not oid or not cid or snap is None or ((card := plan.state.cards.get(cid)) is not None and plan.oid(card) == oid):
+        return None
+    return ObjectRef(card=cid, object_id=oid, zone=snap.zone, snapshot=snap)
 
 
 def _moved(plan: Plan, ctx: Context, e: dict[str, Any], before: list[ObjectRef]) -> None:
