@@ -605,12 +605,12 @@ def repeat_sequence(plan: Plan, a: A.RepeatSequence) -> None:
 
 def question_key(d: Decision, plan: Plan | None = None) -> str:
     """-- rakdos loops (finding 6) -- the question a recorded answer was given to, as REPEAT compares it: its kind, the rules step it
-    resumes, the name of the object it is about, how many answers it takes, and its options that aren't objects ("keep", "yes"). Not its
-    words: a prompt names objects and players that may differ from one iteration to the next (a new token, review). Kept with the player's
-    own recorded intents only."""
+    resumes, the name of the object it is about and its options that aren't objects ("keep", "yes"). Not its words, nor how many answers it
+    takes: a prompt names objects and players that may differ from one iteration to the next (a new token, review), and a count may grow
+    with the board (82 triggers to order). Kept with the player's own recorded intents only."""
     source = (_last_name(plan, d.source_id) if plan is not None else "") if d.source_id else ""
     words = sorted(o.id for o in d.options if re.fullmatch(r"[a-z_]{1,24}", o.id))[:20]  # (words, not object or player ids)
-    return f"{d.kind}|{(d.resume or {}).get('step', '')}|{source}|{d.min_choices}-{d.max_choices}|{','.join(words)}"[:300]
+    return f"{d.kind}|{(d.resume or {}).get('step', '')}|{source}|{','.join(words)}"[:300]
 
 
 def _previous_roles(plan: Plan, seq: list[dict[str, Any]], before: list[list[str]]) -> dict[tuple[int, str], tuple[int, str, int]]:

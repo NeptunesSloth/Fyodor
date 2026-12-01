@@ -588,3 +588,18 @@ def test_a_stand_in_that_is_not_offered_stops_the_repeat_cleanly(cards):
     with pytest.raises(ActionError, match="it needed a different choice"):
         act(s, "p1", type="repeat_sequence", count=count, times=3)
     assert s.state.model_dump(mode="json") == before
+
+
+def test_the_question_key_ignores_how_many_answers_it_takes(cards):
+    """The number of triggers to order or cards to choose may grow with the board from one iteration to the next: not part of the key."""
+    from app.game.rules_state import Decision, DecisionOption
+    from app.rules import engine
+    from app.rules.plan import Plan
+
+    s = build(cards)
+    plan = Plan(s.state, "p1", cards, None)
+
+    def ask(n):
+        return Decision(id="d", player="p1", kind="order", prompt=f"Order your {n} triggered abilities", resume={"step": "order_triggers"},
+                        min_choices=n, max_choices=n, options=[DecisionOption(id=f"t{k:011d}", label="x") for k in range(n)])
+    assert engine.question_key(ask(3), plan) == engine.question_key(ask(82), plan)
