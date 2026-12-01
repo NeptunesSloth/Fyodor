@@ -608,7 +608,7 @@ def question_key(d: Decision, plan: Plan | None = None) -> str:
     resumes, the name of the object it is about and its options that aren't objects ("keep", "yes"). Not its words, nor how many answers it
     takes: a prompt names objects and players that may differ from one iteration to the next (a new token, review), and a count may grow
     with the board (82 triggers to order). Kept with the player's own recorded intents only."""
-    source = (_last_name(plan, d.source_id) if plan is not None else "") if d.source_id else ""
+    source = _visible_name(plan, d.source_id) if plan is not None and d.source_id else ""
     words = sorted(o.id for o in d.options if re.fullmatch(r"[a-z_]{1,24}", o.id))[:20]  # (words, not object or player ids)
     resume = d.resume or {}
     # (which target is asked, 601.2c: the targets already chosen for the spell or ability, the picks of a copy's new targets, 707.10c; a
@@ -702,6 +702,14 @@ def _same_roles(plan: Plan, d: Decision, wanted: list[str], before: set[str], na
         out.append(found[0])
         names[found[0]] = name
     return out
+
+
+def _visible_name(plan: Plan, card_id: str) -> str:
+    """The name of an object as anyone may know it: nothing for a face-down one (708.2: its name is hidden), so no hidden name is kept in
+    the rules state (the recorded question key)."""
+    if (card := plan.state.cards.get(card_id)) is not None:
+        return "" if card.face_down else card.name or ""
+    return next((snap.name for snap in plan.rules.lki.values() if snap.card == card_id and snap.name and not snap.face_down), "")
 
 
 def _last_name(plan: Plan, card_id: str) -> str:

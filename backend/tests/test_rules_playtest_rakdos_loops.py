@@ -649,3 +649,20 @@ def test_a_two_target_spell_loop_still_repeats(cards):
     act(s, "p1", type="repeat_sequence", count=3, times=1)
     assert "repeated the sequence ×1" in last_log(s) and "stopped" not in last_log(s)
     check(s)
+
+
+def test_the_question_key_never_holds_a_face_down_sources_name(cards):
+    """A question about a face-down permanent (morph, manifest: 708.2, its name hidden from others) keeps no name in the recorded key:
+    the rules state never holds a hidden name, even the player's own record."""
+    from app.game.rules_state import Decision
+    from app.rules import engine
+    from app.rules.plan import Plan
+
+    s = build(cards, ["Llanowar Elves"])
+    put(s, "Llanowar Elves")
+    plan = Plan(s.state, "p1", cards, None)
+    elves = plan.state.cards[card_named(s, "Llanowar Elves").id]
+    d = Decision(id="d", player="p1", kind="confirm", prompt="?", source_id=elves.id, resume={"step": "may"}, options=[])
+    assert "Llanowar Elves" in engine.question_key(d, plan)
+    elves.face_down = True
+    assert "Llanowar Elves" not in engine.question_key(d, plan)
