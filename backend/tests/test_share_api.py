@@ -152,7 +152,8 @@ def test_allow_network_off_is_409_and_never_starts(client: TestClient, fake: Fak
     gid, _, _ = create_lobby(client)
     object.__setattr__(services.settings, "allow_network", False)
     try:
-        assert client.get(f"/api/games/{gid}/share").json()["available"] is False
+        status = client.get(f"/api/games/{gid}/share").json()
+        assert status["available"] is False and status["reason"] == "Internet features are turned off on this computer (FYODOR_ALLOW_NETWORK=0)."
         res = _share(client, gid)
         assert res.status_code == 409
         assert res.json()["detail"] == "Internet features are turned off on this computer (FYODOR_ALLOW_NETWORK=0)."
@@ -164,7 +165,8 @@ def test_allow_network_off_is_409_and_never_starts(client: TestClient, fake: Fak
 def test_no_tunnel_port_is_409(client: TestClient, fake: FakeTunnel) -> None:
     client.app.state.services.tunnel.port = None  # type: ignore[attr-defined]
     gid, _, _ = create_lobby(client)
-    assert client.get(f"/api/games/{gid}/share").json()["available"] is False
+    status = client.get(f"/api/games/{gid}/share").json()
+    assert status["available"] is False and status["reason"] == "Start Fyodor from its launcher to share over the internet."
     res = _share(client, gid)
     assert res.status_code == 409 and res.json()["detail"] == "Start Fyodor from its launcher to share over the internet."
     assert fake.starts == 0 and not _room(client, gid).shared
