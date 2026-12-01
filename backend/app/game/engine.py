@@ -9,6 +9,7 @@ from app.game import actions as A
 from app.game import eliminations
 from app.game.errors import ActionError
 from app.game.handlers import (
+    bot_seat,  # -- test opponent --
     cards,
     dummy,
     marks,
@@ -23,7 +24,6 @@ from app.game.handlers import (
     zones,
 )
 from app.game.handlers import toys as table_toys
-from app.game.handlers import bot_seat  # -- test opponent --
 from app.game.rules_state import capture, track, wither_put_by
 from app.game.state import GameState
 from app.rules import stickers101, token_stacks

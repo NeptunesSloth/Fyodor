@@ -263,9 +263,8 @@ def _check_flow(body: list[dict[str, Any]], where: str, *, inside: bool = False)
             raise TeachError(f"{label} doesn't belong here", at)
         if role in ("may", "ifdo", "optional_cost") and not st.get("body"):
             raise TeachError(f"put a Do piece inside {label}", at)
-        if role == "may":
-            if len(st["body"]) != 1 or PIECE[st["body"][0]["id"]]["role"] != "effect" or not PIECE[st["body"][0]["id"]].get("may"):
-                raise TeachError("\"You may\" holds one Do piece that you do yourself", at)
+        if role == "may" and (len(st["body"]) != 1 or PIECE[st["body"][0]["id"]]["role"] != "effect" or not PIECE[st["body"][0]["id"]].get("may")):
+            raise TeachError("\"You may\" holds one Do piece that you do yourself", at)
         if role == "ifdo" and (prev is None or PIECE[prev["id"]]["role"] != "may"):
             raise TeachError("\"If you do\" comes right after \"You may\"", at)
         if role == "optional_cost" and inside:
