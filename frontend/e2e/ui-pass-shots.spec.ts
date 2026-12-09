@@ -123,3 +123,16 @@ test("3D stack: an activated ability stands as its own card (kind, source and te
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${OUT}/ui-pass-ability.png` });
 });
+
+test("the chosen deck's thumbnail on the Play page fills its frame", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  const made = await page.request.post("/api/decks", { data: { text: ALICE_DECK } });
+  const { id } = (await made.json()) as { id: string };
+  await page.goto(`/#/play?deck=${id}`);
+  const frame = page.locator(".pg-you-art");
+  await expect(frame).toBeVisible();
+  const f = (await frame.boundingBox())!;
+  const art = (await frame.locator(".cmdr-art").boundingBox())!;
+  expect(art.height).toBeGreaterThanOrEqual(f.height - 1);
+  expect(art.width).toBeGreaterThanOrEqual(f.width - 1);
+});

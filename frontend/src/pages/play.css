@@ -433,23 +433,23 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 .dp-library { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
 
 /* ---------------------------------------------------------------- commander art in frames (the same crop as the lobby's) */
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art {
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art {
   position: absolute; inset: 0; display: block; overflow: hidden; container-type: size;
   background: radial-gradient(ellipse 80% 70% at 35% 25%, color-mix(in srgb, var(--felt-2) 75%, black), color-mix(in srgb, var(--felt) 55%, black));
 }
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { position: absolute; transition: filter var(--dur-hover) var(--ease-out); }
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { position: absolute; transition: filter var(--dur-hover) var(--ease-out); }
 /* a cached scan (Scryfall "normal"): the art box is about 9–91% across and 12–54.5% down the card */
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:has(> .card-face > img) > .card-face {
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:has(> .card-face > img) > .card-face {
   left: -10.98%; top: 0; width: 121.95%; border-radius: 0;
   margin-top: calc(-20.4% - (72.22% - 100% / var(--art-ratio, 1.385)) / 2);
 }
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:not(:has(> .card-face > img)) > .card-face {
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:not(:has(> .card-face > img)) > .card-face {
   top: 6cqh; left: 50%; height: 88cqh; width: calc(88cqh * 63 / 88); transform: translateX(-50%);
   box-shadow: 3px 6px 12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pg-format, .pg-add, .pg-start, .dp-deck, :is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { transition: none; }
+  .pg-format, .pg-add, .pg-start, .dp-deck, :is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { transition: none; }
 }
 
 /* ---------------------------------------------------------------- shorter screens */
@@ -518,7 +518,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 }
 .pg-you .pg-name-field { flex: 0 1 260px; min-width: 160px; }
 .pg-you-deck { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
-.pg-you-art { flex: none; width: 74px; aspect-ratio: 1.385; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: #050506; cursor: pointer;
+.pg-you-art { position: relative; --art-ratio: 1.385; flex: none; width: 74px; aspect-ratio: 1.385; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: #050506; cursor: pointer;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--frame) 45%, transparent); }
 .pg-you-art.no-deck { width: 40px; aspect-ratio: 0.716; }
 .pg-you-art:focus-visible { outline: 2px solid var(--room-brass-hi, #e2c27a); outline-offset: 2px; }
