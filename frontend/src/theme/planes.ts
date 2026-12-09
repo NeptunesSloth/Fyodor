@@ -199,7 +199,7 @@ export function accentLow(p: PlaneTheme): string {
 export function textFaint(p: PlaneTheme): string {
   const f = hexRgb(p.ui.textFaint);
   const d = hexRgb(p.ui.textDim);
-  const panel = hex(p.ui.panelRgb);
+  const panel = hex([p.ui.panelRgb[0] + 5, p.ui.panelRgb[1] + 5, p.ui.panelRgb[2] + 5]); // --steel-hi, the lightest stop of every panel
   for (let t = 0; t <= 1; t += 0.05) {
     const c = hex([f[0] + (d[0] - f[0]) * t, f[1] + (d[1] - f[1]) * t, f[2] + (d[2] - f[2]) * t]);
     if (contrast(c, panel) >= 4.5 && contrast(c, p.ui.bg) >= 4.5) return c;
@@ -234,7 +234,7 @@ export function cssTokens(p: PlaneTheme): Record<string, string> {
   return {
     "--bg": u.bg, "--bg-2": u.bg2,
     "--panel": rgba(panel, 0.94), "--panel-2": rgba(panelHi, 0.96),
-    "--panel-grad": `linear-gradient(180deg, ${rgba(panelHi, 0.95)}, ${rgba(panel, 0.97)})`,
+    "--panel-grad": `linear-gradient(180deg, ${hex(steelHi)}, ${hex(steelLo)})`, // the same steel as --hud-surface
     "--line": u.line, "--line-2": u.line2, "--frame": u.frame, "--frame-hi": u.frameHi,
     "--frame-inner": rgba(hexRgb(u.frameHi), 0.14),
     "--text": u.text, "--text-dim": u.textDim, "--text-faint": textFaint(p),

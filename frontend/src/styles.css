@@ -121,7 +121,7 @@ label.check { display: inline-flex; gap: 6px; align-items: center; cursor: point
 /* ---------- modal ---------- */
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(5, 6, 8, 0.66); display: flex; align-items: center; justify-content: center;
-  z-index: 1000; animation: fade 0.12s ease-out; backdrop-filter: blur(2px);
+  z-index: 1000; animation: fade 0.12s ease-out;
 }
 .modal {
   background: var(--panel-grad); border: 1px solid var(--frame); border-radius: 6px;
@@ -129,6 +129,8 @@ label.check { display: inline-flex; gap: 6px; align-items: center; cursor: point
   width: min(560px, 94vw); max-height: 90vh; display: flex; flex-direction: column; animation: pop 0.14s ease-out;
 }
 .modal.wide { width: min(1100px, 96vw); }
+/* a prompt over the table is drawn outside .app and .game-screen; zero specificity and no reach into .game-screen, so their rings and any page rule win */
+:where(.modal :focus-visible:not(.game-screen *)) { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .modal:focus { outline: none; } /* (focused itself only as the landing spot before Tab reaches its first control) */
 .modal-head { display: flex; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .modal-title { flex: 1; min-width: 0; overflow-wrap: break-word; font-family: var(--font-display); font-weight: 600; font-size: 15px; letter-spacing: 0.01em; color: var(--accent-2); }

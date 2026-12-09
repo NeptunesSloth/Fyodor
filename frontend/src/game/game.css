@@ -564,7 +564,7 @@ kbd { background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 4
 /* ---------------------------------------------------------------- opening hands */
 .mull-overlay {
   position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
-  background: rgba(6, 10, 9, 0.62); backdrop-filter: blur(2px); padding: 16px;
+  background: rgba(6, 10, 9, 0.62); padding: 16px;
 }
 .mull-panel {
   width: min(1180px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 14px;

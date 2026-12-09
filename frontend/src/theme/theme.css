@@ -41,7 +41,7 @@
   --bg-2: #121416;
   --panel: rgba(19, 21, 23, 0.94);
   --panel-2: rgba(29, 31, 33, 0.96);
-  --panel-grad: linear-gradient(180deg, rgba(29, 31, 33, 0.95), rgba(19, 21, 23, 0.97));
+  --panel-grad: var(--hud-surface); /* one opaque steel surface for every dialog and panel */
   --line: #2a2d31;
   --line-2: #3e4247;
   --frame: #8a6a3f;
@@ -149,9 +149,8 @@ body { font-family: var(--font-ui); background: var(--bg); }
 .segmented button:hover { color: var(--text); border-color: var(--frame); }
 .segmented button.on {
   color: var(--accent-ink); font-weight: 650; background: var(--accent-grad); border-color: var(--frame-hi);
-  box-shadow: 0 0 14px var(--accent-glow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
-.segmented.blue button.on { background: linear-gradient(180deg, #4a7ee8, #2c56b8); color: #fff; border-color: #8fb3ff; box-shadow: 0 0 14px rgba(80, 140, 255, 0.5); }
 
 /* Toggle switch */
 .switch { position: relative; width: 38px; height: 20px; flex: none; cursor: pointer; }
@@ -164,9 +163,9 @@ body { font-family: var(--font-ui); background: var(--bg); }
   content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%;
   background: var(--text-dim); transition: transform 0.15s, background 0.15s;
 }
-.switch input:checked + span { background: linear-gradient(180deg, #4a7ee8, #2c56b8); border-color: #8fb3ff; }
-.switch input:checked + span::after { transform: translateX(18px); background: #fff; }
-.switch input:focus-visible + span { outline: 2px solid var(--select); outline-offset: 2px; }
+.switch input:checked + span { background: var(--accent-grad); border-color: var(--frame-hi); }
+.switch input:checked + span::after { transform: translateX(18px); background: var(--accent-ink); }
+.switch input:focus-visible + span { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
 /* Big Arena-style action buttons */
 .act-btn {
