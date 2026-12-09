@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { useDismiss } from "./dismiss";
 import { Icon } from "./Icon";
 
 interface Props {
@@ -7,28 +8,21 @@ interface Props {
   children: React.ReactNode;
   wide?: boolean;
   footer?: React.ReactNode;
+  /** id of the text a screen reader reads after the title (a confirmation's consequence) */
+  describedBy?: string;
 }
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
 /**
  * A focused dialog: focus moves in (to what the content autofocuses, else the dialog itself), Tab and Shift+Tab stay inside
- * while it is the topmost dialog, Escape closes it, and focus goes back to what opened it.
+ * while it is the topmost dialog, Escape closes it when nothing was opened over it, and focus goes back to what opened it.
  */
-export function Modal({ title, onClose, children, wide, footer }: Props) {
+export function Modal({ title, onClose, children, wide, footer, describedBy }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
   const [opener] = useState(() => (typeof document !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null)); // before autofocus moves it
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [onClose]);
+  useDismiss(true, onClose);
   useEffect(() => {
     const el = box.current;
     if (el && !el.contains(document.activeElement)) el.focus({ preventScroll: true });
@@ -58,7 +52,7 @@ export function Modal({ title, onClose, children, wide, footer }: Props) {
   };
   return (
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={box} className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined}
+      <div ref={box} className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined} aria-describedby={describedBy}
         tabIndex={-1} onKeyDown={onKeyDown}>
         <header className="modal-head">
           <div className="modal-title" id={titleId}>{title}</div>

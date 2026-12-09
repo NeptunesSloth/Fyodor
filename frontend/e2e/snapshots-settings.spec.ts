@@ -9,6 +9,9 @@ test("snapshot → change → restore; history view; saved views; profile settin
   await alice.getByTestId("table-menu").click();
   await menuPath(alice, "Snapshots & history…");
   await alice.getByTestId("take-snapshot").click();
+  await alice.locator(".modal input").last().press("Escape"); // one Escape closes the name prompt alone: the dialog under it stays open
+  await expect(alice.getByTestId("take-snapshot")).toBeFocused();
+  await alice.getByTestId("take-snapshot").click();
   await alice.locator(".prompt input, .modal input").last().fill("Before board wipe");
   await alice.keyboard.press("Enter");
   await expect(alice.getByTestId("snapshot-row")).toContainText("Before board wipe");
