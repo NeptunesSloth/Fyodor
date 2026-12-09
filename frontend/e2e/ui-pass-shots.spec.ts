@@ -154,3 +154,22 @@ test("Teach: a chip's number editor opens above the next row, even with the poin
   const hits = await page.evaluate(([x, y, h]) => Array.from({ length: 8 }, (_, i) => !!document.elementFromPoint(x!, y! + 3 + ((h! - 6) * i) / 7)?.closest(".t-pop")), [box.x + 10, box.y, box.height]);
   expect(hits).toEqual(Array(8).fill(true));
 });
+
+test("Deck editor: Import text and Export wait for unsaved edits to be saved", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  const made = await page.request.post("/api/decks", { data: { text: ALICE_DECK } });
+  const { id } = (await made.json()) as { id: string };
+  await page.goto(`/#/decks/${id}`);
+  const imp = page.getByRole("button", { name: "Import text", exact: true });
+  const exp = page.getByRole("button", { name: "Export", exact: true });
+  await expect(imp).toBeEnabled();
+  await expect(exp).toBeEnabled();
+  await page.locator("input.deck-title").fill("Edited but not saved");
+  await expect(imp).toBeDisabled();
+  await expect(exp).toBeDisabled();
+  await expect(imp).toHaveAttribute("title", "Save the deck first");
+  expect(await exp.evaluate((b) => getComputedStyle(b).opacity)).toBe("0.4"); // visibly dimmed, like Play beside it
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(imp).toBeEnabled();
+  await expect(exp).toBeEnabled();
+});
