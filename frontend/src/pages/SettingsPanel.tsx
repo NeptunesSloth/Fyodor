@@ -389,11 +389,11 @@ export function SettingsPanel() {
 
           <SettingsSection id="st-display">
             <div className="st-plate">
-              <Row className="st-range" title="UI scale" control={(id) => (
-                <>
-                  <input id={id} type="range" min={0.75} max={1.6} step={0.05} value={p.uiScale} onChange={(e) => set({ uiScale: Number(e.target.value) })} />
-                  <output htmlFor={id}>{Math.round(p.uiScale * 100)}%</output>
-                </>
+              <Row title="UI scale" control={(id) => (
+                // a select, not a slider: every step of a slider re-zooms the page under the pointer
+                <select id={id} value={p.uiScale} onChange={(e) => set({ uiScale: Number(e.target.value) })}>
+                  {[...new Set([0.75, 0.9, 1, 1.1, 1.25, 1.5, p.uiScale])].sort((x, y) => x - y).map((v) => <option key={v} value={v}>{Math.round(v * 100)}%</option>)}
+                </select>
               )} />
               <Row className="st-range" title="Animation speed" control={(id) => (
                 <>

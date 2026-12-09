@@ -173,3 +173,14 @@ test("Deck editor: Import text and Export wait for unsaved edits to be saved", a
   await expect(imp).toBeEnabled();
   await expect(exp).toBeEnabled();
 });
+
+test("Settings: UI scale is a select that zooms the page once", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  await page.goto("/#/settings");
+  const scale = page.getByLabel("UI scale", { exact: true });
+  await expect(scale).toHaveJSProperty("tagName", "SELECT");
+  await expect(scale.locator("option")).toHaveText(["75%", "90%", "100%", "110%", "125%", "150%"]);
+  await scale.selectOption({ label: "125%" });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.zoom)).toBe("1.25");
+  expect(await page.evaluate(() => localStorage.getItem("fyodor.profiles"))).toContain('"uiScale":1.25');
+});
