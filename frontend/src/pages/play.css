@@ -45,7 +45,14 @@
 .play :is(h1, h2, h3) { margin: 0; }
 
 .pg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); gap: 30px; align-items: start; }
-.pg-main { min-width: 0; }
+.pg-main { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+/* in the main column a list of tiles runs in columns (Resume a game, and both lists on ?tab=saves) */
+.pg-main .pg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
+.pg-resume { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.pg-resume .pg-tiles { align-self: stretch; }
+.pg-resume-all { font-size: 13px; color: var(--accent-2); }
+/* a guest's page: one column, the door first */
+.pg-guest { max-width: 760px; margin-inline: auto; display: flex; flex-direction: column; gap: 26px; }
 .pg-side { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 
 /* ---------------------------------------------------------------- the night's format: Commander, or Sandbox (free play) */
@@ -100,6 +107,7 @@ body.perf-low .pg-table::before { display: none; }
 
 .pg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 24px; margin-bottom: 12px; }
 .pg-head-title { flex: 1 1 auto; min-width: 0; }
+.pg-head-title h2 { font: 600 24px/1.15 var(--font-display); letter-spacing: 0.02em; color: var(--accent-2); }
 .pg-head-title p { margin: 4px 0 0; max-width: 62ch; font-size: 13px; line-height: 1.4; color: var(--room-bone-dim); }
 .pg-pass { display: inline-flex; align-items: center; gap: 10px; padding-top: 3px; font-size: 13px; color: var(--room-bone-dim); }
 .play .pg-pass input { width: 160px; height: 34px; padding: 0 11px; }
@@ -298,7 +306,9 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
   border-radius: 20px; background: var(--felt); color: color-mix(in srgb, var(--frame-hi) 75%, var(--room-bone));
   box-shadow: inset 0 3px 22px rgba(0, 0, 0, 0.5), 0 0 0 10px var(--wood), 0 0 0 11px color-mix(in srgb, var(--frame) 40%, transparent), 0 0 0 13px var(--wood-2);
 }
+.pg-remote h2 { font: 600 24px/1.15 var(--font-display); letter-spacing: 0.02em; color: var(--accent-2); }
 .pg-remote p { max-width: 60ch; margin: 0; font-size: 14px; line-height: 1.5; color: var(--room-bone); }
+.pg-remote .pg-door { align-self: stretch; margin-top: 8px; }
 
 /* ---------------------------------------------------------------- the door: join with a code */
 .pg-door, .pg-tile {
@@ -306,7 +316,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(215, 174, 99, 0.04), 4px 12px 20px -6px rgba(0, 0, 0, 0.65);
 }
 .pg-door { padding: 16px 18px 18px; }
-.pg-door h2, .pg-shelf h2, .pg-near h2 {
+.pg-door h2, .pg-shelf h2, .pg-near h2, .pg-resume h2 {
   display: flex; align-items: center; gap: 9px; font: 600 18px/1.2 var(--font-display); letter-spacing: 0.04em; color: var(--accent-2);
 }
 .pg-door h2 .icon, .pg-near h2 .icon { color: var(--frame-hi); }
@@ -328,7 +338,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 
 /* ---------------------------------------------------------------- the shelf: tables in progress, saved games */
 .pg-shelf { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
-.pg-shelf h2:focus { outline: none; }
+.play .pg-shelf h2:focus { outline: none; } /* (a heading the page focused, not a tab stop) */
 .pg-shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .pg-import { min-height: 30px; }
 .pg-empty { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
@@ -493,7 +503,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 .pg-shelf > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pg-shelf > summary::-webkit-details-marker { display: none; }
 .pg-shelf > summary h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
-.pg-shelf > summary h2::before { content: "›"; display: inline-block; width: 10px; transition: rotate 120ms ease-out; color: var(--accent-2); }
+.pg-shelf > summary h2::before { content: "›" / ""; display: inline-block; width: 10px; transition: rotate 120ms ease-out; color: var(--accent-2); }
 .pg-shelf[open] > summary h2::before { rotate: 90deg; }
 .pg-shelf:not([open]) { gap: 0; }
 .pg-n { font: 500 12px/1 var(--font-ui); color: var(--text-faint); letter-spacing: 0; }

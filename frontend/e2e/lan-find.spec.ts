@@ -22,7 +22,7 @@ async function openLobby(page: Page, opts: { table: string; name: string; passwo
   return { gameId: page.url().split("/game/")[1]!.split(/[?#]/)[0]!, code };
 }
 
-/** A tile on the Play page's "Tables in progress". */
+/** A tile on the guest's "Games on your network". */
 const tile = (page: Page, name: string) => page.locator(".pg-shelf .pg-tile", { hasText: name });
 
 test("a device on the network joins a lobby right from its tile", async ({ browser }) => {
@@ -42,7 +42,7 @@ test("a device on the network joins a lobby right from its tile", async ({ brows
   await expect(host.page.getByTestId("seat-p2")).toContainText("Bob");
   // back on the Play page, this browser's seat opens instead of taking another one
   await guest.page.goto("/#/play");
-  await expect(tile(guest.page, "Tile night").getByRole("button", { name: "Open “Tile night”" })).toBeVisible();
+  await expect(tile(guest.page, "Tile night").getByRole("button", { name: "Continue “Tile night”" })).toBeVisible();
   await expect(tile(guest.page, "Tile night").getByRole("button", { name: /^Join/ })).toHaveCount(0);
 
   await host.context.close();

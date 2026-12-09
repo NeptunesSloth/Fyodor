@@ -134,6 +134,13 @@ export function orderGames(games: GameSummary[]): GameSummary[] {
   return games.map((g, i) => ({ g, i })).sort((a, b) => k(a.g) - k(b.g) || a.i - b.i).map((x) => x.g);
 }
 
+/** Tables played most recently first (by `updated_at`, the rule the launcher's Continue uses). */
+export const recentFirst = (games: GameSummary[]): GameSummary[] => [...games].sort((a, b) => b.updated_at - a.updated_at);
+
+/** The tables where this browser holds a seat first; the order is otherwise kept. */
+export const heldFirst = (games: GameSummary[], held: (gameId: string) => boolean): GameSummary[] =>
+  [...games.filter((g) => held(g.id)), ...games.filter((g) => !held(g.id))];
+
 /**
  * What a device that isn't the host can do with a table on its Play page: open the seat it already holds there, or join an
  * open seat (lobby or game in progress: the server has the last word) and watch any LAN table.
