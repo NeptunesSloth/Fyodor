@@ -76,6 +76,14 @@ export function rememberSeat(gameId: string, token: string): void {
   }
 }
 
+export function forgetSeat(gameId: string): void {
+  try {
+    localStorage.removeItem(seatKey(gameId));
+  } catch {
+    /* storage unavailable: nothing was remembered */
+  }
+}
+
 export function seatToken(gameId: string): string | null {
   return stored(seatKey(gameId));
 }
