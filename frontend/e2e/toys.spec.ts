@@ -64,9 +64,32 @@ const shot = async (page: Page, name: string) => {
   await page.evaluate(() => document.getAnimations().forEach((a) => { if (a.playState === "running") a.finish(); }));
   await page.screenshot({ path: `${SHOTS}/${name}.png` });
 };
+/**
+ * Where the Bag of Extras medallion is on the 3D table once the camera has stopped (null on the 2D table). A table opens
+ * with the camera easing to the seat view over its first frames (seconds, on software WebGL), and a place read meanwhile
+ * is beside the medallion by the time the click lands: read after drawn frames, twice, agreeing (table3d-camera.spec.ts steady).
+ */
+async function extrasButton3d(page: Page): Promise<{ x: number; y: number } | null> {
+  const read = () => page.evaluate(async () => {
+    const f = window.__fyodor3d;
+    if (!f) return null;
+    await f.nextFrame!();
+    await f.nextFrame!();
+    return f.buttonAt("extras" as never);
+  });
+  let at = await read();
+  if (!at) return null;
+  await expect.poll(async () => {
+    const next = (await read())!;
+    const moved = Math.hypot(next.x - at!.x, next.y - at!.y);
+    at = next;
+    return moved;
+  }, { timeout: 60_000 }).toBeLessThan(0.5);
+  return at;
+}
 /** The roll panel, from the Bag of Extras by my seat (its dice): the 2D button, or the 3D table's medallion. */
 async function openRollPanel(page: Page) {
-  const button = await page.evaluate(() => window.__fyodor3d?.buttonAt("extras" as never) ?? null);
+  const button = await extrasButton3d(page);
   if (button) await page.mouse.click(button.x, button.y);
   else await page.getByTestId("seat-btn-extras").click();
   await page.getByTestId("extras-panel").getByTestId("dice-button").click();
