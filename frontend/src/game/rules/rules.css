@@ -362,9 +362,10 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .game-screen:has(.turn-dial-wrap) main.table > .zone-browser { right: calc(16px + 316px + 12px); }
 .game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: calc(12px + 340px + 12px + 316px + 12px); }
 @media (max-width: 720px) {
-  /* no room beside the full-width dial at the bottom: the browser opens at the top of the table instead */
+  /* no room beside the full-width dial at the bottom: the browser opens at the top of the table instead, under the Stack pill
+     (.stack-widget: fixed in that corner 8px below the bar, 27px tall, painted over the table and so over the browser's Close) */
   .game-screen:has(.turn-dial-wrap) main.table > .zone-browser,
-  .game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: 8px; top: 8px; bottom: auto; }
+  .game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: 8px; top: calc(8px + 27px + 8px); bottom: auto; }
 }
 .chain-ended { margin: 8px 2px 0; }
 
