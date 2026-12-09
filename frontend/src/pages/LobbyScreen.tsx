@@ -3,12 +3,14 @@ import { CardFace } from "../cards/CardFace";
 import { ColorPips } from "../components/ColorPips";
 import { CopyButton } from "../components/CopyButton";
 import { Modal } from "../components/Modal";
+import { askConfirm, askText } from "../components/Prompt";
+import { useDismiss } from "../components/dismiss";
 import { CONFIGURABLE_RULES, MULLIGAN_RULES, MulliganEditor, draftPolicy, rememberPolicy } from "../components/MulliganEditor";
 import { toast, toastError } from "../components/Toasts";
 import { InternetInvite, SharedChip } from "../game/InternetInvite";
 import { useTunnelState } from "../services/share";
 import { inviteCodeKey, showInvitePopover } from "./lanBits";
-import { navigate } from "../hooks/useHashRoute";
+import { navigate, useHashRoute } from "../hooks/useHashRoute";
 import { ApiError } from "../services/api";
 import { listDecks } from "../services/decks";
 import {
@@ -16,6 +18,7 @@ import {
   broughtDecks,
   changeLobbySeat,
   clearLobbyDeck,
+  closeGame,
   forgetMyDeck,
   kickFromLobby,
   addLobbyBot,
@@ -55,6 +58,7 @@ import { ownDecks, type OwnDeck, type OwnDecks } from "./lanBits";
 import { CommanderArt } from "./CommanderArt";
 import { ExportMyDecks, PersonalDeckImports } from "./PersonalDeckImports";
 import { SessionRecap } from "./SessionRecap";
+import { hostCanStart } from "./lobbyStart";
 import { TURN_ORDER_LABEL, canNudge, miniSeats, moveSeat, nudgeSeat, previewLine, previewParts, type TurnOrderMode } from "./seating";
 import "./lobby.css";
 import { Icon } from "../components/Icon";
@@ -102,6 +106,8 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
   const [dragOver, setDragOver] = useState<string | null>(null);
   const tunnel = useTunnelState(); // (the LAN room code means nothing to a friend on the invite link)
   const invite = useInviteLink(lobby.is_host ? lobby.game.code : null);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const fromTeach = useHashRoute().query.get("from") === "teach";
   const setLobby = (l: LobbyView) => useGame.getState().applyLobby(l);
   // -- bring my decks -- the decks this seat brought: from the player's own Fyodor (sent with the join), or this browser's My decks
   const [brought, setBrought] = useState<BroughtLibrary | null>(null);
@@ -126,9 +132,25 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
     }
   };
 
+  const canStart = lobby.is_host && hostCanStart(lobby.start_blockers, me);
   const start = async (force: boolean) => {
-    if (force && !window.confirm(`Start without waiting?\n\n${lobby.start_blockers.join("\n")}`)) return;
-    await run(() => startLobbyGame(gameId, { force, first_player: "random" }));
+    if (force && !(await askConfirm("Start without waiting?", {
+      body: `${lobby.start_blockers.join("\n")}\n\nPlayers without a deck get empty libraries.`, confirm: "Start game",
+    }))) return;
+    await run(async () => {
+      // the host's own Ready is the one thing left: send it as a player would, then Start (the server still decides)
+      if (!force && me && !me.ready) await setLobbyReady(gameId, true);
+      return startLobbyGame(gameId, { force, first_player: "random" });
+    });
+  };
+  const closeTable = async () => {
+    if (!(await askConfirm(`Close “${s.name}”?`, {
+      body: "No game is running, so nothing is saved. Players are sent back to Play.", confirm: "Close table", danger: true,
+    }))) return;
+    await run(async () => {
+      await closeGame(gameId);
+      navigate("/play");
+    });
   };
   // -- seating -- the host arranges the seats: arrows on each seat, or drag its grip onto another seat
   const seatIds = lobby.seats.map((x) => x.id);
@@ -158,6 +180,9 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
   return (
     <div className="lobby" data-testid="lobby">
       <header className="lobby-top">
+        {fromTeach
+          ? <a className="back-link" href="#/teach" aria-label="Back to Teach Fyodor">← <span className="bl-word">Teach Fyodor</span></a>
+          : <a className="back-link" href="#/play" aria-label="Back to Play">← <span className="bl-word">Play</span></a>}
         <div className="lobby-title">
           <h1 title={s.name}>{s.name}</h1>
           <p className="lobby-sub">
@@ -170,7 +195,7 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
           {s.cedh && <CedhChip />}
           {lobby.game.shared && <SharedChip />}
           {lobby.game.code && tunnel === false && <RoomCode code={lobby.game.code} />}
-          {showInvitePopover(lobby.is_host, invite) && <InviteControl gameId={gameId} link={invite} code={lobby.game.code} />}
+          {showInvitePopover(lobby.is_host, invite) && <InviteControl gameId={gameId} link={invite} code={lobby.game.code} open={inviteOpen} setOpen={setInviteOpen} />}
         </div>
       </header>
 
@@ -197,8 +222,11 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
           ))}
           {open.length > 0 && (
             <div className="open-seats">
+              {lobby.is_host && invite && (
+                <InvitePlate link={invite} code={lobby.game.code} onInternet={showInvitePopover(lobby.is_host, invite) ? () => setInviteOpen(true) : null} />
+              )}
               {open.map((seat) => (
-                <OpenSeat key={seat.id} seat={seat} lobby={lobby} busy={busy} onRun={run} invite={invite} arranging={arrangingFor(seat)}
+                <OpenSeat key={seat.id} seat={seat} lobby={lobby} busy={busy} onRun={run} arranging={arrangingFor(seat)}
                   onAddBot={() => setAddingBot(seat.id)} />
               ))}
             </div>
@@ -238,15 +266,21 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
               navigate("/play");
             })}>Leave table</button>
           )}
-          {!lobby.is_host && <span className="rail-hint">The host starts the game when everyone is ready.</span>}
-          {lobby.is_host && lobby.start_blockers.length > 0 && (
+          {lobby.is_host && <button className="tt-btn ghost" disabled={busy} onClick={() => void closeTable()}>Close table</button>}
+          {!me && !lobby.is_host && <button className="tt-btn ghost" onClick={() => navigate("/play")}>Stop watching</button>}
+          {!lobby.is_host && (
+            <span className="rail-hint">
+              {!me && open.length > 0 && lobby.game.code ? "To play, press Take this seat on an open seat." : "The host starts the game when everyone is ready."}
+            </span>
+          )}
+          {lobby.is_host && !canStart && (
             <button className="tt-btn ghost" disabled={busy} onClick={() => void start(true)} title="Start now; players without a deck get empty libraries">
-              Start anyway
+              Start without waiting…
             </button>
           )}
           {me && (
             <button
-              className={`rail-btn ready-btn ${me.ready ? "is-ready" : ""}`}
+              className={`rail-btn ready-btn ${me.ready ? "is-ready" : canStart ? "steel" : ""}`}
               data-testid="ready"
               aria-pressed={me.ready}
               disabled={busy || !me.deck}
@@ -257,8 +291,8 @@ export function LobbyScreen({ lobby }: { lobby: LobbyView }) {
             </button>
           )}
           {lobby.is_host && (
-            <button className="rail-btn start-btn" data-testid="start-game" disabled={busy || lobby.start_blockers.length > 0} onClick={() => void start(false)}
-              title={lobby.start_blockers.length ? `Waiting: ${lobby.start_blockers.join("; ")}` : undefined}>
+            <button className="rail-btn start-btn" data-testid="start-game" disabled={busy || !canStart} onClick={() => void start(false)}
+              title={canStart ? undefined : `Waiting: ${lobby.start_blockers.join("; ")}`}>
               Start game
             </button>
           )}
@@ -343,38 +377,29 @@ function useInviteLink(code: string | null): string | null {
   return addr && code ? `${addr}/#/play?code=${code}&join=1` : null; // (joins at once with the player's own name, else asks for it)
 }
 
-function InviteControl({ gameId, link, code }: { gameId: string; link: string | null; code: string | null }) {
-  const [open, setOpen] = useState(false);
+function InviteControl({ gameId, link, code, open, setOpen }: {
+  gameId: string; link: string | null; code: string | null; open: boolean; setOpen: (open: boolean) => void;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const toggle = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      toggle.current?.focus();
-    };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("pointerdown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [open]);
+  useDismiss(open, () => {
+    const inside = box.current?.contains(document.activeElement);
+    setOpen(false);
+    if (inside) toggle.current?.focus(); // (Escape from inside the popover: the keyboard goes back to its button)
+  }, box);
   return (
     <div className="invite" ref={box} data-testid="invite-link">
-      <button ref={toggle} className="tt-btn invite-btn" aria-expanded={open} aria-controls="invite-pop" onClick={() => setOpen((o) => !o)}>
+      <button ref={toggle} className="tt-btn invite-btn" aria-expanded={open} aria-controls="invite-pop" onClick={() => setOpen(!open)}>
         <LinkGlyph />Invite
       </button>
       {open && (
-        <div className="invite-pop" id="invite-pop" role="dialog" aria-label="Invite players">
+        <div className="invite-pop" id="invite-pop" role="group" aria-label="Invite players">
           {link && (
             <>
               <p>Friends on your network open this link:</p>
               <div className="invite-row">
                 <input readOnly value={link} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} autoFocus />
-                <CopyButton text={link} label="Copy link" done="Copied" className="brass" />
+                <CopyButton text={link} label="Copy link" done="Copied" />
               </div>
               {code && <p className="invite-or">Or they type the room code <b>{code}</b> on the Play screen.</p>}
             </>
@@ -383,6 +408,20 @@ function InviteControl({ gameId, link, code }: { gameId: string; link: string | 
         </div>
       )}
     </div>
+  );
+}
+
+/** The host's invite, once, above the open seats: the LAN link to copy, the room code to type, and the way to an internet link. */
+function InvitePlate({ link, code, onInternet }: { link: string; code: string | null; onInternet: (() => void) | null }) {
+  return (
+    <section className="lobby-invite" aria-label="Invite players">
+      <div className="invite-row">
+        <input readOnly value={link} aria-label="Invite link" onFocus={(e) => e.currentTarget.select()} />
+        <CopyButton text={link} label={<><LinkGlyph />Copy link</>} done="Copied" />
+      </div>
+      {code && <p className="invite-or">Or they open <b>{new URL(link).origin}</b> and type room code <b>{code}</b></p>}
+      {onInternet && <button type="button" className="tt-link" onClick={onInternet}>Make an internet link…</button>}
+    </section>
   );
 }
 
@@ -473,7 +512,7 @@ function NextGame({ lobby, busy, onRun, onSettings }: {
       <div className="nx-foot">
       <dl className="house-rules">
         {s.cedh && <div title={CEDH_TITLE}><dt>Match</dt><dd>cEDH</dd></div>}
-        <div><dt>Life</dt><dd>{s.starting_life ?? 40}</dd></div>
+        <div><dt>Starting life</dt><dd>{s.starting_life ?? 40}</dd></div>
         <div className={lobby.mulligan?.needs_definition ? "warn" : undefined}>
           <dt>Mulligan</dt>
           <dd>{lobby.mulligan?.display_name ?? MULLIGAN_LABEL[s.mulligan_rule] ?? s.mulligan_rule}{lobby.mulligan?.needs_definition ? " (not defined yet)" : ""}</dd>
@@ -644,7 +683,8 @@ function SeatPlinth({ seat, mine, lobby, busy, onChoose, onRun, arranging, own, 
             )}
             {lobby.is_host && !seat.host && (
               <button className="tt-icon pl-kick" title={`Remove ${seat.name} from the table`} aria-label={`Remove ${seat.name} from the table`} onClick={() => {
-                if (window.confirm(`Remove ${seat.name} from the table?`)) void onRun(() => kickFromLobby(gameId, seat.id));
+                void askConfirm(`Remove ${seat.name} from the table?`, { confirm: "Remove", danger: true })
+                  .then((yes) => { if (yes) void onRun(() => kickFromLobby(gameId, seat.id)); });
               }}><Icon name="close" size={14} /></button>
             )}
           </span>
@@ -780,12 +820,11 @@ function OwnDeckPicks({ own, busy, onPick, onMore }: { own: OwnDecks; busy: bool
 }
 
 /** An open seat: an empty chair at the table, with the way to fill it from where you are. */
-function OpenSeat({ seat, lobby, busy, onRun, invite, arranging, onAddBot }: {
+function OpenSeat({ seat, lobby, busy, onRun, arranging, onAddBot }: {
   seat: LobbySeat;
   lobby: LobbyView;
   busy: boolean;
   onRun: (fn: () => Promise<unknown>) => Promise<void>;
-  invite: string | null;
   arranging: Arranging | null;
   /** -- LAN bots -- the host seats a bot here */
   onAddBot: () => void;
@@ -802,9 +841,8 @@ function OpenSeat({ seat, lobby, busy, onRun, invite, arranging, onAddBot }: {
         <b>Seat {number}</b>
         <span>{watcher ? "Open: take it to play" : lobby.is_host ? "Open seat" : "Waiting for a player"}</span>
       </span>
-      {(lobby.is_host && invite) || iAmSeated || watcher || lobby.is_host ? (
+      {iAmSeated || watcher || lobby.is_host ? (
         <span className="os-actions">
-          {lobby.is_host && invite && <CopyButton text={invite} label={<><LinkGlyph />Invite</>} done="Link copied" className="os-invite" />}
           {lobby.is_host && (
             <button className="tt-btn" disabled={busy} data-testid={`add-bot-${seat.id}`} title="Seat a bot the server plays for (a deck from this computer's library)"
               onClick={onAddBot}><Icon name="cards" size={14} />Add bot</button>
@@ -886,7 +924,7 @@ function AddBotDialog({ lobby, seat, bot, onClose, onDone }: {
  */
 async function takeSeat(lobby: LobbyView, seat: string): Promise<void> {
   const gameId = lobby.game.id;
-  const password = lobby.game.has_password ? window.prompt("Room password") ?? undefined : undefined;
+  const password = lobby.game.has_password ? await askText("Room password", "", { password: true, confirm: "Join" }) ?? undefined : undefined;
   if (lobby.game.has_password && password === undefined) return;
   const name = activeProfile().name === "Player" ? undefined : activeProfile().name;
   // (through the invite link the view has no room code: the invite code this browser joined with stands in for it)
@@ -1234,9 +1272,9 @@ function SettingsDialog({ lobby, onClose, onSaved }: { lobby: LobbyView; onClose
           </label>
         )}
         {draft.cedh ? (
-          <LockedField id="lobby-order" label="Turn order" value="d20: highest goes first" testId="lobby-turn-order-locked" why={CEDH_LOCK} />
+          <LockedField id="lobby-order" label="First player" value="d20: highest goes first" testId="lobby-turn-order-locked" why={CEDH_LOCK} />
         ) : (
-          <label className="field">Turn order
+          <label className="field">First player
             <select data-testid="lobby-turn-order" value={draft.turn_order ?? "pod"} onChange={(e) => set({ turn_order: e.target.value as LobbySettings["turn_order"] })}>
               {(["pod", "random", "seats"] as const).map((m) => <option key={m} value={m}>{MODE_NAME[m]}</option>)}
             </select>
