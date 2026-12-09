@@ -82,6 +82,10 @@ test("pod night: four players from lobby to pod stats", async ({ browser }) => {
   await host.page.getByTestId("confirm-result").click();
   await expect(host.page.getByTestId("result-confirm")).toContainText("Winner: Cara");
   await host.page.getByTestId("record-result").click();
+  // (recorded: the dialog closes and a toast says so; "Result ✓" shows the summary again)
+  await expect(host.page.locator(".toast", { hasText: /Result recorded: game #\d+, Cara won\./ })).toBeVisible();
+  await expect(host.page.locator(".modal-backdrop")).toHaveCount(0);
+  await host.page.getByTestId("end-game").click();
   await expect(host.page.getByTestId("result-recorded")).toContainText("Cara");
   await host.page.goto("/#/stats");
   await expect(host.page.getByTestId("pod-row-Cara").locator("td").nth(2)).toHaveText("1");

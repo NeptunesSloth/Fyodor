@@ -19,8 +19,13 @@ test("four-player game: end game, record the winner, pod stats, correct the winn
   await expect(page.getByTestId("result-confirm")).toContainText("Winner: Mike");
   await expect(page.getByTestId("result-confirm")).toContainText("Players: Jonathan, Mike, Alex, Chris");
   await page.getByTestId("record-result").click();
-  await expect(page.getByTestId("result-recorded")).toContainText("Mike");
+  // Recorded: the dialog closes and a toast says so, with the post-game panel in reach; "Result ✓" shows the summary again.
+  await expect(page.locator(".toast", { hasText: /Result recorded: game #\d+, Mike won\./ })).toBeVisible();
+  await expect(page.locator(".modal-backdrop")).toHaveCount(0);
+  await expect(page.getByTestId("night-result")).toContainText("Mike wins");
   await expect(page.getByTestId("end-game")).toHaveText("Result ✓");
+  await page.getByTestId("end-game").click();
+  await expect(page.getByTestId("result-recorded")).toContainText("Mike");
 
   await page.goto("/#/stats");
   const row = (name: string) => page.getByTestId(`pod-row-${name}`);
