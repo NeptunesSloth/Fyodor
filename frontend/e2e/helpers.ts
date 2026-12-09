@@ -1,21 +1,20 @@
 import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
-import * as fs from "node:fs";
-import * as path from "node:path";
 import * as zlib from "node:zlib";
 
 export const PORT = Number(process.env.E2E_PORT ?? 8765);
 
 /**
  * How a second browser reaches the table "from another device". By default it connects over
- * loopback with an X-Forwarded-For address on the LAN: the server trusts that header only from
- * loopback (as it does for the dev proxy), so it treats this browser exactly like a remote
+ * loopback with an X-Forwarded-For address on the LAN and without the host secret every other
+ * browser of the suite holds (global-setup.ts), so the server treats it exactly like a remote
  * device — no host library, no hot-seat powers. Set E2E_LAN_ORIGIN=http://<lan-ip>:<port> to use
  * a real network address instead.
  */
-export function remoteDevice(): { baseURL?: string; extraHTTPHeaders?: Record<string, string> } {
+export function remoteDevice(): { baseURL?: string; extraHTTPHeaders?: Record<string, string>; storageState: { cookies: []; origins: [] } } {
+  const guest = { storageState: { cookies: [] as [], origins: [] as [] } }; // no host secret (every other browser here is the host's: global-setup.ts)
   const origin = process.env.E2E_LAN_ORIGIN;
-  if (origin) return { baseURL: origin };
-  return { extraHTTPHeaders: { "X-Forwarded-For": "192.168.50.20" } };
+  if (origin) return { baseURL: origin, ...guest };
+  return { extraHTTPHeaders: { "X-Forwarded-For": "192.168.50.20" }, ...guest };
 }
 
 export const ALICE_DECK = `Commander
@@ -44,12 +43,6 @@ export const ALICE_SECRETS = ["Counterspell", "Swords to Plowshares", "Opt", "Ar
 
 export async function newPlayer(browser: Browser, remote = false): Promise<{ context: BrowserContext; page: Page }> {
   const context = await browser.newContext(remote ? remoteDevice() : {});
-  if (!remote) {
-    // the host's browser holds the server's host secret in a cookie (the launcher hands it over; here it is read from the data folder)
-    const dir = process.env.E2E_DATA_DIR ?? path.join("test-results", "e2e-data");
-    const secret = fs.readFileSync(path.join(dir, "host.secret"), "utf-8").trim();
-    await context.addCookies([{ name: "fyodor_host", value: secret, url: `http://127.0.0.1:${PORT}` }]);
-  }
   const page = await context.newPage();
   return { context, page };
 }

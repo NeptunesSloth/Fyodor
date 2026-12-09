@@ -8,6 +8,7 @@ const PORT = Number(process.env.E2E_PORT ?? 8765);
  */
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: false,
   workers: 1,
   // CI's hosted runners differ about 2x in speed from run to run (the same browser suite took 11 to 23 minutes, the
@@ -20,6 +21,7 @@ export default defineConfig({
   outputDir: "test-results/artifacts",
   use: {
     baseURL: `http://127.0.0.1:${PORT}`,
+    storageState: "test-results/host-state.json", // the host's browser (e2e/global-setup.ts)
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "off",
