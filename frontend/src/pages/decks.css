@@ -8,16 +8,14 @@
 .page.dk-page, .page.de-page {
   --dk-plinth: linear-gradient(180deg, #1b1c1e 0%, #111214 60%, #0c0d0f 100%);
   --dk-placard: linear-gradient(180deg, #17191b, #0b0c0e);
-  --dk-gutter: clamp(16px, 2.4vw, 40px);
   --art-ratio: 1.385;
-  max-width: 1800px; padding: 22px var(--dk-gutter) 48px; color: var(--room-bone);
+  color: var(--room-bone);
 }
 :is(.dk-page, .de-page) :is(button, a, select, input, textarea, [tabindex]):focus-visible,
 .dmenu-list button:focus-visible, :is(.imp, .bulk, .pdi) :is(button, a, input, textarea, [tabindex]):focus-visible,
 .bulk-drop:has(.bulk-file:focus-visible) { outline: 2px solid var(--room-brass-hi, #e2c27a); outline-offset: 2px; } /* brass, the room's metal */
 :is(.dk-page, .de-page, .imp, .bulk) ::placeholder { color: var(--text-faint); opacity: 1; }
 :is(.dk-page, .de-page) ::selection { background: color-mix(in srgb, var(--frame-hi) 40%, transparent); color: var(--room-bone); }
-.app-main:has(> :is(.dk-page, .de-page)) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--frame) 55%, transparent) transparent; }
 
 /* ---------------------------------------------------------------- a commander's art window (the lobby's crop) */
 .dk-art {
@@ -64,7 +62,6 @@
 /* ---------------------------------------------------------------- the library's head */
 .dk-head { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; margin: 0 0 24px; }
 .dk-title { display: flex; align-items: baseline; gap: 14px; }
-.dk-page .dk-title h1 { margin: 0; font: 600 30px/1.1 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
 .dk-count { margin: 0; font-size: 14px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .dk-page .dk-search { flex: 0 1 340px; min-width: 0; height: 36px; margin-left: 10px; }
 .dk-head-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
@@ -103,7 +100,6 @@
   margin-right: -4px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--text-dim); cursor: pointer;
 }
 .dk-group-toggle:hover { color: var(--room-bone); border-color: var(--line); }
-.dk-group-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
 .dk-group.shut { margin-bottom: 10px; }
 .dk-grid[hidden] { display: none; }
 .dk-group.shut .dk-group-head { margin-bottom: 0; }

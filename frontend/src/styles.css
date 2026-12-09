@@ -29,6 +29,8 @@ input, select, textarea, button { font: inherit; color: inherit; }
 /* ---------- layout ---------- */
 .app { display: flex; flex-direction: column; height: 100%; }
 .app-main { flex: 1; min-height: 0; overflow: auto; }
+/* the bar's room is kept on a short page and the bar is the same on every page: the centred frame must not shift between tabs */
+.app:not(.app-home) .app-main { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--frame) 55%, transparent) transparent; }
 .topnav {
   display: flex; align-items: center; gap: 2px; padding: 0 18px; height: 52px; flex: none;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), rgba(0, 0, 0, 0.25));
@@ -40,12 +42,29 @@ input, select, textarea, button { font: inherit; color: inherit; }
   letter-spacing: 0.02em; border-bottom: 2px solid transparent;
 }
 .topnav a:hover { color: var(--text); }
-.topnav a.active { color: var(--accent-2); border-bottom-color: var(--accent); }
+.topnav a.active, .topnav a[aria-current="page"] { color: var(--accent-2); border-bottom-color: var(--accent); }
 .topnav .brand {
   font-family: var(--font-display); font-weight: 700; font-size: 20px; letter-spacing: 0.02em; margin-right: 18px;
   color: var(--accent-2); border: 0;
 }
-.page { padding: 20px 24px; max-width: 1500px; margin: 0 auto; }
+/* one frame and one title for every page under the top bar: a page's own file sets neither a width nor an h1 font */
+.page { max-width: 1600px; margin: 0 auto; padding: 22px clamp(16px, 2.4vw, 40px) 48px; }
+.page h1 { font: 600 28px/1.15 var(--font-display); letter-spacing: 0.02em; color: var(--accent-2); margin: 0 0 4px; }
+.page-head { display: flex; align-items: baseline; gap: 16px; margin-bottom: 18px; }
+.page-sub { max-width: 70ch; font-size: 13px; color: var(--text-dim); }
+.page-actions { display: flex; gap: 8px; margin-left: auto; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.skip-link {
+  position: absolute; top: -100px; left: 8px; z-index: 3000; padding: 8px 14px; cursor: pointer;
+  background: var(--wood-2); border: 1px solid var(--frame); border-radius: 3px; color: var(--room-bone);
+}
+.skip-link:focus { top: 8px; outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.back-link { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; font-size: 13px; color: var(--text-dim); }
+.back-link:hover, .back-link:focus-visible { color: var(--accent-2); }
+.notice { max-width: 520px; margin: 12vh auto 0; padding: 28px; background: var(--panel-grad); border: 1px solid var(--hud-edge); }
+@media (max-width: 1180px) { .game-top .back-link .bl-word { display: none; } }
+/* the shell's focus ring is brass (ice means "you may act now" at the table); :where() lets any page rule outrank it */
+:where(.app) :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 
 /* ---------- controls ---------- */
 .btn {

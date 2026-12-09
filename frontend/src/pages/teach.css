@@ -10,10 +10,9 @@
   --c-when: #3f9f74; --c-if: #d6a23f; --c-cost: #c8584e; --c-do: #4a8bd3; --c-always: #8d6fd0; --c-then: #cf6aa6;
   --c-target: #e07b39; --c-value: #e8e2d6;
   --t-ink: #0f1113; --t-panel: #15171a; --t-panel-2: #1c1f23; --t-row: #22262b; --t-row-hi: #2b3036;
-  max-width: 1700px; padding: 14px clamp(14px, 2vw, 36px) 48px; color: var(--room-bone);
+  color: var(--room-bone);
 }
 .teach-page :is(h1, h2, p) { margin: 0; }
-.teach-page :is(button, a, input):focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 .t-loading { padding: 40px; color: var(--text-dim); }
 
 /* ------------------------------------------------------------------------------------------------- category colours */
@@ -26,7 +25,7 @@
   border-radius: 12px; background: linear-gradient(180deg, #1a1d21, #121416); border: 1px solid var(--hud-edge);
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(215, 174, 99, 0.035), 4px 12px 20px -8px rgba(0, 0, 0, 0.65);
 }
-.t-top h1 { font: 600 24px/1.1 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); margin-right: 8px; }
+.teach-page .t-top h1 { margin: 0 8px 0 0; } /* (the shared title's margin would lift it off the bar's centre line) */
 .t-back { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; color: var(--text-dim); background: rgba(255, 255, 255, 0.04); }
 .t-back:hover { color: var(--room-bone); background: rgba(255, 255, 255, 0.08); }
 .t-play {
@@ -281,7 +280,7 @@ body.t-dragging { cursor: grabbing; user-select: none; }
 .t-switch i { position: absolute; inset: 0; border-radius: 11px; background: #333; border: 1px solid var(--line-2); transition: background var(--dur-hover) var(--ease-out); }
 .t-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #ccc; transition: transform var(--dur-hover) var(--ease-out); }
 .t-switch input:checked + i { background: var(--accent); } .t-switch input:checked + i::after { transform: translateX(18px); background: var(--accent-ink); }
-.t-switch input:focus-visible + i { outline: 2px solid var(--select); outline-offset: 2px; }
+.t-switch input:focus-visible + i { outline: 2px solid var(--accent-2); outline-offset: 2px; } /* (the input is invisible: its track wears the ring) */
 
 .t-helptext { display: flex; flex-direction: column; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--room-bone); }
 .t-helptext ol { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; }
