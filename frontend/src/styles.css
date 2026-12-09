@@ -29,6 +29,7 @@ input, select, textarea, button { font: inherit; color: inherit; }
 /* ---------- layout ---------- */
 .app { display: flex; flex-direction: column; height: 100%; }
 .app-main { flex: 1; min-height: 0; overflow: auto; }
+.app-main:focus { outline: none; } /* the skip target and a page change focus main: a ring round the whole page says nothing */
 /* the bar's room is kept on a short page and the bar is the same on every page: the centred frame must not shift between tabs */
 .app:not(.app-home) .app-main { scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--frame) 55%, transparent) transparent; }
 .topnav {
