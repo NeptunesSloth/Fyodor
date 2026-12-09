@@ -513,7 +513,6 @@ body.perf-low .dk-empty::before { display: none; }
 .bulk-review { align-self: center; color: var(--accent-2); text-decoration: none; }
 
 /* ---------------------------------------------------------------- My decks (the lobby's "Bring a deck") */
-.pdi-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .pdi .tt-btn .icon { color: var(--frame-hi); }
 .pdi-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .pdi-results li { padding-left: 14px; position: relative; }

@@ -53,7 +53,7 @@ import { CEDH_LOCK, CEDH_TITLE } from "../game/cedh";
 import { SANDBOX_HINT, SANDBOX_LOCK, TABLE_FORMATS, isSandbox, nightName } from "../game/tableFormat";
 import { ownDecks, type OwnDeck, type OwnDecks } from "./lanBits";
 import { CommanderArt } from "./CommanderArt";
-import { PersonalDeckImports } from "./PersonalDeckImports";
+import { ExportMyDecks, PersonalDeckImports } from "./PersonalDeckImports";
 import { SessionRecap } from "./SessionRecap";
 import { TURN_ORDER_LABEL, canNudge, miniSeats, moveSeat, nudgeSeat, previewLine, previewParts, type TurnOrderMode } from "./seating";
 import "./lobby.css";
@@ -1080,6 +1080,7 @@ function ChooseDeck({ gameId, brought, onClose, onDone }: {
                   <p>Another address (another host, or this one after its address changes) has its own list: Export My decks to carry them there, and import the file at the new address, offline.</p>
                 </div>
               </details>
+              {saved.length > 0 && <ExportMyDecks disabled={busy} />}
             </div>
             {saved.length === 0 && <p className="hint">No personal decks saved yet.</p>}
             {saved.map((d) => (

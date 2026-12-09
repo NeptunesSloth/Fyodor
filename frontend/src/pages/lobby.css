@@ -551,6 +551,11 @@ button.pl-name:hover { color: var(--accent-2); }
 .my-decks-help-text { flex: 1 1 100%; padding: 8px 12px; border-left: 2px solid var(--frame); background: rgba(0, 0, 0, 0.22); font-size: 13px; color: var(--text-dim); }
 .my-decks-help-text p { margin: 0; }
 .my-decks-help-text p + p { margin-top: 6px; }
+/* Export stays on the "where they live" line, never inside the folded "Add decks"; the opened "?" text goes under the whole line */
+.my-decks-where > .hint, .my-decks-help > summary, .my-decks-export { order: -1; }
+.my-decks-export { margin-left: auto; }
+.my-decks-where > .my-decks-export:focus-visible { outline-offset: -2px; } /* the ring inside the button: the list's scroll box clips one around it */
+.my-decks-export .icon { color: var(--frame-hi); }
 .my-decks-add { margin-top: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
 .my-decks-add > summary { cursor: pointer; width: fit-content; font-size: 13.5px; color: var(--text-dim); padding: 2px 0; }
 .my-decks-add > summary:hover { color: var(--room-bone); }
