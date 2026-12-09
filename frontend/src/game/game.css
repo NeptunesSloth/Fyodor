@@ -475,7 +475,7 @@ body.board-arranged main.table:not(.is-3d) .opponents.n1:not(.focused):not(.shru
   font: 600 13.5px/1.2 var(--font-display); letter-spacing: 0.05em; color: var(--accent-2);
 }
 .ctx-section {
-  padding: 8px 10px 4px; font: 600 10.5px/1 var(--font-body, inherit); letter-spacing: 0.12em; text-transform: uppercase;
+  padding: 8px 10px 4px; font: 600 11.5px/1 var(--font-body, inherit);
   color: color-mix(in srgb, var(--frame-hi) 65%, var(--text-faint));
 }
 .ctx-menu .ctx-item {
@@ -492,12 +492,12 @@ body.board-arranged main.table:not(.is-3d) .opponents.n1:not(.focused):not(.shru
 .ctx-item:disabled { cursor: default; color: color-mix(in srgb, var(--room-bone) 42%, transparent); }
 .ctx-item.danger { color: #ffb4ad; }
 .ctx-item > span:first-child { flex: 1 1 auto; white-space: nowrap; }
-.ctx-hint {
-  margin-left: auto; padding: 1px 6px; border-radius: 3px; font-size: 10.5px; color: var(--text-faint); text-align: right; white-space: nowrap;
-  background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06);
-}
+.ctx-hint { margin-left: auto; font-size: 11px; color: var(--text-dim); text-align: right; white-space: nowrap; }
 .ctx-arrow { margin-left: auto; font-size: 15px; line-height: 1; color: color-mix(in srgb, var(--frame-hi) 70%, var(--text-faint)); }
-.ctx-hint + .ctx-arrow { margin-left: 0; }
+.ctx-hint + .ctx-arrow, .ctx-hint + .ctx-key { margin-left: 0; }
+/* a row's key, level with its label (an ability's sits at the top) */
+.ctx-item:not(.ctx-ability) > .ctx-key { margin-top: 0; }
+.ctx-item:not(.ctx-ability) > span:first-child + .ctx-key { margin-left: auto; }
 .ctx-sep { height: 1px; background: linear-gradient(90deg, transparent, var(--line) 12%, var(--line) 88%, transparent); margin: 5px 4px; }
 
 /* an activated ability: its cost in symbols, the whole effect beside it, a key to press, and why it is greyed out */
