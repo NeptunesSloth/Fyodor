@@ -125,7 +125,7 @@
   cursor: grab; touch-action: none; user-select: none;
   transition: transform var(--dur-hover) var(--ease-out), box-shadow var(--dur-hover) var(--ease-out);
 }
-.t-row:hover { transform: translateY(-1px); border-color: color-mix(in srgb, var(--cat) 50%, transparent); }
+.t-row:hover { border-color: color-mix(in srgb, var(--cat) 50%, transparent); }
 .t-row.is-hat { min-height: 54px; padding-right: 48px; border-top-left-radius: 20px; border-top-right-radius: 20px; background: linear-gradient(180deg, color-mix(in srgb, var(--cat) 28%, var(--t-row-hi)), color-mix(in srgb, var(--cat) 12%, var(--t-row))); }
 .t-row.lifting { opacity: 0.35; }
 .t-row.t-empty-hat { cursor: default; color: var(--text-dim); font-weight: 500; background: transparent; border: 2px dashed var(--line-2); box-shadow: none; }

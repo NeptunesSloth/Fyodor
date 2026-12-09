@@ -136,3 +136,21 @@ test("the chosen deck's thumbnail on the Play page fills its frame", async ({ pa
   expect(art.height).toBeGreaterThanOrEqual(f.height - 1);
   expect(art.width).toBeGreaterThanOrEqual(f.width - 1);
 });
+
+test("Teach: a chip's number editor opens above the next row, even with the pointer over its own row", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("fyodor.welcomeDone", "1"); localStorage.setItem("fyodor.tips.seen", JSON.stringify(["off"])); });
+  await page.goto("/#/teach");
+  await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.getByRole("button", { name: /^Draw/ }).first().click();
+  await page.getByRole("button", { name: /^Draw/ }).first().click();
+  const rows = page.locator(".t-row:not(.is-hat)");
+  await expect(rows).toHaveCount(2);
+  await rows.first().locator(".t-chip").first().click();
+  const pop = page.locator(".t-pop");
+  await expect(pop).toBeVisible();
+  await rows.first().hover({ position: { x: 4, y: 4 } }); // (the pointer stays on the row, as it does after the click)
+  const box = (await pop.boundingBox())!;
+  // every sampled point down the popover's left edge is the popover (not the next row painted over it)
+  const hits = await page.evaluate(([x, y, h]) => Array.from({ length: 8 }, (_, i) => !!document.elementFromPoint(x!, y! + 3 + ((h! - 6) * i) / 7)?.closest(".t-pop")), [box.x + 10, box.y, box.height]);
+  expect(hits).toEqual(Array(8).fill(true));
+});
