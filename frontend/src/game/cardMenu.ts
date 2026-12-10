@@ -3,7 +3,7 @@ import { automationOn, tapAbilities, tapGesture } from "./rules/intents";
 import { macrosFor } from "../state/macros";
 import { usePrefs } from "../state/prefs";
 import type { MenuItem } from "../components/ContextMenu";
-import { askNumber, askText } from "../components/Prompt";
+import { askConfirm, askNumber, askText } from "../components/Prompt";
 import { useGame } from "../state/gameStore";
 import { useCardCache } from "../state/cardCache";
 import { FACE_DOWN_LABEL, isVisible, splitZone, type FaceDownKind, type GameCard, type GameView, type ZoneName } from "../types/game";
@@ -296,9 +296,9 @@ export function cardMenu(card: GameCard, view: GameView, me: string): { title: s
       items.push({
         label: `Delete all tokens & copies (${disposable.length})`,
         danger: true,
-        onClick: () => {
+        onClick: async () => {
           const real = objs.length - disposable.length;
-          if (real && !window.confirm(`Delete ${disposable.length} tokens/copies? The ${real} real card${real > 1 ? "s" : ""} in the selection stay on the table.`)) return;
+          if (real && !(await askConfirm(`Delete ${disposable.length} tokens and copies?`, { body: `The ${real} real card${real > 1 ? "s" : ""} in the selection stay on the table.`, confirm: "Delete", danger: true }))) return;
           void send({ type: "delete_card", card_ids: disposable.map((c) => c.id) });
         },
       });

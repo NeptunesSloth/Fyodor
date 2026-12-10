@@ -23,8 +23,8 @@ test("snapshot → change → restore; history view; saved views; profile settin
 
   await alice.getByTestId("table-menu").click();
   await menuPath(alice, "Snapshots & history…");
-  alice.once("dialog", (d) => void d.accept());
   await alice.getByTestId("restore-snapshot").click();
+  await alice.getByTestId("confirm-yes").click();
   await expect(guest.page.getByTestId("life-p2")).toHaveText("40");
   const log = JSON.stringify(((await serverView(guest.page, gameId)) as { log: unknown }).log);
   expect(log).toContain("restored the table");

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Modal } from "../components/Modal";
+import { askConfirm } from "../components/Prompt";
 import { toast, toastError } from "../components/Toasts";
 import { api } from "../services/api";
 import { seatToken } from "../services/games";
@@ -81,8 +82,8 @@ export function HostToolsDialog({ onClose }: { onClose: () => void }) {
                       })}>Reclaim / assign seat</button>
                   )}
                   {!hostSeat && presence !== "connected" && (
-                    <button className="tt-btn ghost danger" onClick={() => {
-                      if (window.confirm(`Remove ${p?.name} from the game? Every card they own leaves the game.`)) void send({ type: "remove_player", player: pid });
+                    <button className="tt-btn ghost danger" onClick={async () => {
+                      if (await askConfirm(`Remove ${p?.name} from the game?`, { body: "Every card they own leaves the game.", confirm: "Remove player", danger: true })) void send({ type: "remove_player", player: pid });
                     }}>Remove player</button>
                   )}
                 </div>
@@ -137,8 +138,8 @@ function PlanechaseHostSetting() {
   const on = useGame((s) => !!s.view?.planechase);
   const [count, setCount] = useState(settings?.planar_deck_size ?? 10);
   const [phenomena, setPhenomena] = useState(settings?.planar_phenomena !== false);
-  const deal = () => {
-    if (on && !window.confirm("Deal a new planar deck? The current plane and the planes visited go away (Undo brings them back).")) return;
+  const deal = async () => {
+    if (on && !(await askConfirm("Deal a new planar deck?", { body: "The current plane and the planes visited go away. Undo brings them back.", confirm: "Deal" }))) return;
     void send({ type: "planar_start", count, phenomena });
   };
   return (

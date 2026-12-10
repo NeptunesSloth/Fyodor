@@ -1,12 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { useGame } from "../state/gameStore";
 import { changeLife, changeResource, send } from "./actions";
-import { LETHAL_COMMANDER, LETHAL_POISON, PlayerPanel } from "./PlayerPanel";
+import { LETHAL_COMMANDER, LETHAL_POISON, PlayerPanel, playerMenu } from "./PlayerPanel";
 import { isOut, seatGone } from "./outOfGame";
 import { botLevel, botLevelName, seatName } from "./botSeat";
 import { openMenu, type MenuItem } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
+import { useDismiss } from "../components/dismiss";
 import type { PlayerView } from "../types/game";
 import "./seat.css";
 import { PlayerInitial } from "./PlayerInitial";
@@ -200,6 +201,18 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
   // -- playtest (nov 17) -- this seat's player lost or conceded (800.4a): its plaque says so (a bot at -38 life looked still in the game)
   const gone = useGame((s) => seatGone(s.view, player));
   const plate = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useDismiss(open, onToggle);
+  useEffect(() => {
+    if (!open) return;
+    // a press outside the plaque and its panel (the 2D panel is portalled out of the plaque) closes it; its own menus and prompts don't
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element;
+      if (!plate.current?.contains(t) && !panel.current?.contains(t) && !t.closest?.(".ctx-menu, .modal-backdrop")) onToggle();
+    };
+    window.addEventListener("pointerdown", onDown, true);
+    return () => window.removeEventListener("pointerdown", onDown, true);
+  }, [open, onToggle]);
   const elsewhere = useGame((s) => !!s.view && guestsOf(s.view, player).length > 0);
   if (!p) return null;
   const flat = variant === "2d";
@@ -254,7 +267,7 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
     return (
       <div ref={plate} className={`t3d-seat t3d-chip ${active ? "active" : ""} ${priority ? "priority" : ""} ${gone ? "seat-gone" : ""}`} style={{ ["--player-color" as string]: p.color }} data-player-id={player}>
         <div className="t3d-seat-main">
-          <button className="seat-who seat-hand-chip" onClick={onToggle} data-testid={`seat-${player}`} aria-expanded={open}
+          <button className="seat-who seat-hand-chip" onClick={onToggle} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenu(e, playerMenu(p), p.name); }} data-testid={`seat-${player}`} aria-expanded={open}
             aria-label={`${p.name}${player === me ? " (you)" : ""}: ${p.hand_count} cards in hand, ${p.life} life${active ? ", their turn" : ""}. Open player panel`}
             title={`${seatName(p)}${player === me ? " (you)" : ""}${monarch ? " ♚ (the monarch)" : ""}: ${p.hand_count} cards in hand. Click for commander damage and counters`}>
             <HandGlyph />
@@ -278,7 +291,7 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
     <div ref={plate} className={`t3d-seat ${flat ? "seat-2d" : ""} ${active ? "active" : ""} ${priority ? "priority" : ""} ${gone ? "seat-gone" : ""}`} style={{ ["--player-color" as string]: p.color }} data-player-id={player}>
       {flat && flags}
       <div className="t3d-seat-main">
-        <button className="seat-who" onClick={onToggle} data-testid={`seat-${player}`} aria-label={`${p.name}${player === me ? " (you)" : ""}: ${p.life} life. Open player panel`} aria-expanded={open}>
+        <button className="seat-who" onClick={onToggle} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenu(e, playerMenu(p), p.name); }} data-testid={`seat-${player}`} aria-label={`${p.name}${player === me ? " (you)" : ""}: ${p.life} life. Open player panel`} aria-expanded={open}>
           <span className={`portrait ${active ? "active" : ""}`} style={{ ["--size" as string]: "34px", borderColor: p.color }}><PlayerInitial p={p} size={20} /></span>
           {/* (a bot's level is on its Bot badge below: the name alone fits the plaque, the full "Opponent (Advanced)" on hover) */}
           <span className="t3d-seat-name" title={p.bot ? seatName(p) : undefined}>{p.bot ? p.name : seatName(p)}{player === me ? " (you)" : ""}{monarch ? " ♚" : ""}</span>
@@ -299,7 +312,7 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
           <PlayerPanel player={player} me={me} />
         </div>
       )}
-      {open && flat && <FloatingPanel anchor={plate} drop={drop} color={p.color}><PlayerPanel player={player} me={me} /></FloatingPanel>}
+      {open && flat && <FloatingPanel anchor={plate} panel={panel} drop={drop} color={p.color}><PlayerPanel player={player} me={me} /></FloatingPanel>}
     </div>
   );
 }
@@ -308,7 +321,7 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
  * The 2D table's player panel: drawn over the whole page next to its plaque. The plaque sits in a strip or rail that
  * clips (overflow) and a drop-shadow filter (which also traps position: fixed), so a panel inside it was cut off.
  */
-function FloatingPanel({ anchor, drop, color, children }: { anchor: React.RefObject<HTMLDivElement | null>; drop: "up" | "down"; color: string; children: React.ReactNode }) {
+function FloatingPanel({ anchor, panel, drop, color, children }: { anchor: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; drop: "up" | "down"; color: string; children: React.ReactNode }) {
   const [box, setBox] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
   useLayoutEffect(() => {
     const place = () => {
@@ -327,7 +340,7 @@ function FloatingPanel({ anchor, drop, color, children }: { anchor: React.RefObj
   }, [anchor, drop]);
   if (!box) return null;
   return createPortal(
-    <div className={`t3d-seat-panel frame floating ${drop === "down" ? "down" : ""}`} style={{ ...box, ["--player-color" as string]: color }} data-testid="seat-panel">{children}</div>,
+    <div ref={panel} className={`t3d-seat-panel frame floating ${drop === "down" ? "down" : ""}`} style={{ ...box, ["--player-color" as string]: color }} data-testid="seat-panel">{children}</div>,
     document.body,
   );
 }

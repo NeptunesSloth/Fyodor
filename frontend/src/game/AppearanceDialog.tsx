@@ -76,7 +76,7 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
           <h3>Your playmat</h3>
           <MatEditor mats={mats} value={mat} urlOf={urlOf} onChange={setMat} onUpload={(f) => upload(f, "playmat")} testId="mat" />
           <div className="appearance-actions">
-            <button className="tt-btn brass" data-testid="mat-save" onClick={() => void send(mat ? { type: "set_appearance", playmat: mat } : { type: "set_appearance", clear_playmat: true })}>
+            <button className={`tt-btn ${mat ? "brass" : ""}`} data-testid="mat-save" onClick={() => void send(mat ? { type: "set_appearance", playmat: mat } : { type: "set_appearance", clear_playmat: true })}>
               {mat ? "Use this playmat" : "Remove my playmat"}
             </button>
           </div>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Modal } from "../components/Modal";
+import { askConfirm } from "../components/Prompt";
 import { toast } from "../components/Toasts";
 import { requestCards, useCardCache } from "../state/cardCache";
 import { perspective, useGame } from "../state/gameStore";
@@ -155,8 +156,8 @@ type ApplyMode = "yours" | "engine" | "other";
 
 /** Ask once, listing everything, then send the actions in order (each is one undo step). */
 async function putOnTable(heading: string, steps: ApplyStep[], skipped: string[]): Promise<void> {
-  const text = [heading, ...steps.map((s) => `• ${s.line}`), ...(skipped.length ? ["", "Left to you:", ...skipped.map((s) => `• ${s}`)] : [])].join("\n");
-  if (!window.confirm(text)) return;
+  const body = [...steps.map((s) => `• ${s.line}`), ...(skipped.length ? ["", "Left to you:", ...skipped.map((s) => `• ${s}`)] : [])].join("\n");
+  if (!(await askConfirm(heading.replace(/:$/, ""), { body, confirm: "Put on the table" }))) return;
   const done: string[] = [];
   for (const s of steps) {
     if (!(await send(s.action))) break;

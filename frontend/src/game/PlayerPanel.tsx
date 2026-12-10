@@ -197,7 +197,7 @@ function CommanderDamage({ p }: { p: PlayerView }) {
   );
 }
 
-function playerMenu(p: PlayerView): MenuItem[] {
+export function playerMenu(p: PlayerView): MenuItem[] {
   const view = useGame.getState().view;
   const items: MenuItem[] = [
     { label: "Set life…", onClick: async () => {

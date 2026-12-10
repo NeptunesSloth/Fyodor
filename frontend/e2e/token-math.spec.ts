@@ -72,11 +72,10 @@ test("automation off: Token math puts the Scute Swarm turn on the table as one c
   await expect(page.getByTestId("tm-total")).toContainText("8 Scute Swarms (+6)");
   if (process.env.SHOT_DIR) await page.getByRole("dialog").screenshot({ path: `${process.env.SHOT_DIR}/token-math-apply.png` });
 
-  let asked = "";
-  page.once("dialog", (d) => { asked = d.message(); void d.accept(); });
   await page.getByTestId("tm-apply").click();
+  await expect(page.getByTestId("confirm-body")).toContainText("6 Scute Swarm copies (one card ×6)");
+  await page.getByTestId("confirm-yes").click();
   await expect(page.getByTestId("tm-swarms")).toHaveValue("8"); // the board re-read: 2 + one card ×6
-  expect(asked).toContain("6 Scute Swarm copies (one card ×6)");
 
   // other players' boards: no button
   await page.getByRole("dialog").getByRole("combobox").selectOption("p2");
