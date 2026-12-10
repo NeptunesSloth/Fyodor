@@ -8,7 +8,7 @@ import { botLevel, botLevelName, seatName } from "./botSeat";
 import { openMenu, type MenuItem } from "../components/ContextMenu";
 import { Icon } from "../components/Icon";
 import { useDismiss } from "../components/dismiss";
-import type { PlayerView } from "../types/game";
+import { SPECTATOR, type PlayerView } from "../types/game";
 import "./seat.css";
 import { PlayerInitial } from "./PlayerInitial";
 import { guestsOf } from "./attachments";
@@ -197,6 +197,7 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
   const priority = useGame((s) => s.view?.rules?.priority === player);
   const monarch = useGame((s) => s.view?.table.monarch === player);
   const seat = useGame((s) => (s.view?.game.mode === "lan" ? s.view.game.seats[player] : undefined));
+  const you = useGame((s) => s.view?.viewer !== SPECTATOR && player === me); // (a watcher's "me" is the seat they watch: not "you")
   const out = useGame((s) => isOut(s.view, me)); // -- out of the game -- the counters read as values to a player who left
   // -- playtest (nov 17) -- this seat's player lost or conceded (800.4a): its plaque says so (a bot at -38 life looked still in the game)
   const gone = useGame((s) => seatGone(s.view, player));
@@ -268,8 +269,8 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
       <div ref={plate} className={`t3d-seat t3d-chip ${active ? "active" : ""} ${priority ? "priority" : ""} ${gone ? "seat-gone" : ""}`} style={{ ["--player-color" as string]: p.color }} data-player-id={player}>
         <div className="t3d-seat-main">
           <button className="seat-who seat-hand-chip" onClick={onToggle} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenu(e, playerMenu(p), p.name); }} data-testid={`seat-${player}`} aria-expanded={open}
-            aria-label={`${p.name}${player === me ? " (you)" : ""}: ${p.hand_count} cards in hand, ${p.life} life${active ? ", their turn" : ""}. Open player panel`}
-            title={`${seatName(p)}${player === me ? " (you)" : ""}${monarch ? " ♚ (the monarch)" : ""}: ${p.hand_count} cards in hand. Click for commander damage and counters`}>
+            aria-label={`${p.name}${you ? " (you)" : ""}: ${p.hand_count} cards in hand, ${p.life} life${active ? ", their turn" : ""}. Open player panel`}
+            title={`${seatName(p)}${you ? " (you)" : ""}${monarch ? " ♚ (the monarch)" : ""}: ${p.hand_count} cards in hand. Click for commander damage and counters`}>
             <HandGlyph />
             <span className="seat-hand-n">{p.hand_count}</span>
           </button>
@@ -291,10 +292,10 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
     <div ref={plate} className={`t3d-seat ${flat ? "seat-2d" : ""} ${active ? "active" : ""} ${priority ? "priority" : ""} ${gone ? "seat-gone" : ""}`} style={{ ["--player-color" as string]: p.color }} data-player-id={player}>
       {flat && flags}
       <div className="t3d-seat-main">
-        <button className="seat-who" onClick={onToggle} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenu(e, playerMenu(p), p.name); }} data-testid={`seat-${player}`} aria-label={`${p.name}${player === me ? " (you)" : ""}: ${p.life} life. Open player panel`} aria-expanded={open}>
+        <button className="seat-who" onClick={onToggle} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenu(e, playerMenu(p), p.name); }} data-testid={`seat-${player}`} aria-label={`${p.name}${you ? " (you)" : ""}: ${p.life} life. Open player panel`} aria-expanded={open}>
           <span className={`portrait ${active ? "active" : ""}`} style={{ ["--size" as string]: "34px", borderColor: p.color }}><PlayerInitial p={p} size={20} /></span>
           {/* (a bot's level is on its Bot badge below: the name alone fits the plaque, the full "Opponent (Advanced)" on hover) */}
-          <span className="t3d-seat-name" title={p.bot ? seatName(p) : undefined}>{p.bot ? p.name : seatName(p)}{player === me ? " (you)" : ""}{monarch ? " ♚" : ""}</span>
+          <span className="t3d-seat-name" title={p.bot ? seatName(p) : undefined}>{p.bot ? p.name : seatName(p)}{you ? " (you)" : ""}{monarch ? " ♚" : ""}</span>
         </button>
         {/* on the 3D table the life heart floats over the seat itself (table3d/seatProps.ts) */}
         {flat && <LifeHeart player={player} name={p.name} life={p.life} testId={`life-${player}`} readOnly={out} />}

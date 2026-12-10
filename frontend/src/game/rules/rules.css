@@ -36,7 +36,7 @@
 .auto-pill[data-testid="concede"] { color: var(--text-faint); }
 .auto-pill[data-testid="concede"]:hover { color: #ffb4ad; }
 .auto-pill[data-testid="concede-yes"], .auto-pill [data-testid="concede-yes"] { color: #ffb4ad; }
-.auto-pill.winner { color: var(--accent-ink); background: var(--accent-grad); border-color: var(--frame-hi); cursor: default; font-weight: 650; }
+.auto-pill.winner { color: var(--accent-ink); background: var(--accent-grad); border-color: var(--frame-hi); font-weight: 650; }
 details.auto-pill { height: auto; min-height: 30px; }
 
 /* Automation settings panel (segmented controls, stops grid, switches) */

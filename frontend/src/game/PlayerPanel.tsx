@@ -2,7 +2,7 @@ import { useState } from "react";
 import { openMenu, type MenuItem } from "../components/ContextMenu";
 import { askNumber, askText } from "../components/Prompt";
 import { useGame, usePlayer } from "../state/gameStore";
-import type { ManaUnit, PlayerView } from "../types/game";
+import { SPECTATOR, type ManaUnit, type PlayerView } from "../types/game";
 import { changeLife, changeResource, send } from "./actions";
 import { Icon } from "../components/Icon";
 import { LETHAL_COMMANDER } from "./commanderDamage";
@@ -23,6 +23,7 @@ export function PlayerPanel({ player, me, compact }: { player: string; me: strin
   const initiative = useGame((s) => s.view?.table.initiative === player);
   const seat = useGame((s) => s.view?.game.seats[player]);
   const mode = useGame((s) => s.view?.game.mode);
+  const you = useGame((s) => s.view?.viewer !== SPECTATOR && player === me);
   const [showHistory, setShowHistory] = useState(false);
   if (!p) return null;
 
@@ -41,7 +42,7 @@ export function PlayerPanel({ player, me, compact }: { player: string; me: strin
         <div className="pp-who">
           <div className="pp-head">
             <span className="seat-glyph" aria-hidden>{SEAT_GLYPHS[(Number(player.slice(1)) - 1) % SEAT_GLYPHS.length]}</span>
-            <span className="pp-name" title={p.deck_name ?? undefined}>{p.name}{player === me ? " (you)" : ""}</span>
+            <span className="pp-name" title={p.deck_name ?? undefined}>{p.name}{you ? " (you)" : ""}</span>
             {mode === "lan" && seat && (
               <span className={`presence-label ${seat.presence ?? (seat.connected ? "connected" : "disconnected")}`} data-testid={`presence-${player}`}>
                 {{ connected: "Connected", reconnecting: "Reconnecting…", disconnected: "Disconnected", open: "Open seat" }[seat.presence ?? (seat.connected ? "connected" : "disconnected")]}

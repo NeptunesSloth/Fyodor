@@ -9,7 +9,7 @@ import { ManaText } from "../cards/ManaText";
 import { useCardCache } from "../state/cardCache";
 import { perspective, useGame } from "../state/gameStore";
 import { usePrefs } from "../state/prefs";
-import { isVisible, type GameView } from "../types/game";
+import { isVisible, SPECTATOR, type GameView } from "../types/game";
 import { gameEnded } from "./nightEnding";
 import { addCounter, send, tapCards } from "./actions";
 import { cardMenu } from "./cardMenu";
@@ -224,6 +224,7 @@ export function LogDrawer() {
  */
 export function ToolTray() {
   const sort = usePrefs((s) => s.handSort);
+  const watcher = useGame((s) => s.view?.viewer === SPECTATOR); // a watcher has no hand to sort, nothing to flip or say
   const sortMenu = (e: React.MouseEvent) => openMenu(e, [
     ...HAND_SORTS.map((m) => ({
       label: `${m === sort ? "✓ " : ""}${HAND_SORT_LABEL[m][0]!.toUpperCase()}${HAND_SORT_LABEL[m].slice(1)}`,
@@ -234,6 +235,7 @@ export function ToolTray() {
     { label: "Discard a card at random", onClick: () => void send({ type: "discard_random", count: 1 }) },
     { label: "Discard at random…", onClick: async () => { const n = await askNumber("Discard how many cards at random?", 2, { min: 1, max: 20 }); if (n) void send({ type: "discard_random", count: n }); } },
   ], "Your hand (S sorts)");
+  if (watcher) return null;
   return (
     <div className="tool-tray" data-testid="tool-tray">
       <button className="tt-btn hand-sort" onClick={sortMenu} title="Sort your hand: as drawn, mana value, colour, type or name (S)" data-testid="hand-sort">

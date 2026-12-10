@@ -47,6 +47,7 @@ import { useHoverCard } from "../hoverCard";
 import { PlayerInitial } from "../PlayerInitial";
 import { ResponseCallButton, ResponseShout } from "../ResponseCall";
 import { resolveTitle, resolveVerb } from "./resolveRun";
+import { barHasEndGame } from "../topBarMenu";
 
 function useRules() {
   const view = useGame((s) => s.view);
@@ -121,7 +122,9 @@ export function AutomationHud() {
         </details>
       )}
       {view.rules?.draw_reason && <span className="auto-pill winner" title={view.rules.draw_reason}>{view.rules.draw_reason === DUMMIES_WIN ? "Dummies win" : view.rules.draw_reason === OPPONENTS_WIN ? "Opponents win" : "Draw"}</span>}
-      {view.rules?.winner && <span className="auto-pill winner">{playerName(view, view.rules.winner)} wins</span>}
+      {view.rules?.winner && (!view.game.result_id && barHasEndGame(view, ctx.isHost)
+        ? <button className="auto-pill winner" data-testid="winner-chip" title="Record the result" onClick={() => useGame.getState().openDialog("endgame")}>{playerName(view, view.rules.winner)} wins</button>
+        : <span className="auto-pill" data-testid="winner-chip">{playerName(view, view.rules.winner)} wins</span>)}
     </div>
   );
 }
@@ -276,6 +279,11 @@ const DECIDING: Partial<Record<string, string>> = {
 export function dialState(view: GameView, me: string): { auto: boolean; watching: boolean; mine: boolean; status: string } {
   const rules = view.rules ?? null;
   if (view.viewer === SPECTATOR) return { auto: false, watching: true, mine: false, status: "Watching" };
+  if (view.pregame && !view.pregame.finished) {
+    // the opening hands are being decided (the panel may be folded to its pill): nobody has priority yet
+    const n = Object.entries(view.pregame.seats).filter(([pid, seat]) => seat.status !== "kept" && !view.players.find((p) => p.id === pid)?.dummy).length;
+    return { auto: !!rules && !rules.paused, watching: false, mine: false, status: `Opening hands · waiting for ${n}` }; // (a manual table keeps its step controls)
+  }
   if (rules && (rules.conceded.includes(me) || me in (rules.lost ?? {}))) return { auto: false, watching: true, mine: false, status: "You're out: watching" };
   if (!rules || rules.paused) {
     return { auto: false, watching: false, mine: false, status: rules?.paused ? "Automation paused: move the steps yourself" : "Manual play: you move the steps" };
@@ -349,7 +357,7 @@ export function TurnDial() {
           <div className="td-read">
             <header className="td-head" data-testid="turn-tracker">
               <span className="td-seat" style={{ ["--player-color" as string]: active?.color }} aria-hidden><PlayerInitial p={active} size={12} /></span>
-              <span className="td-turn">Turn {turn.number} · {active?.id === me ? <span className="td-whose">your turn</span> : active?.name}</span>
+              <span className="td-turn">Turn {turn.number} · {active?.id === me && !watching ? <span className="td-whose">your turn</span> : active?.name}</span>
               {/* the playtest: the dial covered cards; folded, it keeps the step, the status and the pass button */}
               <button type="button" className="td-fold" data-testid="dial-fold" aria-pressed={folded}
                 title={folded ? "Unfold the turn dial" : "Fold the turn dial (it covers less of the table)"}
@@ -1031,7 +1039,8 @@ function DecisionBody({ d, view }: { d: DecisionView; view: GameView }) {
         <button key={o.id} className={`tt-btn ${picked.includes(o.id) ? "on" : "ghost"}`} data-testid={`option-${o.id}`}
           onClick={() => toggle(o.id)}>{o.card_id ? optionLabel(o, view) : <ManaText text={o.label} />}</button>
       ))}
-      <button className="tt-btn brass" data-testid="decision-done" disabled={!canSubmitChoice(picked.length, min, max, exactly)} onClick={() => done(picked)}>
+      <button className="tt-btn brass" data-testid="decision-done" disabled={!canSubmitChoice(picked.length, min, max, exactly)} onClick={() => done(picked)}
+        autoFocus={options.length === 0}>
         {doneLabel(picked.length, min, max)}
       </button>
       {d.cancelable && <button className="tt-btn ghost" data-testid="option-cancel" onClick={() => done(["cancel"])}>Cancel</button>}
@@ -1154,6 +1163,7 @@ export function canSubmitChoice(n: number, min: number, max: number, exactly?: n
 }
 
 export function doneLabel(n: number, min: number, max: number): string {
+  if (max === 0) return "Continue"; // nothing to pick: only an acknowledgement
   if (n === 0 && min === 0) return "Done (none)";
   return `Done${max > 1 ? ` (${n})` : ""}`;
 }
