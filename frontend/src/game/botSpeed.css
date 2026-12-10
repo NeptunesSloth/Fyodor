@@ -1,6 +1,6 @@
 /* -- test opponent -- the top bar's bot speed (BotSpeed.tsx): a label, three pressed-or-not buttons, Next in Step mode */
 .bot-speed { display: inline-flex; align-items: center; gap: 4px; margin: 0 4px; }
-.bot-speed-label { position: relative; font-size: 12px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-faint); padding-right: 2px; }
+.bot-speed-label { position: relative; font-size: 12px; color: var(--text-faint); padding-right: 2px; }
 .bot-speed-label.waiting { color: var(--text); }
 .bot-speed-dot { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--accent); vertical-align: middle; }
 .bot-speed .tt-split { margin: 0; }

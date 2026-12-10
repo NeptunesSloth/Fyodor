@@ -41,7 +41,7 @@ export function tableMenu(isHost: boolean): MenuItem[] {
       seated && { label: "Importer…", testid: "open-importer", hint: "find a card, place a deck", onClick: openImporter },
       !!v && canConcede(v, perspective(v, s.actingAs)) && { label: "Concede…", testid: "concede", onClick: () => s.openDialog("concede") },
       isHost && { label: "Host tools…", onClick: () => s.openDialog("host") },
-      soloMenu(isHost),
+      seated && soloMenu(isHost),
       isHost && !!v && !barHasEndGame(v, isHost) && { label: v.game.result_id ? "Game result…" : "End game…", onClick: () => s.openDialog("endgame") },
     ]),
     ...section("Table", [
@@ -51,15 +51,15 @@ export function tableMenu(isHost: boolean): MenuItem[] {
         label: "Layout",
         submenu: [
           boardLayoutItem(),
-          { label: "Tidy my lands", hint: "pile identical lands by your edge", onClick: tidyMyLands },
+          ...(seated ? [{ label: "Tidy my lands", hint: "pile identical lands by your edge", onClick: tidyMyLands }] : []),
           { label: prefs.showTokenSources ? "Hide token sources" : "Show token sources", onClick: () => prefs.set({ showTokenSources: !prefs.showTokenSources }) },
           { label: prefs.hud === "full" ? "Hide counters & tools" : "Show counters & tools", kbd: keyLabel("hud", prefs.keymap) ?? undefined,
             onClick: () => prefs.set({ hud: prefs.hud === "full" ? "minimal" : "full" }) },
         ],
       },
       combatFilterItem(prefs.combatFilter, keyLabel("combat_filter", prefs.keymap)),
-      selectMenu(),
-      cleanupMenu(),
+      seated && selectMenu(),
+      seated && cleanupMenu(),
       {
         label: "Day / night",
         submenu: [

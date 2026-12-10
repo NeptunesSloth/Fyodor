@@ -68,4 +68,17 @@ describe("the table's More menu", () => {
     useGame.setState({ view: view("__spectator__") });
     expect(rows(tableMenu(false)).some((r) => r.testid === "open-importer")).toBe(false);
   });
+
+  it("a spectator's More has no seat rows: Solo tools, Select, Clean up, Tidy my lands", () => {
+    const seatRows = ["Solo tools", "Select", "Clean up"];
+    const layout = (top: Exclude<MenuItem, "separator">[]) => top.find((r) => r.label === "Layout")!.submenu!.map((r) => (r === "separator" ? r : r.label));
+    useGame.setState({ view: view("__spectator__") });
+    const watching = rows(tableMenu(false));
+    for (const l of seatRows) expect(watching.map((r) => r.label)).not.toContain(l);
+    expect(layout(watching)).not.toContain("Tidy my lands");
+    useGame.setState({ view: view("p2") });
+    const seated = rows(tableMenu(false));
+    for (const l of seatRows) expect(seated.map((r) => r.label)).toContain(l);
+    expect(layout(seated)).toContain("Tidy my lands");
+  });
 });

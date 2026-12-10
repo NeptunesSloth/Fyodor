@@ -44,6 +44,7 @@ for (const renderer of ["2d", "3d"] as const) {
       expect(b.x + b.width).toBeLessThanOrEqual(1366);
     };
     await inside(".game-title b");
+    await expect(page.locator(".bot-speed-label")).toHaveCSS("text-transform", "none"); // "Bot" in sentence case, not tracked caps
     await inside('[data-testid="end-game"]');
     await expect(page.getByTestId("end-game")).toBeVisible();
 
