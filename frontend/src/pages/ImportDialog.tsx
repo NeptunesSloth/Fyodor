@@ -222,7 +222,7 @@ export function ImportDialog({ onClose, onCreated }: { onClose: () => void; onCr
                   <li className={r.unresolved.length ? "warn" : "ok"}>
                     {r.resolved} card names resolved{r.unresolved.length ? `, ${r.unresolved.length} not found` : ""}
                   </li>
-                  <li className="ok">{r.exact_printings} exact printing{r.exact_printings === 1 ? "" : "s"} resolved</li>
+                  {r.exact_printings > 0 && <li className="ok">{r.exact_printings} exact printing{r.exact_printings === 1 ? "" : "s"} resolved</li>}
                   {r.fallbacks.length > 0 && (
                     <li className="warn">
                       {r.fallbacks.length} printing fallback{r.fallbacks.length > 1 ? "s" : ""}

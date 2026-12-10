@@ -44,3 +44,19 @@ test("a guest's Decks page says where decks live, with no error toast", async ({
   await expect(page.locator(".toast.error")).toHaveCount(0);
   await context.close();
 });
+
+test("the shelf says it is ordered by last edit", async ({ page }) => {
+  for (const name of ["Order one", "Order two"]) expect((await page.request.post("/api/decks", { data: { text: ALICE_DECK, name } })).ok()).toBeTruthy();
+  await page.goto("/#/decks");
+  await expect(page.locator(".dk-count")).toContainText("last edited first");
+});
+
+test("an import preview of a plain list shows no zero as a success", async ({ page }) => {
+  expect((await page.request.post("/api/decks", { data: { text: ALICE_DECK, name: "Import neighbour" } })).ok()).toBeTruthy();
+  await page.goto("/#/decks");
+  await page.getByRole("button", { name: "Import a deck" }).click();
+  await page.getByRole("button", { name: "Moxfield · MTGGoldfish · plain text" }).click();
+  await page.getByRole("textbox", { name: "Deck list" }).fill("1 Sol Ring\n1 Opt\n");
+  await expect(page.locator(".imp-stats")).toContainText("2 cards detected");
+  await expect(page.locator(".imp-stats")).not.toContainText("exact printing");
+});

@@ -33,3 +33,36 @@ test("hide and show a folder's decks", async ({ page }) => {
   await page.getByRole("button", { name: "Show Shelved" }).click();
   await expect(page.getByRole("button", { name: "Hide Shelved" })).toBeVisible();
 });
+
+/** The bulk Add asks first (Cancel adds nothing), names what it adds, and each row's Add says which precon it adds. */
+test("adding several precons asks first", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  await page.goto("/#/decks");
+  await page.getByTestId("open-precons").click();
+  const search = page.getByRole("searchbox", { name: "Find a precon, commander or set" });
+  await search.fill("Forces of the Imperium");
+  await expect(page.getByTestId("precons-add-all")).toHaveText(/^Add 1 shown$|^Add 0 shown$/);
+  await expect(page.getByTestId("precons").getByRole("button", { name: "Add Forces of the Imperium", exact: true }).or(page.getByTestId("precons").getByText("Added"))).toBeVisible();
+  await search.fill("WOC");
+  const all = page.getByTestId("precons-add-all");
+  await expect(all).toHaveText("Add 2 shown");
+  await expect(all).not.toHaveClass(/brass/);
+  await all.click();
+  await expect(page.getByRole("dialog", { name: "Add 2 precons to your shelf?" })).toBeVisible();
+  await expect(page.getByTestId("confirm-body")).toContainText("Precons folder");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("precons").getByText("Added")).toHaveCount(0);
+  await all.click();
+  await page.getByTestId("confirm-yes").click();
+  await expect(page.getByTestId("precons").getByText("Added")).toHaveCount(2);
+});
+
+/** A disabled primary button reads as unavailable. */
+test("a disabled brass button is dimmed", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  await page.goto("/#/decks");
+  await page.getByRole("button", { name: "Import multiple decks" }).click();
+  const preview = page.getByRole("button", { name: "Preview decks" });
+  await expect(preview).toBeDisabled();
+  await expect(preview).toHaveCSS("opacity", "0.5");
+});

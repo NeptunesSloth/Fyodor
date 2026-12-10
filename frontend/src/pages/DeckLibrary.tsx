@@ -164,7 +164,7 @@ export function DeckLibrary() {
       <header className="dk-head">
         <div className="dk-title">
           <h1>Decks</h1>
-          {decks && decks.length > 0 && <p className="dk-count">{decks.length === 1 ? "One deck" : `${decks.length} decks`}</p>}
+          {decks && decks.length > 0 && <p className="dk-count">{decks.length === 1 ? "One deck" : `${decks.length} decks, last edited first`}</p>}
         </div>
         {decks && decks.length > 6 && (
           <input type="search" className="dk-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a deck or a commander"
