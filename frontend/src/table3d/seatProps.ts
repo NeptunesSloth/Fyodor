@@ -17,21 +17,16 @@ import { useGame } from "../state/gameStore";
 import { chipHex, SEAT_CHIPS } from "../game/seatChips";
 import { drawSeatIcon, drawTaxCoinFace, drawTaxCoinTop, drawTaxSocket, taxCasts } from "../game/seatIcons";
 import { motionMs, onMotionSkip } from "../game/motion/timing";
-import { BUTTON_R, buttonRowZ, COIN, plateDepth, commandSlot, COMMAND_SLOTS, COMMAND_WELL, HEART, heartSpot, heartTilt, plateOffset, plateWidth, TAX_READOUT, TAX_STACK, taxReadoutSpot, taxSpot, toWorld, wellPiece, type Seat } from "./layout";
+import { buttonRow, COIN, plateDepth, commandSlot, COMMAND_SLOTS, COMMAND_WELL, HEART, heartSize, heartSpot, heartTilt, plateOffset, plateWidth, TAX_READOUT, TAX_STACK, taxReadoutSpot, taxSpot, toWorld, wellPiece, type Seat } from "./layout";
 import { drawWell, WELL_PX, wellCanvasSize, wellStretch, whenWellFontsReady, type WellArt } from "./zoneWells";
 
-const HEART_W = HEART.w;
 const HEART_Y = HEART.y;
 const BUTTON_H = 0.08;
 /** How far a seat button's chip is tipped up toward its owner (radians). */
 const CHIT_TILT = 0.5;
-/** The buttons' row (layout.ts buttonRowZ): one medallion every PITCH, the two groups apart by DIVIDE. */
-const PITCH = 0.64;
-const DIVIDE = 0.36;
 /** 1v1: the first group's first medallion (under my command zone), and Mulligan's (right of my heart, the Bag past it). */
 const DUEL_ROW_X = -7.8;
 const DUEL_MULLIGAN_X = 3.45;
-const LABEL_H = 0.5;
 
 /**
  * A seat button's name as it shows over the button while hovered: Cinzel on a small blackened plate with a brass edge
@@ -87,7 +82,7 @@ function lifeNumber(g: CanvasRenderingContext2D, life: number, pending: number, 
   g.textBaseline = "middle";
   const n = String(life + pending);
   g.fillStyle = life + pending <= 0 ? "#ff8a7a" : "#f1ece2";
-  g.font = `700 ${n.length > 2 ? 64 : 84}px "Inter Variable", Inter, Arial, sans-serif`;
+  g.font = `700 ${n.length > 2 ? 76 : 104}px "Inter Variable", Inter, Arial, sans-serif`;
   g.lineJoin = "round";
   g.lineWidth = 8;
   g.strokeStyle = "rgba(0, 0, 0, 0.85)";
@@ -96,8 +91,8 @@ function lifeNumber(g: CanvasRenderingContext2D, life: number, pending: number, 
   if (pending) {
     g.font = '800 30px "Inter Variable", Inter, Arial, sans-serif';
     g.fillStyle = pending > 0 ? "#9ee68a" : "#ff9a8a";
-    g.strokeText(pending > 0 ? `+${pending}` : `${pending}`, 128, y + 48);
-    g.fillText(pending > 0 ? `+${pending}` : `${pending}`, 128, y + 48);
+    g.strokeText(pending > 0 ? `+${pending}` : `${pending}`, 128, y + 54);
+    g.fillText(pending > 0 ? `+${pending}` : `${pending}`, 128, y + 54);
   }
 }
 
@@ -138,9 +133,9 @@ function drawHeart(canvas: HTMLCanvasElement, color: string, life: number, pendi
   g.stroke(heart);
   // ▼ and ▲ in the lobes: parchment, large enough to read across the table (brighter on the lit half)
   const tri = (x: number, down: boolean, lit: boolean) => {
-    const w = 34;
-    const h = 22;
-    const y = 92;
+    const w = 30;
+    const h = 20;
+    const y = 62;
     g.beginPath();
     if (down) { g.moveTo(x - w / 2, y - h / 2); g.lineTo(x + w / 2, y - h / 2); g.lineTo(x, y + h / 2); }
     else { g.moveTo(x - w / 2, y + h / 2); g.lineTo(x + w / 2, y + h / 2); g.lineTo(x, y - h / 2); }
@@ -148,9 +143,9 @@ function drawHeart(canvas: HTMLCanvasElement, color: string, life: number, pendi
     g.fillStyle = lit ? "#fff4dc" : "#cbbf9f";
     g.fill();
   };
-  tri(56, true, hot === -1);
-  tri(200, false, hot === 1);
-  lifeNumber(g, life, pending, 128);
+  tri(62, true, hot === -1);
+  tri(194, false, hot === 1);
+  lifeNumber(g, life, pending, 134);
   g.restore();
 }
 
@@ -198,6 +193,8 @@ interface Heart {
   /** Its scale (eased toward `fitTo`): 1, its size on the table; smaller seen low, so it and its plate keep off the mat. */
   fit: number;
   fitTo: number;
+  /** Its size on the table (layout.ts heartSize). */
+  size: typeof HEART;
   /** -- table motion -- the life total on the heart rolls to a new value (docs/GAME_UI_MOTION_RESEARCH.md §4: 300–600 ms scaled to the
    * change): what it shows now, where it's going, and the clicks still on their way. */
   roll: { from: number; to: number; start: number; dur: number; at: number | null; pending: number };
@@ -224,6 +221,9 @@ export class SeatProps {
   private taxes = new Map<string, Tax>();
   private taxKey = "";
   private buttons = new Map<SeatActionId, Button>();
+  /** My buttons' radius and their hover label's height (world units): layout.ts buttonRow. */
+  private buttonR = 0.26;
+  private labelH = 0.5;
   private hovered: SeatActionId | null = null;
   private disposables: { dispose(): void }[] = [];
   private tmp = new THREE.Vector3();
@@ -253,30 +253,33 @@ export class SeatProps {
       tex.anisotropy = 4;
       // the heart lies on the table, its top edge tipped a little up toward whoever is looking
       // printed like the Oops heart: unlit, so the black stays black under the table's warm light
-      const face = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(HEART_W, HEART.h)), this.keep(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })));
+      const size = heartSize(seat);
+      const face = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(size.w, size.h)), this.keep(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false })));
       const tilt = heartTilt(seat);
       face.rotation.x = -Math.PI / 2 + tilt;
       face.userData = { heart: seat.player };
-      face.position.y = Math.sin(tilt) * HEART.h * 0.5; // tipped up from its bottom edge, which rests over the felt
-      const shadow = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(HEART_W * 1.05, HEART_W).rotateX(-Math.PI / 2)), this.keep(new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false })));
+      face.position.y = Math.sin(tilt) * size.h * 0.5; // tipped up from its bottom edge, which rests over the felt
+      const shadow = new THREE.Mesh(this.keep(new THREE.PlaneGeometry(size.w * 1.05, size.w).rotateX(-Math.PI / 2)), this.keep(new THREE.MeshBasicMaterial({ map: blobTexture(), transparent: true, depthWrite: false })));
       shadow.position.y = -HEART_Y + 0.006;
       const group = new THREE.Group();
       group.add(shadow, face);
       const [wx, wz] = toWorld(seat, ...heartSpot(seat));
       group.position.set(wx, HEART_Y, wz);
       this.group.add(group);
-      this.hearts.set(seat.player, { group, face, canvas, tex, color, shown: "", hot: 0, pressed: 0, pressAt: 0, fit: 1, fitTo: 1, roll: { from: 0, to: 0, start: 0, dur: 0, at: null, pending: 0 } });
+      this.hearts.set(seat.player, { group, face, canvas, tex, color, shown: "", hot: 0, pressed: 0, pressAt: 0, fit: 1, fitTo: 1, size, roll: { from: 0, to: 0, start: 0, dur: 0, at: null, pending: 0 } });
     }
     const mine = seats.find((s) => s.player === me);
     if (!mine) return;
     // the medallions: a face drawn lit from the top left (the same picture as the 2D table's buttons, unlit, its rim's
     // edge soft in the texture's alpha), a brass edge lit by the table's light, a contact shadow, and a glow ring for hover
+    const { z: ROW_Z, r: BUTTON_R, pitch: PITCH, divide: DIVIDE } = buttonRow(mine.duel);
+    this.buttonR = BUTTON_R;
+    this.labelH = mine.duel ? 0.5 : 1.0;
     const contact = this.keep(new THREE.PlaneGeometry(BUTTON_R * 2.7, BUTTON_R * 2.7).rotateX(-Math.PI / 2));
     const faceGeo = this.keep(new THREE.CircleGeometry(BUTTON_R, 48).rotateX(-Math.PI / 2));
     // a round gaming chip in the button's own colour (game/seatChips.ts): a low disc, its face printed on top
     const sideGeo = this.keep(new THREE.CylinderGeometry(BUTTON_R, BUTTON_R, BUTTON_H, 48));
     const ringGeo = this.keep(new THREE.RingGeometry(BUTTON_R * 1.04, BUTTON_R * 1.32, 64).rotateX(-Math.PI / 2));
-    const ROW_Z = buttonRowZ(mine.duel);
     const groups = [SEAT_ACTIONS.filter((a) => a.id !== "mulligan" && a.id !== "extras"), SEAT_ACTIONS.filter((a) => a.id === "mulligan" || a.id === "extras")];
     const span = (groups[0]!.length + groups[1]!.length - 1) * PITCH + DIVIDE;
     const x0 = 0.7 - span; // (ends a little right of the mat's middle: the turn dial covers the screen's bottom right)
@@ -324,7 +327,7 @@ export class SeatProps {
       group.position.set(wx, 0, wz);
       group.rotation.y = mine.rot;
       this.group.add(group);
-      const [tx, tz] = toWorld(mine, lx, ROW_Z - 0.68);
+      const [tx, tz] = toWorld(mine, lx, ROW_Z - (BUTTON_R + 0.17 + this.labelH / 2));
       const b: Button = { group, top, side, edge, glow, sink, canvas, tex, typed: "", press: 0, lift: 0, tip: new THREE.Vector3(tx, 0.2, tz) };
       drawSeatIcon(canvas, a.id);
       tex.needsUpdate = true;
@@ -665,7 +668,7 @@ export class SeatProps {
     label.tex.colorSpace = THREE.SRGBColorSpace;
     (label.sprite.material as THREE.SpriteMaterial).map = label.tex;
     (label.sprite.material as THREE.SpriteMaterial).needsUpdate = true;
-    label.sprite.scale.set(LABEL_H * aspect, LABEL_H, 1);
+    label.sprite.scale.set(this.labelH * aspect, this.labelH, 1);
     label.sprite.position.copy(b.tip);
   }
 
@@ -778,7 +781,7 @@ export class SeatProps {
     toCam.normalize();
     // the face's right, seen from the camera: up × toward-camera
     const right = new THREE.Vector3(toCam.z, 0, -toCam.x);
-    return p.clone().addScaledVector(right, side * HEART_W * 0.47 * h.fit).setY(HEART_Y + h.face.position.y * h.fit);
+    return p.clone().addScaledVector(right, side * h.size.w * 0.47 * h.fit).setY(HEART_Y + h.face.position.y * h.fit);
   }
 
   /** The scale a heart is to settle at (1: its size on the table), and the scale it shows now (its plate follows it). */
@@ -798,12 +801,12 @@ export class SeatProps {
     const turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(eye.x - p.x, eye.z - p.z), 0));
     h.face.updateMatrix();
     const m = new THREE.Matrix4().compose(p, turn, new THREE.Vector3(f, f, f)).multiply(h.face.matrix);
-    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => new THREE.Vector3((sx! * HEART_W) / 2, (sy! * HEART.h) / 2, 0).applyMatrix4(m));
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => new THREE.Vector3((sx! * h.size.w) / 2, (sy! * h.size.h) / 2, 0).applyMatrix4(m));
   }
 
   /** My seat buttons' medallions (world centres and radius), which a heart must never cover. */
   buttonDiscs(): { at: THREE.Vector3; r: number }[] {
-    return [...this.buttons.values()].map((b) => ({ at: b.group.position.clone(), r: BUTTON_R }));
+    return [...this.buttons.values()].map((b) => ({ at: b.group.position.clone(), r: this.buttonR }));
   }
 
   buttonWorld(id: SeatActionId): THREE.Vector3 | null {
