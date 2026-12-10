@@ -604,7 +604,11 @@ kbd { background: var(--bg-2); border: 1px solid var(--line-2); border-radius: 4
 .mull-seat.kept span { color: #8fd0a8; }
 .mull-seat.bottoming span { color: var(--room-brass-hi); }
 .mull-panel .spacer { flex: 1; }
-.mull-pill { position: fixed; z-index: 60; left: 50%; top: 56px; transform: translateX(-50%); }
+.mull-pill { position: fixed; z-index: 60; left: 50%; bottom: calc(var(--hand-h, 158px) + 28px); transform: translateX(-50%); }
+
+/* -- one toast slot -- under the bar; on a crowded 2D table under the opponents' plaques; over a dialog, above it */
+.game-screen.crowded ~ .toasts { top: 168px; }
+body:has(.modal-backdrop) .toasts, body:has(.modal-backdrop) .game-screen ~ .toasts { top: 8px; }
 
 /* ---------------------------------------------------------------- response check */
 .resp-bar {

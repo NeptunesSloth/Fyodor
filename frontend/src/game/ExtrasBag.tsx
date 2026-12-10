@@ -11,6 +11,7 @@ import { BAG_DICE, CARD_COUNTERS, deckTokenIds, PLAYER_COUNTERS } from "./bags";
 import { bagNote } from "./cedh";
 import { keyLabel } from "./hotkeys";
 import { isOut } from "./outOfGame";
+import { useDismiss } from "../components/dismiss";
 import "./dice.css";
 import "./tabletoys.css";
 
@@ -124,23 +125,7 @@ export function ExtrasBag({ me, anchor, onClose }: { me: string; anchor: string 
   const related = (id: string) => cache[id]?.related_tokens?.map((t) => t.id);
   const deck = useMemo(() => (view ? deckTokenIds(view, me, related, (id) => cache[id]) : []), [view, me, cache]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => requestCards(deck), [deck]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      onClose();
-    };
-    const onDown = (e: PointerEvent) => {
-      if (panel.current?.contains(e.target as Node)) return;
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("pointerdown", onDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("pointerdown", onDown, true);
-    };
-  }, [onClose]);
+  useDismiss(true, onClose, panel);
   // opened where it was clicked, its bottom clear of the button's top (the click is the button's middle), always whole on
   // screen, below the top bar and (on the 2D table) the opponents' strips, and beside my rail rather than over my plate
   useLayoutEffect(() => {

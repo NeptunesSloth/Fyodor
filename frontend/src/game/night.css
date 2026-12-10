@@ -52,8 +52,12 @@
   animation: night-count calc(520ms * var(--anim-scale, 1)) var(--ease-out) both;
 }
 
+/* the top-centre plaques dock above the hand band (as the eliminated hub does): the top is the toasts' and the opponents' */
+/* the intro never plays over the opening-hand panel: it comes back when the intro ends */
+.game-screen:has(.night-intro) .mull-overlay { visibility: hidden; }
+
 /* -- agreed ending -- */
-.night-proposal { position: fixed; z-index: 62; left: 50%; top: 56px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); }
+.night-proposal { position: fixed; z-index: 62; left: 50%; bottom: calc(var(--hand-h, 158px) + 28px); transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); }
 .night-proposal-body { padding: 12px 16px; animation: night-rise calc(200ms * var(--anim-scale, 1)) var(--ease-out) both; }
 .night-proposal-body p { margin: 0 0 4px; font-size: 14px; }
 .night-proposal-wait { color: var(--text-dim); font-size: 12.5px !important; }
@@ -93,7 +97,7 @@
 .night-cmdr { margin-top: 4px; font-size: 15px; color: var(--text-dim); }
 .night-agreed { margin-top: 10px; font-size: 12.5px; color: var(--text-dim); }
 
-.night-result { position: fixed; z-index: 62; left: 50%; top: 52px; transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); }
+.night-result { position: fixed; z-index: 62; left: 50%; bottom: calc(var(--hand-h, 158px) + 28px); transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); }
 .night-result-body { padding: 12px 16px 12px; animation: night-rise calc(240ms * var(--anim-scale, 1)) var(--ease-out) both; }
 .night-result-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .night-result-word { font: 700 22px/1 var(--font-display); color: var(--accent-2); }
@@ -110,7 +114,7 @@
 .night-note { margin: 8px 0 0; color: var(--text-dim); font-size: 12.5px; line-height: 1.4; }
 /* -- final board -- the result panel folds into this bar so the finished table can be looked at (and opened again) */
 .night-board-open { margin-right: auto; }
-.night-board-bar { position: fixed; z-index: 36; left: 50%; top: 52px; transform: translateX(-50%); max-width: calc(100vw - 32px); }
+.night-board-bar { position: fixed; z-index: 36; left: 50%; bottom: calc(var(--hand-h, 158px) + 28px); transform: translateX(-50%); max-width: calc(100vw - 32px); }
 .night-board-body {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; padding: 6px 8px 6px 14px; font-size: 13px;
   animation: night-rise calc(200ms * var(--anim-scale, 1)) var(--ease-out) both;

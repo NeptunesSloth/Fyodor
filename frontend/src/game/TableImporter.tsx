@@ -11,6 +11,7 @@ import type { DeckSummary } from "../types/decks";
 import { send } from "./actions";
 import { useIsHost } from "./HostTools";
 import { ARCHIDEKT, OTHER_SITES, linkProblem } from "./deckLinks";
+import { useDismiss } from "../components/dismiss";
 
 /** Open (or close) the importer from the top bar's button, under it. */
 export const openImporter = (e?: React.MouseEvent) => {
@@ -39,11 +40,7 @@ function ImporterPanel({ at, onClose }: { at: { right: number; bottom: number } 
   const gameId = useGame((s) => s.gameId);
   const actingAs = useGame((s) => s.actingAs);
   const [tab, setTab] = useState<"card" | "deck">("deck"); // decks first: placing one is what the importer is mostly for
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  useDismiss(true, onClose);
   if (!view || !gameId) return null;
   const me = perspective(view, actingAs);
   return (

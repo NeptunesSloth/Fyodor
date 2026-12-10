@@ -6,6 +6,7 @@ import { GameCardFace } from "./GameCardFace";
 import { useHoverCard } from "./hoverCard";
 import { useCardCache } from "../state/cardCache";
 import { openingCheck } from "./openingCheck";
+import { askConfirm } from "../components/Prompt";
 import "./ease.css";
 
 const toBottom = (policy: MulliganPolicy, mulligans: number) => (policy.keep_bottom ?? 0) + Math.max(0, mulligans - policy.free_mulligans) * policy.cards_to_bottom;
@@ -72,9 +73,9 @@ export function MulliganOverlay() {
           <footer className="mull-foot">
             <span className="hint">Everyone decides at the same time. The game starts when all have kept.</span>
             <span className="spacer" />
-            <button className="tt-btn" data-testid="mulligan-override" onClick={() => {
-              if (window.confirm("Start the game now? Anyone still deciding keeps the hand they hold.")) void send({ type: "mulligan_finish" });
-            }}>Start now</button>
+            <button className="tt-btn" data-testid="mulligan-override" onClick={() => void askConfirm("Start the game now?", {
+              body: "Anyone still deciding keeps the hand they hold.", confirm: "Start now",
+            }).then((ok) => ok && send({ type: "mulligan_finish" }))}>Start now</button>
           </footer>
         )}
       </div>

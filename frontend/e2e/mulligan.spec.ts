@@ -50,8 +50,8 @@ test("Commander London: simultaneous decisions, exact bottom selection, private 
 test("host override starts the game while someone is still deciding", async ({ browser }) => {
   const { host, guest } = await startLanGame(browser);
   await expect(guest.page.getByTestId("mulligan-override")).toHaveCount(0); // guests can't
-  host.page.once("dialog", (d) => void d.accept());
   await host.page.getByTestId("mulligan-override").click();
+  await host.page.getByTestId("confirm-yes").click();
   await expect(host.page.getByTestId("mulligan")).toHaveCount(0);
   await expect(guest.page.getByTestId("mulligan")).toHaveCount(0);
   await host.context.close();

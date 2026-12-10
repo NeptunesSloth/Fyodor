@@ -374,7 +374,7 @@ function ResultScene({ view, night }: { view: GameView; night: NightInfo }) {
                 title="Close this panel to look at the finished table (camera, cards, log). Nothing on it can change; your vote stays.">
                 View final board
               </button>
-              {seated && local && <a className="tt-btn" href="#/play">Leave table</a>}
+              {seated && local && <a className="tt-btn" href="#/play">Back to Play</a>}
               {seated && !local && (
                 <button className={`tt-btn ${myVote === "lobby" ? "on" : ""}`} disabled={busy} data-testid="vote-lobby" onClick={() => void vote("lobby")}>Return to lobby</button>
               )}

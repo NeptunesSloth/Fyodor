@@ -129,8 +129,8 @@ export function Eliminated({ view, me, sceneOn }: { view: GameView; me: string; 
                 Game log
               </button>
               <a href="#/stats" target="_blank" rel="noopener noreferrer">Pod stats ↗</a>
-              <a href="#/cards" target="_blank" rel="noopener noreferrer">Card browser ↗</a>
-              {!local && <a href="#/play">Leave table</a>}
+              <a href="#/cards" target="_blank" rel="noopener noreferrer">Cards ↗</a>
+              {!local && <a href="#/play">Back to Play</a>}
             </div>
           </div>
         </div>

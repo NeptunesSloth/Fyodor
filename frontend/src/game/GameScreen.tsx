@@ -50,6 +50,8 @@ import { BagDraws } from "./BagDraws";
 import { PlanechasePlaque } from "./PlanechasePlaque";
 import { DayNightLayer } from "./DayNightLayer";
 import { graveyardConfirm } from "./cedh";
+import { cancelStep } from "./cancel";
+import { askConfirm } from "../components/Prompt";
 
 /**
  * -- 3D fallback -- the 3D table couldn't start on this computer (no working WebGL, a graphics driver refusing it, its part of
@@ -99,8 +101,8 @@ export function GameScreen() {
   if (!view) {
     return (
       <div className="page">
-        <p>{status === "closed" ? detail ?? "Disconnected." : "Connecting to the table…"}</p>
-        <a className="btn" href="#/play">Back to lobby</a>
+        <p>{status === "closed" ? "Disconnected." : "Connecting to the table…"}</p>
+        <a className="tt-btn" href="#/play">Back to Play</a>
       </div>
     );
   }
@@ -112,7 +114,7 @@ export function GameScreen() {
   const three = resolveRenderer(rendererPref) === "3d";
 
   return (
-    <div className="game-screen">
+    <div className={`game-screen${!three && others.length >= 3 ? " crowded" : ""}`}>
       <TopBar />
       {/* the turn dial is fixed bottom-right, but early in the tab order: it is the game's main control */}
       <TurnDial />
@@ -253,15 +255,22 @@ function useShortcuts() {
           if (targets.length && targets.every((cid) => splitZone(view.cards[cid]?.zone ?? "").zone !== "graveyard")) {
             // one ordinary card goes at once (Undo covers it, but not at a cEDH match); several cards or a commander ask first
             const cmdr = targets.some((cid) => { const c = view.cards[cid]; return isVisible(c) && !!c.commander_key; });
-            if ((targets.length > 1 || cmdr) && !window.confirm(graveyardConfirm(targets.length, !!view.game.settings.cedh))) break;
-            void moveCards(targets, "graveyard"); // each card goes to its owner's graveyard
+            const go = () => void moveCards(targets, "graveyard"); // each card goes to its owner's graveyard
+            if (targets.length > 1 || cmdr) void askConfirm(graveyardConfirm(targets.length, !!view.game.settings.cedh), { confirm: "Put into graveyard" }).then((ok) => ok && go());
+            else go();
           }
           break;
-        case "cancel":
-          s.clearSelection();
-          s.openBrowser(null);
-          if (view.my_views?.some((v) => v.kind === "look")) void send({ type: "end_view" });
+        case "cancel": {
+          const look = !!view.my_views?.some((v) => v.kind === "look");
+          const step = cancelStep({ selection: s.selection.length > 0, browser: !!s.browser, look, focus: !!s.focus, logOpen: s.logOpen });
+          if (step === "clear") {
+            s.clearSelection();
+            s.openBrowser(null);
+            if (look) void send({ type: "end_view" });
+          } else if (step === "leave-look" && !e.defaultPrevented) s.setLayout({ focus: null }); // (focus2d already stepped back a keyed Look)
+          else if (step === "close-log") s.setLayout({ logOpen: false });
           break;
+        }
         case "help":
           e.preventDefault(); // -- sweep B2 -- the "?" isn't typed into the help's search box too (it filtered the list down to itself)
           s.openDialog("help");
