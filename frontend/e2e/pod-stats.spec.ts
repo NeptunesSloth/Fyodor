@@ -13,6 +13,7 @@ test("four-player game: end game, record the winner, pod stats, correct the winn
   await expect(page.locator(".game-screen")).toBeVisible();
   await page.getByTestId("end-game").click();
   await expect(page.getByTestId("confirm-result")).toBeDisabled(); // a winner must be chosen
+  await expect(page.getByTestId("confirm-result")).toHaveText("Review result"); // it opens the summary; Record result saves
   await page.getByTestId("winner-p2").click(); // Mike
   await page.getByTestId("result-notes").fill("Mike killed everyone with 84 Goblins.");
   await page.getByTestId("confirm-result").click();

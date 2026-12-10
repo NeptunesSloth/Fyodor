@@ -89,7 +89,7 @@ export function EndGameDialog({ onClose }: { onClose: () => void }) {
         <>
           <button className="tt-btn" onClick={onClose}>Keep playing</button>
           <span className="spacer" />
-          <button className="tt-btn brass" data-testid="confirm-result" disabled={!draftValid(draft)} onClick={() => setConfirming(true)}>Confirm result</button>
+          <button className="tt-btn brass" data-testid="confirm-result" disabled={!draftValid(draft)} onClick={() => setConfirming(true)}>Review result</button>
         </>
       )
     }>
