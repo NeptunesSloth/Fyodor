@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { ALICE_DECK } from "./helpers";
 
 /** Close every table on the shared server (earlier specs leave theirs open). */
 async function closeAll(page: Page): Promise<void> {
@@ -63,4 +64,40 @@ test("the Play title stands where the Decks title stands", async ({ page }) => {
   await page.goto("/#/decks");
   const decks = await page.getByRole("heading", { level: 1, name: "Decks" }).boundingBox();
   expect(play!.x).toBe(decks!.x);
+});
+
+test("on a laptop four dealt seats and Add a seat sit above the rail, plates in line; Sandbox's deck has a worded Clear", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/#/play");
+  await closeAll(page);
+  const made = await page.request.post("/api/decks", { data: { text: ALICE_DECK, name: "Laptop seats" } });
+  expect(made.ok()).toBeTruthy();
+  await page.reload();
+  await page.getByTestId("decks-dealt").check();
+  const add = page.getByRole("button", { name: "Add a seat" });
+  await add.click();
+  await add.click();
+  await expect(page.locator(".pg-seats .pg-seat")).toHaveCount(4);
+  const addBox = (await add.boundingBox())!;
+  const railBox = (await page.locator(".pg-rail").boundingBox())!;
+  expect(addBox.y + addBox.height).toBeLessThanOrEqual(railBox.y);
+  const tops = await page.locator(".pg-seats .pg-seat .pg-art").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().top)));
+  expect(new Set(tops).size).toBe(1);
+
+  await page.getByTestId("format-sandbox").check();
+  await page.getByTestId("host-deck").click();
+  await page.getByRole("dialog").getByText("Laptop seats").first().click();
+  await expect(page.getByTestId("sandbox-seat").getByRole("button", { name: "Clear deck" })).toBeVisible();
+});
+
+test("your seat names the deck, not only its commander", async ({ page }) => {
+  const ids: string[] = [];
+  for (const name of ["Atraxa Counters", "Atraxa Superfriends"]) {
+    const r = await page.request.post("/api/decks", { data: { text: ALICE_DECK, name } });
+    expect(r.ok()).toBeTruthy();
+    ids.push(((await r.json()) as { id: string }).id);
+  }
+  await page.goto(`/#/play?deck=${ids[0]}`);
+  await page.getByTestId("decks-own").check();
+  await expect(page.getByLabel("Your seat")).toContainText("Atraxa Counters");
 });

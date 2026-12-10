@@ -91,3 +91,21 @@ test("a LAN night's host can still switch the table to Sandbox in Table settings
   await bringDeck(page, ALICE_DECK, "Superfriends");
   await expect(lobby).not.toContainText("deck check");
 });
+
+test("a Start that cannot be pressed looks it and says why; no decks links to the Decks page", async ({ page }) => {
+  await page.goto("/#/play");
+  await page.getByTestId("format-sandbox").check();
+  const start = page.getByTestId("create-game");
+  await expect(start).toBeDisabled();
+  // steel, not the brass plate (the brass gradient starts at rgb(240, 202, 126))
+  const look = await start.evaluate((el) => { const s = getComputedStyle(el); return { cursor: s.cursor, bg: s.backgroundImage }; });
+  expect(look.cursor).toBe("not-allowed");
+  expect(look.bg).not.toContain("rgb(240, 202, 126)");
+  await expect(page.locator(".pg-rail-note")).toContainText("Choose the deck to test first");
+
+  // an empty library: the Sandbox seat's note links out
+  await page.route("**/api/decks", (r) => (r.request().method() === "GET" ? r.fulfill({ json: [] }) : r.fallback()));
+  await page.reload();
+  await page.getByTestId("format-sandbox").check();
+  await expect(page.getByTestId("sandbox-seat").getByRole("link", { name: "import one on the Decks page" })).toHaveAttribute("href", "#/decks");
+});

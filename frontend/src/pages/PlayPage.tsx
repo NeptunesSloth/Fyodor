@@ -5,7 +5,7 @@
  * from before (everyone at this computer) still open and load from the shelf; new ones aren't offered.
  */
 import { activeProfile, usePrefs } from "../state/prefs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "../cards/CardFace";
 import { ColorPips } from "../components/ColorPips";
 import { Icon } from "../components/Icon";
@@ -343,6 +343,7 @@ function NewGame({ decks, preselect, inProgress }: { decks: DeckSummary[]; prese
   const free = seatsLeft(dummies.length, bots.length);
   const botsNeedFull = sandbox && bots.length > 0;
   const missingBotDeck = sandbox && bots.some((b) => !b.deck_id);
+  const startBlocked = sandbox && !hostDeck ? "Choose the deck to test first" : missingBotDeck ? "Choose a deck for each opponent first" : "";
 
   useEffect(() => {
     if (preselect) setPlayers((ps) => ps.map((p, i) => (i === 0 ? { ...p, deck_id: preselect } : p)));
@@ -513,7 +514,7 @@ function NewGame({ decks, preselect, inProgress }: { decks: DeckSummary[]; prese
                 </label>
               </div>
               <HostDeck deck={decks.find((d) => d.id === hostDeck)} canPick={decks.length > 0} onPick={() => setPickingHost(true)} onClear={() => setHostDeck(null)}
-                note={decks.length ? "Choose the deck you want to test." : "No decks yet: import one on the Decks page."} />
+                note={decks.length ? "Choose the deck you want to test." : <>No decks yet: <a href="#/decks">import one on the Decks page</a>.</>} />
             </li>
             {bots.map((b, i) => {
               const deck = decks.find((d) => d.id === b.deck_id);
@@ -650,7 +651,7 @@ function NewGame({ decks, preselect, inProgress }: { decks: DeckSummary[]; prese
                       <input type="color" value={p.color} onChange={(e) => update(i, { color: e.target.value })} aria-label={`Seat ${i + 1} colour`} />
                     </label>
                     <label className="pg-name-field">
-                      <span className="pg-name-label">{i === 0 ? "Your name" : "Joins with the room code"}</span>
+                      <span className="pg-name-label">{i === 0 ? "Your name" : "Joins by code"}</span>
                       <input className="pg-name" value={p.name} maxLength={40} placeholder={`Seat ${i + 1}`} onChange={(e) => update(i, { name: e.target.value })}
                         aria-label={i === 0 ? label : `${label}: player name`} data-testid={i === 0 ? "host-name" : undefined} />
                     </label>
@@ -749,12 +750,13 @@ function NewGame({ decks, preselect, inProgress }: { decks: DeckSummary[]; prese
             )}
           </div>
           <p className="pg-rail-note">
+            {startBlocked && <><b>{startBlocked}.</b>{" "}</>}
             <span id="pg-auto-hint">{sandbox ? <><b>Sandbox.</b> {SANDBOX_RAIL}</> : <><b>Automation {AUTOMATION_NAME[level]}.</b> {AUTOMATION_HINT[level]}</>}</span>{" "}
             {sandbox ? `Automation ${AUTOMATION_NAME[botsNeedFull ? "full" : level]}: ${AUTOMATION_HINT[botsNeedFull ? "full" : level]}${botsNeedFull ? " Your opponent plays through the rules engine." : ""}` : useLobby ? "The pod brings decks in the lobby; you start from there."
               : `The pod joins with the room code.${mulligan === "none" ? " With “None” everyone draws by hand." : ""}`}
           </p>
-          <button className="pg-start" disabled={busy || (sandbox && (!hostDeck || missingBotDeck))} onClick={() => void start()} data-testid="create-game"
-            title={sandbox && !hostDeck ? "Choose the deck to test first" : missingBotDeck ? "Choose a deck for each opponent first" : undefined}>
+          <button className="pg-start" disabled={busy || !!startBlocked} aria-busy={busy} onClick={() => void start()} data-testid="create-game"
+            title={startBlocked || undefined}>
             {busy ? "Setting up…" : sandbox ? "Start testing" : useLobby ? (inProgress ? "Open a new table" : "Open the table") : "Deal and start"}
           </button>
         </footer>
@@ -790,13 +792,14 @@ function YouDeck({ deck, canPick, onPick, onClear }: { deck: DeckSummary | undef
         <span className="pg-name-label">Your deck</span>
         {deck ? <b title={deckTitle(deck)}>{deckTitle(deck)}</b>
           : canPick ? <button className="tt-link" onClick={onPick}>Choose a deck</button> : <span className="pg-note">Bring one in the lobby</span>}
+        {deck && deckSubtitle(deck) && <span className="pg-deckname">{deckSubtitle(deck)}</span>}
         {deck && <span className="pg-you-deck-acts"><button className="tt-link" onClick={onPick}>Change</button><button className="tt-link" onClick={onClear}>Bring one in the lobby instead</button></span>}
       </span>
     </span>
   );
 }
 
-function HostDeck({ deck, canPick, onPick, onClear, note = "You host. Choose your deck here or in the lobby." }: { deck: DeckSummary | undefined; canPick: boolean; onPick: () => void; onClear: () => void; note?: string }) {
+function HostDeck({ deck, canPick, onPick, onClear, note = "You host. Choose your deck here or in the lobby." }: { deck: DeckSummary | undefined; canPick: boolean; onPick: () => void; onClear: () => void; note?: ReactNode }) {
   return (
     <>
       <button className={`pg-art ${deck ? "" : "no-deck"}`} onClick={onPick} disabled={!canPick} data-testid="host-deck"
@@ -822,9 +825,7 @@ function HostDeck({ deck, canPick, onPick, onClear, note = "You host. Choose you
       {canPick && deck && (
         <div className="pg-seat-foot">
           <button className="tt-btn" onClick={onPick}>Change deck</button>
-          <button className="tt-icon pg-remove" onClick={onClear} aria-label="Bring a deck in the lobby instead" title="Bring a deck in the lobby instead">
-            <Icon name="close" size={14} />
-          </button>
+          <button className="tt-link" onClick={onClear} aria-label="Clear deck">Clear</button>
         </div>
       )}
     </>

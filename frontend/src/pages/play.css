@@ -146,7 +146,7 @@ body.perf-low .pg-table::before { display: none; }
   display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 16px;
   --art-ratio: 1.385;
 }
-.pg-seats > .pg-seat { flex: 1 1 160px; max-width: 268px; }
+.pg-seats > .pg-seat { flex: 1 1 150px; max-width: 268px; }
 .pg-seats.pg-dealt { justify-content: flex-start; } /* on the form's grid, from its left edge */
 .pg-seats.pg-lobby { display: grid; grid-template-columns: minmax(200px, 268px) minmax(0, 1fr); align-items: stretch; }
 .pg-seats.pg-lobby > .pg-seat { max-width: none; }
@@ -242,7 +242,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 }
 
 /* an empty chair: add a player (or, for a LAN night, a seat) */
-.pg-add-wrap { display: flex; flex: 0 0 96px; min-height: 132px; }
+.pg-add-wrap { display: flex; flex: 0 1 72px; min-height: 132px; }
 .pg-add {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px 10px; text-align: center;
   border: 1px dashed color-mix(in srgb, var(--frame) 45%, transparent); border-radius: 6px; cursor: pointer;
@@ -298,7 +298,9 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 }
 .pg-start:hover:not(:disabled) { filter: brightness(1.07); }
 .pg-start:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35), 1px 2px 4px rgba(0, 0, 0, 0.5); }
-.pg-start:disabled { cursor: progress; filter: saturate(0.6) brightness(0.85); }
+/* can't be pressed yet: the steel look of a disabled brass button (the rail note says why); busy keeps the brass */
+.pg-start:disabled { cursor: not-allowed; filter: none; background: var(--hud-surface); border-color: var(--line-2); color: var(--text-dim); }
+.pg-start[aria-busy="true"] { cursor: progress; filter: saturate(0.6) brightness(0.85); background: var(--accent-grad); border-color: var(--frame-hi); color: var(--accent-ink); }
 
 /* a device that isn't the host: games start there */
 .pg-remote {
@@ -528,7 +530,8 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pg-you-deck-text .tt-link { font-size: 13.5px; text-align: left; }
 .pg-you-deck-acts { display: inline-flex; gap: 14px; }
-.pg-you-note { margin: 0 0 0 auto; max-width: 34ch; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.pg-you-deck-text .pg-deckname { max-width: 34ch; font-size: 13px; color: var(--text-dim); }
+.pg-you-note { flex-basis: 100%; margin: 0; max-width: none; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
 .pg-same { margin-left: auto; align-self: flex-start; }
 
 /* ---------------------------------------------------------------- Sandbox: your seat and the target dummies beside it */
