@@ -27,6 +27,8 @@ import { isVisible } from "../types/game";
 import { send } from "./actions";
 import { uniqueTokens } from "./bags";
 import { GameCardFace } from "./GameCardFace";
+import { concede } from "./rules/intents";
+import { concedeAndFlip } from "./TableFlip";
 
 export function GameDialogs({ me }: { me: string }) {
   const dialog = useGame((s) => s.dialog);
@@ -49,9 +51,28 @@ export function GameDialogs({ me }: { me: string }) {
       {dialog === "macro" && <MacroDialog cardId={arg} onClose={close} />}
       {dialog === "spawn" && <SpawnDialog onClose={close} />}
       {dialog === "token_math" && <TokenMathDialog onClose={close} />}
+      {dialog === "concede" && <ConcedeDialog onClose={close} />}
       {dialog === "settings" && <Modal title="Settings" onClose={close} wide><SettingsPanel /></Modal>}
       {inspect && <InspectDialog id={inspect} onClose={() => useGame.getState().setInspect(null)} />}
     </>
+  );
+}
+
+/** Concede (CR 104.3a), asked here rather than in the bar: a dialog inside the bar would sit under the table's other overlays. */
+function ConcedeDialog({ onClose }: { onClose: () => void }) {
+  const then = (act: () => unknown) => () => { onClose(); void act(); };
+  return (
+    <Modal title="Concede this game?" onClose={onClose} describedBy="concede-body"
+      footer={
+        <>
+          <button className="tt-btn" data-testid="concede-no" autoFocus onClick={onClose}>Keep playing</button>
+          {/* -- flip the table -- the same concession, with (╯°□°)╯︵ ┻━┻ for everyone */}
+          <button className="tt-btn" data-testid="concede-flip" title="Everyone sees your side flip" onClick={then(concedeAndFlip)}>Concede and flip the table ┻━┻</button>
+          <button className="tt-btn danger" data-testid="concede-yes" onClick={then(concede)}>Concede</button>
+        </>
+      }>
+      <p id="concede-body" data-testid="concede-confirm" style={{ margin: 0 }}>You leave the game; the others play on.</p>
+    </Modal>
   );
 }
 

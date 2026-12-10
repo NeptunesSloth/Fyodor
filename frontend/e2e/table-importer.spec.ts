@@ -25,7 +25,8 @@ test("card importer at the table: find a card, place a deck, restart without lea
   await page.goto(`/#/game/${gameId}`);
   const url = page.url();
 
-  // the importer opens from the top bar, over the table, not on another page, on its decks
+  // the importer opens from More, over the table, not on another page, on its decks
+  await page.getByTestId("table-menu").click();
   await page.getByTestId("open-importer").click();
   const panel = page.getByTestId("table-importer");
   await expect(panel).toBeVisible();

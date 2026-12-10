@@ -10,15 +10,12 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   background: linear-gradient(180deg, #16140f, #0b0a08); border-bottom: 1px solid color-mix(in srgb, var(--frame) 80%, transparent);
   box-shadow: 0 1px 0 var(--frame-inner), 0 6px 18px rgba(0, 0, 0, 0.5);
 }
-.game-top .brand {
-  width: 34px; height: 34px; display: inline-grid; place-items: center; flex: none; margin-right: 4px;
-  color: var(--text-dim); font-size: 18px; border-radius: 50%;
-}
-.game-top .brand:hover { background: rgba(255, 255, 255, 0.06); color: var(--accent-2); }
-/* a crowded bar (bots, their levels) squeezes the table's name first, then clips: the room code never runs under the next chip */
-.game-title { display: flex; align-items: center; gap: 12px; line-height: 1.15; min-width: 0; max-width: 360px; overflow: hidden; }
+.game-top .brand { height: 34px; flex: none; margin-right: 8px; padding: 0 8px; border-radius: 4px; }
+.game-top .brand:hover { background: rgba(255, 255, 255, 0.06); }
+/* a crowded bar shortens the table's name, never under 12 letters (its min-width is inline, TopBar.tsx); the room code never runs under the next chip */
+.game-title { display: flex; align-items: center; gap: 12px; line-height: 1.15; min-width: min-content; max-width: 360px; overflow: hidden; }
 .game-title b {
-  min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   font: 600 16px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6);
 }
 /* the room code beside the table's name: a small brass-lettered plate (its own styles: the lobby's room code is a button) */
@@ -35,15 +32,23 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
 .game-top .tt-split { margin: 0 6px; border-color: var(--line); border-radius: 4px; }
 .game-top .tt-split > .tt-btn + .tt-btn { border-left-color: var(--line); }
 /* hairlines between the groups: what the rules do | undo | this screen | the game's end */
-.game-top :is(.tt-split, [data-testid="open-importer"], [data-testid="end-game"]) { position: relative; }
-.game-top :is([data-testid="open-importer"], [data-testid="end-game"]) { margin-left: 9px; }
-.game-top :is([data-testid="open-importer"], [data-testid="end-game"])::before {
+.game-top :is(.tt-split, [data-testid="end-game"]) { position: relative; }
+.game-top [data-testid="end-game"] { margin-left: 9px; }
+.game-top [data-testid="end-game"]::before {
   content: ""; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 1px; background: var(--line-2); pointer-events: none;
 }
 .game-top [data-testid="end-game"] { color: var(--accent-2); }
 /* narrower screens: the table's name gives way first; then the responses setting (it stays in the Automation panel) */
 .game-top > :not(.game-title):not(.spacer) { flex-shrink: 0; }
 .game-top .tt-btn, .game-top .auto-pill { white-space: nowrap; }
+/* a laptop: the room plate shows the code alone (its tooltip names it) and the buttons pack closer, so the name keeps 12 letters */
+@media (max-width: 1366px) {
+  .game-top .room-word { display: none; }
+  .game-top :is(.tt-btn, .auto-pill) { padding: 0 8px; }
+  .game-top .game-title { gap: 8px; }
+  /* the Sandbox tag keeps its hand and chevron; the word stays for screen readers and the tooltip says it */
+  .game-top .format-pill-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+}
 @media (max-width: 1180px) {
   .game-top .auto-pill[data-testid="resp-mode"] { display: none; }
   .game-top .seat-switch { font-size: 0; gap: 0; } /* "View" still names the select for assistive tech */
@@ -54,7 +59,6 @@ body.dragging, body.dragging * { cursor: grabbing !important; user-select: none;
   .game-top:has(.bot-levels + .bot-levels) .auto-pill[data-testid="resp-mode"] { display: none; }
   .game-top:has(.bot-levels + .bot-levels) .tt-btn { padding: 0 8px; } /* (and room for the result chip once it's over) */
 }
-.game-top .auto-hud .tt-btn[data-testid="concede-yes"] { color: #ffb4ad; }
 .daynight.day { color: #f5d77a; }
 .daynight.night { color: #9fb7ff; }
 

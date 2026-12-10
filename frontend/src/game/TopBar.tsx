@@ -1,34 +1,25 @@
-import { viewsMenu } from "./bookmarks";
 import { usePrefs } from "../state/prefs";
-import { boardLayoutItem, cleanupMenu, selectMenu, tidyMyLands } from "./selection";
-import { openMenu, type MenuItem } from "../components/ContextMenu";
-import { toast } from "../components/Toasts";
+import { openMenu } from "../components/ContextMenu";
+import { barHasEndGame, tableMenu } from "./topBarMenu";
 import { api } from "../services/api";
 import { seatToken } from "../services/games";
-import type { GameView } from "../types/game";
-import { openImporter } from "./TableImporter";
 import { useIsHost } from "./HostTools";
 import { fetchHistory, historyText } from "./HistoryDialog";
 import { useGame } from "../state/gameStore";
 import { OMNISCIENT, SPECTATOR } from "../types/game";
-import { send } from "./actions";
-import { resolveRenderer } from "../table3d/renderer";
 import { UNDO_POLICIES, undoActor, undoMode, undoRefusal } from "./undoPolicy";
 import { AutomationHud } from "./rules/RulesHud";
 import { BotSpeed } from "./BotSpeed";
 import { BoardPressure } from "./TokenMathDialog";
 import { COMBAT_FILTERS, cycleCombatFilter, type CombatFilter } from "./combatFilter";
+import { send } from "./actions";
 import { keyLabel } from "./hotkeys";
-import { dummyMenu } from "./targetDummy";
 import { Icon } from "../components/Icon";
 import { toastError } from "../components/Toasts";
 import { TurnRecap } from "./TurnRecap";
 import { SharedChip } from "./InternetInvite";
 import { useTunnelState } from "../services/share";
 import { CedhChip } from "./CedhChip";
-
-/** -- cEDH match -- why a menu item that would put an earlier state on the table is off (the server refuses it too). */
-const CEDH_MENU_HINT = "no take-backs (cEDH)";
 
 export function TopBar() {
   const tunnel = useTunnelState(); // (the LAN room code is no use to a friend on the invite link)
@@ -40,6 +31,7 @@ export function TopBar() {
   const filter = usePrefs((s) => s.combatFilter);
   const keymap = usePrefs((s) => s.keymap);
   if (!view) return null;
+  const teach = new URLSearchParams(location.hash.split("?")[1]).get("from") === "teach"; // a "Try it" table from Teach Fyodor
   const local = view.game.mode === "local";
   const dayNight = view.table.day_night;
   // -- undo policy (gap 3) -- the host's undo setting: dim what this player may not take back, and say why
@@ -54,10 +46,14 @@ export function TopBar() {
   const what = view.game.undo_label ? `Undo: ${view.game.undo_label}` : "Undo"; // -- clearer undo -- names what it takes back
   return (
     <header className="game-top">
-      <a className="brand" href="#/play" title="Back to lobby">←</a>
+      {teach ? (
+        <a className="brand back-link" href="#/teach" aria-label="Back to Teach Fyodor" title="Back to Teach Fyodor">← <span className="bl-word">Teach Fyodor</span></a>
+      ) : (
+        <a className="brand back-link" href="#/play" aria-label="Back to Play" title="Back to Play">← <span className="bl-word">Play</span></a>
+      )}
       <div className="game-title">
-        <b title={view.game.name}>{view.game.name}</b>{/* (-- sweep B -- a crowded bar shortens it: the whole name on hover) */}
-        {view.game.mode === "lan" && view.game.code && tunnel === false && <span className="room-code" title="Room code for other players">Room {view.game.code}</span>}
+        <b title={view.game.name} style={{ minWidth: `min(12ch, ${view.game.name.length}ch)` }}>{view.game.name}</b>{/* (-- sweep B -- a crowded bar shortens it: the whole name on hover) */}
+        {view.game.mode === "lan" && view.game.code && tunnel === false && <span className="room-code" title="Room code for other players"><span className="room-word">Room </span>{view.game.code}</span>}
         {view.game.shared && <SharedChip />}
         {view.game.settings.cedh && <CedhChip />}
         {status !== "open" && <span className={`status ${status}`}>{status === "reconnecting" ? "Reconnecting…" : status}</span>}
@@ -77,7 +73,7 @@ export function TopBar() {
           <Icon name={dayNight === "day" ? "sun" : "moon"} size={14} /> {dayNight === "day" ? "Day" : "Night"}
         </button>
       )}
-      <CombatFilterButton filter={filter} hotkey={keyLabel("combat_filter", keymap)} />
+      {filter !== "off" && <CombatFilterButton filter={filter} hotkey={keyLabel("combat_filter", keymap)} />}{/* (off: More, Combat filter, or its key) */}
       <span className="tt-split" role="group" aria-label="Undo and redo">
         <button className="tt-btn ghost" disabled={!view.game.can_undo} aria-disabled={undoWhy ? true : undefined} data-testid="undo"
           aria-label={asks ? `Ask to undo${view.game.undo_label ? `: ${view.game.undo_label}` : ""}` : what}
@@ -111,13 +107,10 @@ export function TopBar() {
           </select>
         </label>
       )}
-      {view.viewer !== "__spectator__" && (
-        <button className="tt-btn ghost" onClick={openImporter} data-testid="open-importer" title="Card importer: find a card, place a saved or pasted deck, reset or restart">Importer</button>
-      )}
       <button className="tt-btn ghost" onClick={() => openDialog("help")} title="How to play, controls and shortcuts (?)">Help</button>
-      <button className="tt-btn ghost" data-testid="table-menu" aria-label="More" title="Save, load, tools and settings" onClick={(e) => openMenu(e, tableMenu(isHost), "Table")}>More</button>
+      <button className="tt-btn ghost" data-testid="table-menu" aria-label="More" title="Save, load, tools and settings" onClick={(e) => openMenu({ below: e.currentTarget, detail: e.detail }, tableMenu(isHost))}>More</button>
       {/* kept apart from Undo: ending the game is not a slip of the hand */}
-      {(isHost || (view.game.mode === "lan" && view.viewer in view.game.seats)) && !view.game.practice && (
+      {barHasEndGame(view, isHost) && (
         <button className="tt-btn ghost" data-testid="end-game" onClick={() => openDialog("endgame")} title={isHost ? "Record who won" : "Propose ending the game"}>
           {view.game.result_id ? "Result ✓" : "End game"}
         </button>
@@ -138,13 +131,6 @@ function CombatFilterButton({ filter, hotkey }: { filter: CombatFilter; hotkey: 
   );
 }
 
-function combatFilterItem(filter: CombatFilter): MenuItem {
-  return {
-    label: "Combat filter",
-    submenu: COMBAT_FILTERS.map((f) => ({ label: `${f.id === filter ? "✓ " : ""}${f.label}`, onClick: () => usePrefs.getState().set({ combatFilter: f.id }) })),
-  };
-}
-
 /** The last few actions, newest first; picking one undoes everything back to and including it, at once (the server's undo back to here:
  * the table's undo setting decides for each of them, and a refusal says why). */
 async function recentMenu(e: React.MouseEvent) {
@@ -163,87 +149,4 @@ async function recentMenu(e: React.MouseEvent) {
       return api.post(`/games/${v.game.id}/history/${it.position - 1}/undo`, { as }, t ? { "X-Seat-Token": t } : {}).then(() => undefined, toastError);
     },
   })) : [{ label: "Nothing to undo", disabled: true }], "Undo back to…");
-}
-
-function tableMenu(isHost: boolean): MenuItem[] {
-  const s = useGame.getState();
-  const prefs = usePrefs.getState();
-  const is3d = resolveRenderer(prefs.renderer) === "3d";
-  const cedh = !!s.view?.game.settings.cedh;
-  return [
-    ...(resolveRenderer("3d") === "3d" ? [{ label: is3d ? "Switch to the 2D table" : "Switch to the 3D table", onClick: () => prefs.set({ renderer: is3d ? "2d" : "3d" }) }] : []),
-    { label: prefs.hud === "full" ? "Hide counters & tools" : "Show counters & tools", hint: "H", onClick: () => prefs.set({ hud: prefs.hud === "full" ? "minimal" : "full" }) },
-    { label: "Rules automation…", onClick: () => window.dispatchEvent(new Event("fyodor:automation")) },
-    "separator",
-    { label: "Save game…", ...(cedh ? { disabled: true, hint: CEDH_MENU_HINT } : {}), onClick: () => s.openDialog("save") },
-    { label: "Snapshots & history…", onClick: () => s.openDialog("history") },
-    { label: "Appearance…", hint: "sleeves & playmat", onClick: () => s.openDialog("appearance") },
-    { label: "Settings…", hint: "profile, sound, keys", onClick: () => s.openDialog("settings") },
-    {
-      label: "Day / night",
-      submenu: [
-        { label: "Day", onClick: () => void send({ type: "set_day_night", value: "day" }) },
-        { label: "Night", onClick: () => void send({ type: "set_day_night", value: "night" }) },
-        { label: "Neither", onClick: () => void send({ type: "set_day_night", value: null }) },
-      ],
-    },
-    soloMenu(isHost),
-    viewsMenu(),
-    boardLayoutItem(),
-    combatFilterItem(prefs.combatFilter),
-    { label: "Tidy my lands", hint: "pile identical lands by your edge", onClick: tidyMyLands },
-    selectMenu(),
-    cleanupMenu(),
-    { label: prefs.showTokenSources ? "Hide token sources" : "Show token sources", onClick: () => prefs.set({ showTokenSources: !prefs.showTokenSources }) },
-    "separator",
-    { label: "Resync my view", hint: "Fetch a fresh copy of the table from the host", onClick: () => s.conn?.resync() },
-    { label: "Verify sync", hint: "Debug: compare this screen with the host's state", onClick: () => void verifySync() },
-    ...(isHost
-      ? ([
-          "separator",
-          { label: s.view?.game.result_id ? "Game result…" : "End game…", onClick: () => s.openDialog("endgame") },
-          { label: "Host tools…", onClick: () => s.openDialog("host") },
-        ] as MenuItem[])
-      : []),
-    "separator",
-    { label: "Pod stats", onClick: () => window.open("#/stats", "_blank") },
-  ];
-}
-
-/** Debug: compare the reconciled local view with a fresh one from the server; resync if they differ. */
-async function verifySync(): Promise<void> {
-  const s = useGame.getState();
-  const local = s.view;
-  if (!local) return;
-  const token = seatToken(local.game.id);
-  const q = local.game.mode === "local" ? `?viewer=${encodeURIComponent(local.viewer === "__omniscient__" ? "all" : local.viewer)}` : "";
-  const fresh = await api.get<GameView>(`/games/${local.game.id}/view${q}`, token ? { "X-Seat-Token": token } : {});
-  const strip = (v: GameView) => JSON.stringify({ ...v, log: v.log.length, game: { ...v.game, revision: 0, seats: 0 } });
-  if (strip(fresh) === strip(useGame.getState().view ?? local)) toast(`In sync (revision ${fresh.game.revision ?? "?"})`);
-  else {
-    toast("This screen was out of date — resynced", "error");
-    s.conn?.resync();
-  }
-}
-
-function soloMenu(isHost: boolean): MenuItem {
-  const s = useGame.getState();
-  const allowed = !!s.view?.game.settings.allow_test_objects;
-  const cedh = !!s.view?.game.settings.cedh;
-  return {
-    label: "Solo tools",
-    submenu: [
-      { label: "Spawn a card…", disabled: !allowed, hint: allowed ? "test object" : "off at this table", onClick: () => s.openDialog("spawn") },
-      { label: "Reset my deck…", onClick: () => { if (window.confirm("Gather your cards back into your deck, remove your tokens, copies and test objects, reset life and shuffle?")) void send({ type: "reset_deck", draw: 7 }); } },
-      { label: "New opening hand", onClick: () => void send({ type: "mulligan" }) },
-      ...dummyMenu(s.view, isHost, send), // -- target dummy -- add it / reset it (host)
-      ...(isHost
-        ? ([
-            "separator",
-            { label: "Restart game…", ...(cedh ? { disabled: true, hint: CEDH_MENU_HINT } : {}), onClick: () => { if (window.confirm("Reset every deck and go back to turn 1?")) void send({ type: "restart_game", draw: 7 }); } },
-            { label: allowed ? "Disallow test cards" : "Allow test cards", onClick: () => void send({ type: "configure", allow_test_objects: !allowed }) },
-          ] as MenuItem[])
-        : []),
-    ],
-  };
 }

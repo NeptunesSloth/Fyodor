@@ -6,11 +6,12 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openMenu } from "../../components/ContextMenu";
+import { useDismiss } from "../../components/dismiss";
 import { NudgeButton } from "../Signals";
 import { perspective, playerName, useGame } from "../../state/gameStore";
 import { isVisible, PHASE_LABEL, PHASES, SPECTATOR, type PhaseName, type DecisionOptionView, type DecisionView, type GameView } from "../../types/game";
 import { autocomplete, imageUrl } from "../../services/cards";
-import { isLand, canConcede, choose, chooseName, concede, delveCard, next, passOrResolve, passPriority, payWith, RESPONSE_CYCLE, send, setPrefs, submitCounts, tapForMana, useCountPrompt, useXPrompt, submitNumericPrompt } from "./intents";
+import { isLand, choose, chooseName, delveCard, next, passOrResolve, passPriority, payWith, RESPONSE_CYCLE, send, setPrefs, submitCounts, tapForMana, useCountPrompt, useXPrompt, submitNumericPrompt } from "./intents";
 import { GameCardFace } from "../GameCardFace";
 import { ChainRow, chainEntries, useChainRows } from "../StackChain";
 import { ManaText } from "../../cards/ManaText";
@@ -45,7 +46,6 @@ import { SANDBOX_HINT, isSandbox } from "../tableFormat";
 import { useHoverCard } from "../hoverCard";
 import { PlayerInitial } from "../PlayerInitial";
 import { ResponseCallButton, ResponseShout } from "../ResponseCall";
-import { concedeAndFlip } from "../TableFlip";
 import { resolveTitle, resolveVerb } from "./resolveRun";
 
 function useRules() {
@@ -61,7 +61,8 @@ function useRules() {
 export function AutomationHud() {
   const ctx = useRules();
   const [open, setOpen] = useState(false);
-  const [conceding, setConceding] = useState(false);
+  const hud = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), hud); // (the whole HUD: its pills toggle the panel themselves)
   useEffect(() => {
     const on = () => setOpen(true);
     window.addEventListener("fyodor:automation", on);
@@ -70,13 +71,13 @@ export function AutomationHud() {
   // automation off: nothing on screen (More → Rules automation…), except at a Sandbox table, which says what it is
   const sandbox = !!ctx && isSandbox(ctx.view.game.format);
   if (!ctx || (!ctx.rules && !open && !sandbox)) return null;
-  const { view, rules, seated, me } = ctx;
+  const { view, rules, seated } = ctx;
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const level = rules ? (rules.paused ? "Paused" : cap(rules.automation)) : "Off";
   const custom = rules?.preset === "custom" ? "*" : "";
   const prefs = rules?.prefs;
   return (
-    <div className="auto-hud" data-testid="automation-hud">
+    <div className="auto-hud" data-testid="automation-hud" ref={hud}>
       {sandbox && (
         <button className="auto-pill format-pill" data-testid="table-format" aria-expanded={open} aria-haspopup="dialog"
           title={`${SANDBOX_HINT} Click for the rules automation settings.`} onClick={() => setOpen(!open)}>
@@ -110,20 +111,6 @@ export function AutomationHud() {
           Pay 1 life: add <ManaText text="{C}" />
         </button>
       )}
-      {canConcede(view, me) && (conceding ? (
-        <span className="auto-pill" data-testid="concede-confirm">
-          Concede the game?{" "}
-          <button className="tt-btn ghost" data-testid="concede-yes" onClick={() => { setConceding(false); void concede(); }}>Concede</button>
-          {/* -- flip the table -- the same concession, with (╯°□°)╯︵ ┻━┻ for everyone */}
-          <button className="tt-btn ghost concede-flip" data-testid="concede-flip" title="Concede and flip the table: everyone sees your side flip"
-            onClick={() => { setConceding(false); void concedeAndFlip(); }}>Concede and flip the table ┻━┻</button>
-          <button className="tt-btn ghost" data-testid="concede-no" onClick={() => setConceding(false)}>Keep playing</button>
-        </span>
-      ) : (
-        <button className="auto-pill" data-testid="concede" title="Concede the game (any time: CR 104.3a)" onClick={() => setConceding(true)}>
-          Concede
-        </button>
-      ))}
       {open && <div className={sandbox ? "auto-settings-anchor from-left" : "auto-settings-anchor"}><AutomationSettings onClose={() => setOpen(false)} /></div>}
       {!!rules?.attacking_bands?.length && (
         <details className="auto-pill" data-testid="attacking-bands">
@@ -174,7 +161,7 @@ export function AutomationSettings({ onClose }: { onClose: () => void }) {
       {rules && prefs && seated && (
         <>
           <span className="frame-title">Responses</span>
-          <div className="segmented blue">
+          <div className="segmented">
             {RESPONSE_CYCLE.map((m) => (
               <button key={m} className={prefs.response === m ? "on" : ""} onClick={() => void setPrefs({ response: m })}>{m[0]!.toUpperCase() + m.slice(1)}</button>
             ))}

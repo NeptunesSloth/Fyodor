@@ -35,8 +35,6 @@
 .auto-pill.on[data-testid="auto-level"]::before { background: var(--frame-hi); box-shadow: 0 0 0 2px color-mix(in srgb, var(--frame-hi) 22%, transparent); }
 .auto-pill[data-testid="concede"] { color: var(--text-faint); }
 .auto-pill[data-testid="concede"]:hover { color: #ffb4ad; }
-.auto-pill[data-testid="concede-confirm"] { cursor: default; gap: 4px; padding-right: 2px; color: #ffcfc9; border-color: #6b302c; background: rgba(58, 31, 29, 0.6); }
-.auto-pill[data-testid="concede-confirm"] .tt-btn { min-height: 24px; padding: 0 8px; font-size: 12px; }
 .auto-pill[data-testid="concede-yes"], .auto-pill [data-testid="concede-yes"] { color: #ffb4ad; }
 .auto-pill.winner { color: var(--accent-ink); background: var(--accent-grad); border-color: var(--frame-hi); cursor: default; font-weight: 650; }
 details.auto-pill { height: auto; min-height: 30px; }
