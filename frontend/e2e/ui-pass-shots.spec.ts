@@ -141,6 +141,7 @@ test("Teach: a chip's number editor opens above the next row, even with the poin
   await page.addInitScript(() => { localStorage.setItem("fyodor.welcomeDone", "1"); localStorage.setItem("fyodor.tips.seen", JSON.stringify(["off"])); });
   await page.goto("/#/teach");
   await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.locator("#t-cat-do").click(); // (one category open at a time)
   await page.getByRole("button", { name: /^Draw/ }).first().click();
   await page.getByRole("button", { name: /^Draw/ }).first().click();
   const rows = page.locator(".t-row:not(.is-hat)");

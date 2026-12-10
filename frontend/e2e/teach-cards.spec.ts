@@ -14,6 +14,7 @@ async function teachMill(page: Page, name: string) {
   await page.goto("/#/teach");
   await page.getByTestId("teach-name").fill(name);
   await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.locator("#t-cat-do").click(); // (one category open at a time)
   await page.getByRole("button", { name: "Mill cards", exact: true }).click();
   await expect(page.getByTestId("teach-verdict")).toHaveText(/Fyodor understands/, { timeout: 20_000 });
 }
@@ -95,13 +96,16 @@ test("the ability you are building survives Try it, a kind switch, and only Star
 
 test("Teach's guidance fits the mode and never shows a field name", async ({ page }) => {
   await page.goto("/#/teach");
+  await page.locator("#t-cat-do").click(); // (one category open at a time)
   await page.getByRole("button", { name: "Draw cards", exact: true }).click({ force: true }); // (aria-disabled: nowhere to put it yet)
   await expect(page.locator(".toast")).toContainText("Start with a When piece");
   await page.getByTestId("teach-kind-action").click();
   await expect(page.locator(".t-read .t-hint")).not.toContainText("When piece");
   await page.getByRole("button", { name: "A keyword", exact: true }).click();
   await page.getByTestId("teach-name").fill("Surge");
+  await page.locator("#t-cat-when").click();
   await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.locator("#t-cat-do").click();
   await page.getByRole("button", { name: "Mill cards", exact: true }).click();
   await expect(page.getByTestId("teach-verdict")).toHaveText(/already knows/, { timeout: 20_000 });
   await expect(page.getByTestId("teach-verdict")).not.toHaveText(/^name:/);
@@ -110,6 +114,7 @@ test("Teach's guidance fits the mode and never shows a field name", async ({ pag
 test("Escape closes a number chip's editor even at its minimum", async ({ page }) => {
   await page.goto("/#/teach");
   await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.locator("#t-cat-do").click(); // (one category open at a time)
   await page.getByRole("button", { name: "Draw cards", exact: true }).click();
   await pieces(page).filter({ hasText: /draw/i }).locator(".t-chip").first().click();
   await expect(page.locator(".t-pop")).toBeVisible();
@@ -139,4 +144,33 @@ test("a guest is told up front that only the host can teach", async ({ browser }
   await expect(page.getByTestId("teach-host-only")).toHaveText(HOST_ONLY_NOTE);
   await expect(page.getByTestId("teach-try")).toHaveAttribute("title", HOST_ONLY_NOTE);
   await guest.context.close();
+});
+
+test("Teach follows the house rules: no tracked capitals, one button family, the brass switch, no hover lift", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await teachMill(page, "Brine");
+  await expect(page.getByTestId("teach-save")).toHaveClass(/\btt-btn\b.*\bbrass\b|\bbrass\b.*\btt-btn\b/);
+  const caps = await page.locator(".teach-page *").evaluateAll((els) => els.filter((e) => getComputedStyle(e).textTransform === "uppercase").length);
+  expect(caps).toBe(0);
+  await page.getByTestId("teach-save").click();
+  const row = page.locator(".t-rows li", { hasText: "Brine" });
+  await expect(row.locator(".st-switch input[role=switch]")).toHaveCount(1);
+  await expect(row.locator(".btn")).toHaveCount(0);
+  const pill = page.locator(".t-palette .t-pill").first();
+  await pill.hover();
+  await expect(pill).toHaveCSS("transform", "none");
+});
+
+test("the Commands palette opens one category at a time and fits the window", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/#/teach");
+  const open = page.locator(".t-cathead[aria-expanded=true]");
+  await expect(open).toHaveCount(1);
+  await expect(open).toHaveId("t-cat-when");
+  await page.locator("#t-cat-do").click();
+  await expect(open).toHaveCount(1);
+  await expect(open).toHaveId("t-cat-do");
+  // stuck under the 52px top bar at 12px, the whole column is on screen
+  const height = await page.locator(".t-palette").evaluate((el) => el.getBoundingClientRect().height);
+  expect(height).toBeLessThanOrEqual(768 - 52 - 24);
 });

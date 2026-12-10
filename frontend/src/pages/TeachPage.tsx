@@ -1,7 +1,7 @@
 /**
  * -- Teach Fyodor -- teaching the engine a new mechanic (a keyword like "Plunge N", a keyword action like "dive" — "it dives") or one
  * card's line it still plays by hand, by snapping pieces together like a children's coding app (docs/TEACH_FYODOR.md). Left: the
- * script workspace; right: the COMMANDS palette; top: the title, the big ▶ Try it, help, and the taught things as avatars to switch
+ * script workspace; right: the Commands palette; top: the title, the big ▶ Try it, help, and the taught things as avatars to switch
  * between. Under the workspace: what Fyodor reads the pieces as, in plain words, checked live by the engine itself. Everything saved
  * is data, never code.
  */
@@ -371,12 +371,12 @@ export function TeachPage() {
                           <li key={i} className={`${l.manual ? "manual" : "auto"} ${l.taught_id ? "taught" : ""} ${chosen ? "on" : ""}`}>
                             <span className="t-dot" aria-hidden />
                             <span className="t-linetext">{l.text}</span>
-                            {l.taught_id ? <button type="button" className="btn small" onClick={() => teachLine(l.text, l.type_line)}>Edit what you taught</button>
+                            {l.taught_id ? <button type="button" className="tt-btn ghost" onClick={() => teachLine(l.text, l.type_line)}>Edit what you taught</button>
                               : l.manual ? (
                                 <span className="t-lineacts">
-                                  {l.keyword && <button type="button" className="btn small" onClick={() => teachKeyword(l.keyword!.name, l.keyword!.param)}>Teach “{l.keyword.name}” as a keyword</button>}
-                                  {l.action && <button type="button" className="btn small" onClick={() => teachKeyword(l.action!.name, l.action!.param, "action")}>Teach “{l.action.name}” as an action</button>}
-                                  <button type="button" className="btn small primary" onClick={() => teachLine(l.text, l.type_line)}>Teach this line</button>
+                                  {l.keyword && <button type="button" className="tt-btn ghost" onClick={() => teachKeyword(l.keyword!.name, l.keyword!.param)}>Teach “{l.keyword.name}” as a keyword</button>}
+                                  {l.action && <button type="button" className="tt-btn ghost" onClick={() => teachKeyword(l.action!.name, l.action!.param, "action")}>Teach “{l.action.name}” as an action</button>}
+                                  <button type="button" className="tt-btn" onClick={() => teachLine(l.text, l.type_line)}>Teach this line</button>
                                 </span>
                               ) : <span className="t-auto">Fyodor plays this</span>}
                           </li>
@@ -425,9 +425,9 @@ export function TeachPage() {
               </>
             ) : <p className="t-hint">{script.kind === "action" ? <>Snap <b>Do</b> pieces in; an action has no When.</> : <>Snap a <b>When</b> piece on top, then <b>Do</b> pieces under it.</>} Drag from the Commands, or click a command to add it; arrows move a row, Delete removes it.</p>}
             <div className="t-actions">
-              <button type="button" className="btn primary" onClick={save} disabled={!ready || busy !== null} data-testid="teach-save"
+              <button type="button" className="tt-btn brass" onClick={save} disabled={!ready || busy !== null} data-testid="teach-save"
                 title={host === false ? HOST_ONLY_NOTE : undefined}>{editing ? "Save changes" : "Teach it"}</button>
-              {editing && <button type="button" className="btn" onClick={() => fresh(script.kind)}>Start another</button>}
+              {editing && <button type="button" className="tt-btn" onClick={() => fresh(script.kind)}>Start another</button>}
             </div>
             {host === false && <p className="t-hint" data-testid="teach-host-only">{HOST_ONLY_NOTE}</p>}
           </section>
@@ -440,8 +440,8 @@ export function TeachPage() {
         <header>
           <h2>Taught so far</h2>
           <div className="t-libacts">
-            <a className="btn small" href={exportUrl()} download aria-disabled={!rows.length}>Export all</a>
-            <button type="button" className="btn small" onClick={() => fileInput.current?.click()}>Import a file…</button>
+            <a className="tt-btn ghost" href={exportUrl()} download aria-disabled={!rows.length}>Export all</a>
+            <button type="button" className="tt-btn ghost" onClick={() => fileInput.current?.click()}>Import a file…</button>
             <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ""; }} />
           </div>
         </header>
@@ -453,13 +453,13 @@ export function TeachPage() {
                 <span className="t-rowname">{r.name}{r.kind === "card" && r.line ? <small> — {r.line}</small> : null}</span>
                 <span className="t-rowlines">{r.lines.join(" ")}</span>
                 <span className="t-rowacts">
-                  <label className="t-switch" title={r.enabled ? "On: new games use it" : "Off: new games ignore it"}>
+                  <span className="st-switch" title={r.enabled ? "On: new games use it" : "Off: new games ignore it"}>
                     <input type="checkbox" role="switch" checked={r.enabled} onChange={(e) => enableTaught(r.id, e.target.checked).then(refresh, toastError)} aria-label={`${r.name} on`} />
                     <i aria-hidden />
-                  </label>
-                  <button type="button" className="btn small" onClick={() => load(r)}>Edit</button>
-                  <a className="btn small" href={exportUrl([r.id])} download>Export</a>
-                  <button type="button" className="btn small danger" onClick={async () => { if (await askConfirm(`Forget ${r.name}?`, { body: "Games in progress keep it.", confirm: "Forget", danger: true })) deleteTaught(r.id).then(() => { if (editing === r.id) fresh(); return refresh(); }, toastError); }}>Delete</button>
+                  </span>
+                  <button type="button" className="tt-btn ghost" onClick={() => load(r)}>Edit</button>
+                  <a className="tt-btn ghost" href={exportUrl([r.id])} download>Export</a>
+                  <button type="button" className="tt-btn ghost t-danger" onClick={async () => { if (await askConfirm(`Forget ${r.name}?`, { body: "Games in progress keep it.", confirm: "Forget", danger: true })) deleteTaught(r.id).then(() => { if (editing === r.id) fresh(); return refresh(); }, toastError); }}>Delete</button>
                 </span>
               </li>
             ))}
