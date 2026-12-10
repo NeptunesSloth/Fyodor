@@ -238,6 +238,7 @@ body.perf-low .dk-empty::before { display: none; }
 .de-check.ok { color: var(--ok); }
 .de-check.warning { color: var(--warn); }
 .de-check.error { color: #f08a82; }
+.de-check.stale { color: var(--text-dim); }
 .de-check-mark {
   width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%;
   font: 800 11px/1 var(--font-ui); color: #14100a; background: var(--text-dim);
@@ -316,6 +317,8 @@ body.perf-low .dk-empty::before { display: none; }
 .de-q { min-width: 24px; text-align: center; font-size: 13px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .de-q.many { color: var(--accent-2); font-weight: 650; }
 .de-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--room-bone); }
+button.de-name { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.de-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .de-row.unresolved .de-name { color: var(--warn); text-decoration: underline wavy #8a6a2a; text-underline-offset: 3px; }
 .de-cats { display: inline-flex; gap: 3px; flex: none; max-width: 40%; overflow: hidden; cursor: pointer; }
 .de-cat { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--text-dim); font-size: 10.5px; white-space: nowrap; }
@@ -405,6 +408,9 @@ body.perf-low .dk-empty::before { display: none; }
 .de-warnings .error .de-wmark { background: var(--danger); color: #fff; }
 .de-warnings .info .de-wmark { background: var(--line-2); color: var(--room-bone); font: italic 700 11.5px/1 Georgia, serif; }
 .de-warnings .info { color: var(--room-bone-dim); }
+.de-warnings .tt-link { font: inherit; color: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.de-fix { min-height: 320px; display: flex; flex-direction: column; gap: 12px; }
+.de-fix p { margin: 0; }
 
 .de-progress { position: relative; height: 22px; margin-bottom: 8px; border-radius: 3px; overflow: hidden; background: #08090a; border: 1px solid var(--line-2); }
 .de-progress > div { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #e2b96b, #b2843e); transition: width 0.3s var(--ease-out); }
