@@ -160,7 +160,7 @@ export function GameScreen() {
       <SelectionBar />
       <CardPreview skipHand={three} />
       <GameDialogs me={me} />
-      <MulliganOverlay />
+      <MulliganOverlay key={view.game.night?.number ?? 0} /* each game of the night opens on the panel */ />
       <ResponseBar />
       <UndoRequestBar />
       <RulesStack />

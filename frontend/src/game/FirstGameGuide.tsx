@@ -6,6 +6,7 @@
  */
 import { useEffect, useState } from "react";
 import { useGame } from "../state/gameStore";
+import { SPECTATOR } from "../types/game";
 import { isSandbox } from "./tableFormat";
 
 const KEY = "fyodor.firstGameGuide";
@@ -33,7 +34,8 @@ type Box = { left: number; top: number; width: number; height: number };
 
 export function FirstGameGuide({ me }: { me: string }) {
   const sandbox = useGame((s) => isSandbox(s.view?.game.format));
-  const seated = useGame((s) => !!s.view?.players.some((p) => p.id === me));
+  const seated = useGame((s) => s.view?.viewer !== SPECTATOR && !!s.view?.players.some((p) => p.id === me)); // (a watcher's "me" is the seat they watch)
+  const deciding = useGame((s) => !!s.view?.pregame && !s.view.pregame.finished); // the offer comes after the opening hand is kept
   const [step, setStep] = useState(() => (seen() ? -2 : -1)); // -2: off, -1: the offer, 0..: a step
   const [box, setBox] = useState<Box | null>(null);
   useEffect(() => {
@@ -63,12 +65,12 @@ export function FirstGameGuide({ me }: { me: string }) {
     return () => { window.clearInterval(t); window.removeEventListener("resize", measure); };
   }, [target]);
   useEffect(() => {
-    if (step < -1) return;
+    if (step < -1 || !sandbox || !seated || deciding) return; // (not offered yet: Escape is someone else's)
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { markSeen(); setStep(-2); } };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [step]);
-  if (step < -1 || !sandbox || !seated) return null;
+  }, [step, sandbox, seated, deciding]);
+  if (step < -1 || !sandbox || !seated || deciding) return null;
   const close = () => { markSeen(); setStep(-2); };
   if (step === -1) {
     return (

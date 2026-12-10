@@ -54,7 +54,7 @@
 
 /* the top-centre plaques dock above the hand band (as the eliminated hub does): the top is the toasts' and the opponents' */
 /* the intro never plays over the opening-hand panel: it comes back when the intro ends */
-.game-screen:has(.night-intro) .mull-overlay { visibility: hidden; }
+.game-screen:has(.night-intro) :is(.mull-overlay, .mull-pill) { opacity: 0; pointer-events: none; } /* (not visibility: Keep keeps its focus) */
 
 /* -- agreed ending -- */
 .night-proposal { position: fixed; z-index: 62; left: 50%; bottom: calc(var(--hand-h, 158px) + 28px); transform: translateX(-50%); width: min(560px, calc(100vw - 32px)); }

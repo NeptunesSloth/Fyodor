@@ -1,12 +1,13 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { perspective, playerName, useGame } from "../state/gameStore";
-import type { GameView, MulliganPolicy, PregameSeat } from "../types/game";
+import { SPECTATOR, type GameView, type MulliganPolicy, type PregameSeat } from "../types/game";
 import { send } from "./actions";
 import { GameCardFace } from "./GameCardFace";
 import { useHoverCard } from "./hoverCard";
 import { useCardCache } from "../state/cardCache";
 import { openingCheck } from "./openingCheck";
 import { askConfirm } from "../components/Prompt";
+import { trapTab } from "../components/Modal";
 import "./ease.css";
 
 const toBottom = (policy: MulliganPolicy, mulligans: number) => (policy.keep_bottom ?? 0) + Math.max(0, mulligans - policy.free_mulligans) * policy.cards_to_bottom;
@@ -29,13 +30,17 @@ function describe(seat: PregameSeat): string {
 export function MulliganOverlay() {
   const view = useGame((s) => s.view);
   const actingAs = useGame((s) => s.actingAs);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => view?.viewer === SPECTATOR); // a watcher has nothing to decide: the pill
+  const panel = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   if (!view?.pregame || view.pregame.finished || view.game.result_id) return null; // (a game ended during opening hands: nothing to keep)
   const policy = view.game.settings.mulligan;
   if (!policy) return null;
   const me = perspective(view, actingAs);
-  const mySeat = view.viewer === "__spectator__" ? undefined : view.pregame.seats[me];
+  const mySeat = view.viewer === SPECTATOR ? undefined : view.pregame.seats[me];
   const isHost = view.game.mode === "local" || view.game.host_seat === view.viewer;
+  // (a solo table has no one else to wait for: no "Everyone decides" and no Start now)
+  const people = Object.keys(view.pregame.seats).filter((pid) => { const p = view.players.find((x) => x.id === pid); return p && !p.dummy && !p.bot; });
 
   if (collapsed) {
     return (
@@ -46,10 +51,14 @@ export function MulliganOverlay() {
   }
   return (
     <div className="mull-overlay" data-testid="mulligan">
-      <div className="mull-panel">
+      {/* Escape hides it (a React handler, not the dismiss stack: the intro's capture listener keeps Escape while it plays) */}
+      <div ref={panel} className="mull-panel" role="dialog" aria-modal="true" aria-labelledby={titleId}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") { e.stopPropagation(); setCollapsed(true); } else trapTab(e, panel.current);
+        }}>
         <header className="mull-head">
           <div>
-            <h2>Opening hand</h2>
+            <h2 id={titleId}>Opening hand</h2>
             <span className="hint">{policy.display_name}{policy.keep_bottom ? ` · draw ${policy.starting_hand_size}, keep ${policy.starting_hand_size - policy.keep_bottom}` : ""}{policy.free_mulligans ? ` · first ${policy.free_mulligans > 1 ? `${policy.free_mulligans} mulligans are` : "mulligan is"} free` : ""}</span>
           </div>
           <span className="spacer" />
@@ -63,13 +72,13 @@ export function MulliganOverlay() {
             if (!seat || view.players.find((p) => p.id === pid)?.dummy) return null;
             return (
               <div key={pid} className={`mull-seat ${seat.status}`} data-testid={`mull-seat-${pid}`}>
-                <b>{playerName(view, pid)}{pid === me ? " (you)" : ""}</b>
+                <b>{playerName(view, pid)}{mySeat && pid === me ? " (you)" : ""}</b>
                 <span>{describe(seat)}</span>
               </div>
             );
           })}
         </div>
-        {isHost && (
+        {isHost && people.length > 1 && (
           <footer className="mull-foot">
             <span className="hint">Everyone decides at the same time. The game starts when all have kept.</span>
             <span className="spacer" />

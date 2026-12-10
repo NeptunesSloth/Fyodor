@@ -14,6 +14,25 @@ interface Props {
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 
+/** Tab and Shift+Tab stay inside `el` while it is the topmost modal dialog (Modal, the opening-hand panel). */
+export function trapTab(e: React.KeyboardEvent, el: HTMLElement | null): void {
+  if (e.key !== "Tab") return;
+  const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
+  if (!el || dialogs[dialogs.length - 1] !== el) return; // a dialog opened over this one keeps its own
+  const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0);
+  if (!items.length) return;
+  const first = items[0]!;
+  const last = items[items.length - 1]!;
+  const at = document.activeElement;
+  if (e.shiftKey && (at === first || at === el)) {
+    e.preventDefault();
+    last.focus();
+  } else if (!e.shiftKey && at === last) {
+    e.preventDefault();
+    first.focus();
+  }
+}
+
 /**
  * A focused dialog: focus moves in (to what the content autofocuses, else the dialog itself), Tab and Shift+Tab stay inside
  * while it is the topmost dialog, Escape closes it when nothing was opened over it, and focus goes back to what opened it.
@@ -32,24 +51,7 @@ export function Modal({ title, onClose, children, wide, footer, describedBy }: P
       if (opener?.isConnected && (!now || now === document.body || el?.contains(now))) opener.focus({ preventScroll: true });
     };
   }, [opener]);
-  const onKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key !== "Tab") return;
-    const el = box.current;
-    const dialogs = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
-    if (!el || dialogs[dialogs.length - 1] !== el) return; // a dialog opened over this one keeps its own
-    const items = [...el.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((x) => x.getClientRects().length > 0);
-    if (!items.length) return;
-    const first = items[0]!;
-    const last = items[items.length - 1]!;
-    const at = document.activeElement;
-    if (e.shiftKey && (at === first || at === el)) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && at === last) {
-      e.preventDefault();
-      first.focus();
-    }
-  };
+  const onKeyDown = (e: React.KeyboardEvent) => trapTab(e, box.current);
   return (
     <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={box} className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true" aria-labelledby={title ? titleId : undefined} aria-describedby={describedBy}
