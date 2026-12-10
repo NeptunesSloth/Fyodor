@@ -31,4 +31,19 @@ describe("plane tokens", () => {
       }
     }
   });
+
+  it("keeps the priority colour cool on every plane: far from the danger red and the attack beam, and readable on its HUD", () => {
+    const hue = (c: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255) as [number, number, number];
+      const max = Math.max(r, g, b), d = max - Math.min(r, g, b);
+      const h = d === 0 ? 0 : max === r ? ((g - b) / d) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+      return (h * 60 + 360) % 360;
+    };
+    const apart = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+    for (const p of PLANES) {
+      for (const warn of ["#e0645c", "#ff5a2a"]) expect(apart(hue(p.ui.select), hue(warn)), `${p.id} ${p.ui.select}`).toBeGreaterThanOrEqual(40);
+      const t = cssTokens(p);
+      for (const stop of [t["--steel-hi"]!, t["--steel-lo"]!]) expect(contrast(p.ui.select, stop), `${p.id} on ${stop}`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });
