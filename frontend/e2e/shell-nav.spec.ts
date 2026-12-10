@@ -23,6 +23,13 @@ test("the top bar: seven links in two groups, the current one marked, the tab na
   await expect(page).toHaveTitle("Fyodor");
 });
 
+test("the top bar's links are in the body face; only the wordmark is engraved", async ({ page }) => {
+  await page.goto("/#/decks");
+  const font = (sel: string) => page.locator(sel).evaluate((e) => getComputedStyle(e).fontFamily);
+  expect(await font('.topnav a[aria-current="page"]')).toMatch(/^"?Inter/);
+  expect(await font(".topnav .brand")).toMatch(/^"?Cinzel/);
+});
+
 test("nothing in the top bar wraps or touches at 1366", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/#/play");
