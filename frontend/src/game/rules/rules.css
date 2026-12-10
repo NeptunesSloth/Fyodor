@@ -138,13 +138,13 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-pass {
   /* a struck brass bell plate: engraved capitals, a rivet each end, sinking when pressed (Inscryption's bell) */
   position: relative; min-height: 46px; margin-top: 2px; padding: 6px 34px; cursor: pointer; border-radius: 23px;
-  font: 700 15px/1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase;
-  color: #3a250c; text-shadow: 0 1px 0 rgba(255, 244, 214, 0.55);
-  background:
-    radial-gradient(circle at 17px 50%, #fff2c8 0 2px, #6e4c1c 2.6px 3.4px, transparent 3.6px),
-    radial-gradient(circle at calc(100% - 17px) 50%, #fff2c8 0 2px, #6e4c1c 2.6px 3.4px, transparent 3.6px),
-    linear-gradient(180deg, #f9e3a6 0%, #d9ab58 46%, #b7863d 54%, #8a6127 100%);
-  border: 1px solid #5a3c14;
+  font: 700 15px/1 var(--font-display); letter-spacing: 0.02em;
+  color: var(--accent-ink); text-shadow: 0 1px 0 rgba(255, 244, 214, 0.4);
+  background: /* the table theme's brass: its accent face, rivets and edge */
+    radial-gradient(circle at 17px 50%, var(--accent-2) 0 2px, var(--frame) 2.6px 3.4px, transparent 3.6px),
+    radial-gradient(circle at calc(100% - 17px) 50%, var(--accent-2) 0 2px, var(--frame) 2.6px 3.4px, transparent 3.6px),
+    var(--accent-grad);
+  border: 1px solid var(--frame);
   box-shadow: 0 4px 0 #4a3010, 0 7px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 252, 235, 0.8), inset 0 -2px 3px rgba(80, 50, 10, 0.5);
   transition: transform 90ms ease-out, box-shadow 90ms ease-out, filter 120ms ease-out;
 }
@@ -425,7 +425,7 @@ body.lands-clear .tgt-bar[data-dock="above-hand"] { bottom: max(calc(var(--hand-
 /* -- playtest (nov 17) -- the blockers prompt, compact: the attackers once, as chips with their power/toughness and combat keywords;
    then one tight row per creature of yours (its stats, its chooser); a row that blocks is marked by a bar and in words (its select) */
 .decision-combat.blockers { gap: 4px; }
-.blockers-head { font: 700 10.5px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); padding-top: 2px; }
+.blockers-head { font: 700 11px/1 var(--font-display); color: var(--text-dim); padding-top: 2px; }
 .blockers-attacking { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding-bottom: 6px; }
 .blockers-attacking .blockers-head { flex: 0 0 100%; }
 .blockers-attacker {

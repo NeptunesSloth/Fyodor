@@ -8,14 +8,14 @@
   background:
     linear-gradient(160deg, rgba(255, 228, 176, 0.16), rgba(255, 228, 176, 0) 38%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.32)),
     repeating-linear-gradient(176deg, rgba(0, 0, 0, 0.13) 0 1px, rgba(0, 0, 0, 0) 1px 4px, rgba(255, 214, 160, 0.05) 4px 5px, rgba(0, 0, 0, 0) 5px 9px),
-    linear-gradient(90deg, #3a2314, #4a2e1b 30%, #43291a 70%, #362013);
+    linear-gradient(90deg, var(--wood-2), var(--wood) 30%, var(--wood) 70%, var(--wood-2)); /* the table theme's wood */
   border: 0; position: relative;
   clip-path: polygon(var(--cut) 0, calc(100% - var(--cut)) 0, 100% var(--cut), 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, var(--cut) 100%, 0 calc(100% - var(--cut)), 0 var(--cut));
 }
 /* the brass rim follows the chamfer (an inset copy of the same polygon), bright where the light falls, dark below */
 .t3d-seat-main::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
-  background: linear-gradient(160deg, #f8e2a2, #d7ae63 30%, #a07a3c 62%, #5e4119);
+  background: linear-gradient(160deg, var(--frame-hi), var(--frame-hi) 30%, var(--frame) 62%, color-mix(in srgb, var(--frame) 55%, #000));
   clip-path: inherit;
   -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
@@ -134,7 +134,7 @@ body.hud-minimal .seat-add { display: none; }
 /* turn and priority are said in words, never by colour alone */
 .t3d-seat-flags { position: absolute; left: 50%; bottom: calc(100% - 2px); transform: translateX(-50%); display: flex; gap: 4px; white-space: nowrap; }
 .t3d-flag {
-  font: 700 10.5px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; padding: 4px 9px 4px; border-radius: 3px 3px 0 0;
+  font: 700 10.5px/1 var(--font-display); padding: 4px 9px 4px; border-radius: 3px 3px 0 0;
   color: #2a1a08; background: linear-gradient(180deg, #f8e2a2, #d7ae63 55%, #a8803f);
   box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.75), inset 0 -1px 0 rgba(60, 38, 12, 0.6), 0 -1px 3px rgba(0, 0, 0, 0.45);
   text-shadow: 0 1px 0 rgba(255, 240, 200, 0.45);
@@ -157,7 +157,7 @@ body.hud-minimal .seat-add { display: none; }
 .t3d-seat:not(.seat-2d) .seat-trackers { justify-content: flex-end; margin-top: auto; } /* (at the bottom, with or without tabs above) */
 .t3d-seat:not(.seat-2d) .seat-hand { font-size: max(13px, calc(11px / var(--plate-k, 1))); }
 .t3d-seat:not(.seat-2d) .t3d-seat-flags { position: static; transform: none; flex-direction: column; align-items: flex-end; gap: 2px; pointer-events: none; }
-.t3d-seat:not(.seat-2d) .t3d-flag { border-radius: 3px; padding: 2px 6px 1px; letter-spacing: 0.06em; font-size: max(10px, calc(9px / var(--plate-k, 1))); }
+.t3d-seat:not(.seat-2d) .t3d-flag { border-radius: 3px; padding: 2px 6px 1px; font-size: max(10px, calc(9px / var(--plate-k, 1))); }
 /* narrower screens: compact plaques cover fewer cards (name moves to the tooltip-sized line) */
 @media (max-width: 1500px) {
   .t3d-seat-main { gap: 7px; padding: 3px 10px 3px 4px; }
