@@ -84,7 +84,7 @@ interface GameStore {
   inspect: string | null;
   browser: BrowserState | null;
   dialog: null | "tokens" | "dice" | "save" | "help" | "counters" | "ability" | "host" | "endgame" | "appearance" | "history" | "settings" | "macro" | "spawn" | "token_math"
-    | "drawbag" | "extras"; // -- table toys -- the draw bag (from the roll panel) and the Bag of Extras (by your seat)
+    | "drawbag" | "extras" | "concede"; // -- table toys -- the draw bag (from the roll panel) and the Bag of Extras (by your seat)
   dialogArg: string | null;
   pendingPositions: Record<string, [number, number]>;
   /** Pick mode: the next clicks on cards / players choose targets (arrows, copy target…). */
@@ -293,7 +293,7 @@ export const useGame = create<GameStore>((set, get) => ({
   disconnect: () => {
     get().conn?.close();
     dropInterim();
-    set({ conn: null, view: null, interim: false, committed: null, resolving: null, lobby: null, gameId: null, status: "closed" });
+    set({ conn: null, view: null, interim: false, committed: null, resolving: null, lobby: null, gameId: null, status: "closed", statusDetail: null });
   },
 
   send: async (action) => {

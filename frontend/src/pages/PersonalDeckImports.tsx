@@ -6,6 +6,18 @@ import { ApiError } from "../services/api";
 import { importPersonalDeck, rememberMyDeck, type LobbyDeckBody } from "../services/games";
 import "./decks.css";
 
+/** The saved decks as one backup file. Its own button: it belongs beside the list, not in the import panel, which folds shut once decks are saved. */
+export function ExportMyDecks({ disabled }: { disabled: boolean }) {
+  return <button className="tt-btn ghost my-decks-export" disabled={disabled} onClick={() => {
+    try {
+      const url = URL.createObjectURL(new Blob([exportPersonalLibrary()], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = "fyodor-my-decks.json"; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { toastError(error); }
+  }}><Icon name="download" size={15} />Export My decks</button>;
+}
+
 /** Personal, device-local imports: URLs are resolved now, lists remain usable offline. */
 export function PersonalDeckImports({ gameId, onSaved, disabled = false, onBusyChange }: { gameId: string; onSaved: () => void | Promise<void>; disabled?: boolean; onBusyChange?: (busy: boolean) => void }) {
   const files = useRef<HTMLInputElement>(null);
@@ -61,17 +73,7 @@ export function PersonalDeckImports({ gameId, onSaved, disabled = false, onBusyC
           await save(requests);
         })();
       }} />
-    <div className="pdi-row">
-      <button className="tt-btn" disabled={busy || disabled} onClick={() => files.current?.click()}><Icon name="cards" size={15} />Import multiple deck files…</button>
-      <button className="tt-btn ghost" disabled={busy || disabled} onClick={() => {
-        try {
-          const url = URL.createObjectURL(new Blob([exportPersonalLibrary()], { type: "application/json" }));
-          const a = document.createElement("a");
-          a.href = url; a.download = "fyodor-my-decks.json"; a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-        } catch (error) { toastError(error); }
-      }}><Icon name="download" size={15} />Export My decks</button>
-    </div>
+    <button className="tt-btn" disabled={busy || disabled} onClick={() => files.current?.click()}><Icon name="cards" size={15} />Import multiple deck files…</button>
     <label className="field">Public Archidekt deck URLs, one per line
       <textarea value={urls} disabled={busy || disabled} maxLength={15000} rows={3} onChange={e => setUrls(e.target.value)} placeholder="https://archidekt.com/decks/…" />
     </label>

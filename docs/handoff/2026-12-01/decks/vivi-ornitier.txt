@@ -1,0 +1,105 @@
+// Vivi is the deck for mimi
+// https://archidekt.com/decks/18274445
+// exported from the owner's Fyodor library on 2026-12-01
+
+
+// commander
+1 Vivi Ornitier
+
+// main
+1 Treasure Cruise
+1 Marvin, Murderous Mimic
+1 Snap
+1 Mistrise Village
+1 Runaway Steam-Kin
+1 Shore Up
+1 Sink into Stupor // Soporific Springs
+1 Combat Tutorial
+1 Sulfur Falls
+1 Bonus Round
+1 Mana Geyser
+1 Preordain
+1 Display of Power
+1 Niv-Mizzet, Parun
+1 Izzet Boilerworks
+1 Training Center
+1 Reliquary Tower
+1 Into the Flood Maw
+1 Magic Damper
+1 Mogg Salvage
+1 Opera Love Song
+1 Overmaster
+1 Pinnacle Monk // Mystic Peak
+1 Cyclonic Rift
+1 Negate
+1 Rite of the Dragoncaller
+1 Stock Up
+1 Stormcatch Mentor
+1 Stormsplitter
+1 Temple of Epiphany
+1 Fiery Islet
+1 Haste Magic
+1 Brass's Bounty
+1 Fire Magic
+1 Flame of Anor
+1 Flare of Duplication
+1 Ruby Medallion
+1 Wild Ride
+1 Storm-Kiln Artist
+1 Case of the Ransacked Lab
+1 Sleight of Hand
+1 Frostboil Snarl
+1 Counterspell
+1 Evolving Wilds
+1 Stormcarved Coast
+1 Terramorphic Expanse
+1 Shivan Reef
+1 Monstrous Rage
+1 Quicksilver Elemental
+1 Exotic Orchard
+1 Stella Lee, Wild Card
+1 Mind's Desire
+1 Niv-Mizzet, Visionary
+1 Omniscience
+1 Tandem Lookout
+1 Hullbreaker Horror
+1 Swan Song
+1 Sol Ring
+6 Island
+1 Expedite
+1 Command Tower
+1 Cascade Bluffs
+1 Fierce Guardianship
+1 Lindblum, Industrial Regency // Mage Siege
+1 Frantic Search
+1 Opt
+1 Windfall
+1 Gitaxian Probe
+1 Brainstorm
+1 Path of Ancestry
+1 Sigil of Sleep
+1 Dispel
+1 Ophidian Eye
+1 Seething Song
+1 Crimson Wisps
+1 Veyran, Voice of Duality
+1 Helm of Awakening
+1 Ral, Monsoon Mage // Ral, Leyline Prodigy
+1 Swiftfoot Boots
+1 Mizzix's Mastery
+1 Arcane Signet
+1 Curiosity
+1 Reiterate
+1 Harmonic Prodigy
+1 Displacer Kitten
+1 Archmage of Runes
+5 Mountain
+1 Rhystic Study
+1 Ojer Axonil, Deepest Might // Temple of Power
+1 Deflecting Swat
+
+// maybeboard
+1 Haze of Rage
+1 Seething Anger
+1 Searing Touch
+1 Whispers of the Muse

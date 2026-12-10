@@ -57,7 +57,7 @@ export function PlayerArea({ player, me, mine, compact, focused }: { player: str
 function FocusButton({ player, focused }: { player: string; focused: boolean }) {
   const name = useGame((s) => s.view?.players.find((x) => x.id === player)?.name ?? "");
   return (
-    <button className="tt-btn ghost seat-look" data-testid={`look-${player}`} aria-pressed={focused}
+    <button className={`tt-btn seat-look${focused ? "" : " ghost"}`} data-testid={`look-${player}`} aria-pressed={focused}
       title={focused ? "Back to the whole table (1)" : `Look closely at ${name}'s board`}
       onClick={() => useGame.getState().setLayout({ focus: focused ? null : player })}>
       {focused ? "Whole table" : "Look"}

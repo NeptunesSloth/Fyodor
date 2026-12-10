@@ -19,45 +19,44 @@ import type { DeckSummary } from "../types/decks";
 import type { GameSummary, SaveSummary } from "../types/game";
 import { CommanderArt } from "./CommanderArt";
 import { NearbyLine } from "./NearbyGames";
-import { deckSubtitle, deckTitle, lastTable, type LastTable } from "./playBits";
+import { deckSubtitle, deckTitle, lastTable, resumeCount, type LastTable } from "./playBits";
 import { TableMosaic, whenSaved } from "./tableBits";
 import { Welcome, resetWelcome, welcomeDone } from "./Welcome";
 import { ShortcutOffer } from "./ShortcutOffer";
 import "./home.css";
 import { Icon, type IconName } from "../components/Icon";
+import { NAV } from "../nav";
 import { isSandbox } from "../game/tableFormat";
 
 import { CrashScreen } from "../components/CrashScreen";
 const ShowcaseView = lazy(() => import("./ShowcaseView"));
 
 const MENU: { href: string; label: string; icon: IconName; testid: string; resume?: boolean; primary?: boolean }[] = [
-  { href: "#/play", label: "Host a LAN night", icon: "table", testid: "menu-lan", primary: true },
-  { href: "#/play", label: "Resume a game", icon: "resume", testid: "menu-resume", resume: true },
+  { href: "#/play", label: "Host a game", icon: "table", testid: "menu-lan", primary: true },
+  { href: "#/play?tab=saves", label: "Resume a game", icon: "resume", testid: "menu-resume", resume: true },
 ];
-const MINOR: { href: string; label: string; icon: IconName; testid: string }[] = [
-  { href: "#/decks", label: "Deck library", icon: "cards", testid: "menu-decks" },
-  { href: "#/stats", label: "Pod stats", icon: "crown", testid: "menu-stats" },
-  { href: "#/settings", label: "Settings", icon: "gear", testid: "menu-settings" },
-];
+const MINOR = NAV.filter((n) => ["decks", "cards", "stats", "settings"].includes(n.key));
+const FOOT = NAV.filter((n) => n.key === "teach" || n.key === "assets");
 
 
 export function Home() {
   const [health, setHealth] = useState<Health | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saves, setSaves] = useState<SaveSummary[] | null>(null);
-  const [games, setGames] = useState<GameSummary[]>([]);
+  const [games, setGames] = useState<GameSummary[] | null>(null);
   const [decks, setDecks] = useState<DeckSummary[]>([]);
   const planeId = usePrefs((s) => s.plane);
   const renderer = usePrefs((s) => s.renderer);
   const setPrefs = usePrefs((s) => s.set);
+  const [guest, setGuest] = useState(false); // (the host's own routes refused this browser)
   const [showWelcome, setShowWelcome] = useState(!welcomeDone());
   useEffect(() => {
     getHealth().then(setHealth, (e: unknown) => setError(String(e)));
     listSaves().then((s) => {
       setSaves(s);
       listDecks().then(setDecks, () => undefined); // the deck library lives on the host
-    }, () => undefined);
-    listGames().then(setGames, () => undefined);
+    }, () => setGuest(true));
+    listGames().then(setGames, () => setGames([]));
   }, []);
   const p = plane(planeId);
   const idx = PLANES.findIndex((x) => x.id === p.id);
@@ -67,9 +66,11 @@ export function Home() {
   const host = saves !== null;
 
   // a table this device can open: any on the host, a seat this browser holds elsewhere
-  const last = useMemo(() => lastTable(games, saves, (g) => host || !!seatToken(g.id)), [games, saves, host]);
+  const canOpen = (g: GameSummary) => host || !!seatToken(g.id);
+  const last = useMemo(() => lastTable(games ?? [], saves, canOpen), [games, saves, host]);
   const recent = useMemo(() => [...decks].sort((a, b) => b.updated_at.localeCompare(a.updated_at)).slice(0, 4), [decks]);
-  const savedCount = saves?.length ?? 0;
+  // (null until both lists are in, so "Nothing to resume yet" never shows while they load)
+  const toResume = games && (host || guest) ? resumeCount(games, saves, canOpen) : null;
 
   return (
     <div className="home-launch">
@@ -83,7 +84,7 @@ export function Home() {
         <HomeScene decks={recent} />
       )}
       <div className="home-vignette" />
-      <div className="home-col">
+      <div className="home-col" inert={showWelcome}>
         <header className="home-head">
           <h1 className="home-title">Fyodor</h1>
           <p className="home-sub">Commander tabletop</p>
@@ -91,15 +92,18 @@ export function Home() {
         {last && <Continue last={last} />}
         <nav className="home-menu" aria-label="Main menu">
           {MENU.map((m) => (
-            <a key={m.testid} href={m.resume && savedCount ? "#/play?tab=saves" : m.href} className={`home-item ${m.primary ? "primary" : ""}`} data-testid={m.testid}>
+            <a key={m.testid} href={m.href} className={`home-item ${m.primary ? "primary" : ""}`} data-testid={m.testid}>
               <span className="home-icon"><Icon name={m.icon} size={20} /></span>
-              <span className="home-label">{m.label}</span>
-              {m.resume && savedCount > 0 && <span className="home-count" aria-label={`${savedCount} saved`}>{savedCount}</span>}
+              <span className="home-label" title={m.primary && !guest ? "Friends join on your network, or anywhere with an internet link" : undefined}>
+                {m.primary && guest ? "Join a game" : m.label}
+                {m.resume && toResume === 0 && <span className="home-label-sub">Nothing to resume yet</span>}
+              </span>
+              {m.resume && !!toResume && <span className="home-count" aria-label={`${toResume} to resume`}>{toResume}</span>}
             </a>
           ))}
           <div className="home-minor">
-            {MINOR.map((m) => (
-              <a key={m.testid} href={m.href} data-testid={m.testid}><Icon name={m.icon} size={16} />{m.label}</a>
+            {MINOR.filter((m) => !(guest && m.key === "decks")).map((m) => ( // (a guest's browser cannot use the host's deck library)
+              <a key={m.key} href={m.href} data-testid={`menu-${m.key}`}><Icon name={m.icon} size={16} />{m.label}</a>
             ))}
           </div>
         </nav>
@@ -123,7 +127,7 @@ export function Home() {
         )}
       </div>
 
-      <footer className="home-foot">
+      <footer className="home-foot" inert={showWelcome}>
         <p className="home-status" role="status">
           {error ? (
             <span className="home-db warn"><i aria-hidden />Can't reach the Fyodor server. Is it still running?</span>
@@ -142,10 +146,11 @@ export function Home() {
         </p>
         {!showWelcome && host && <ShortcutOffer />}
         {!showWelcome && <button className="tt-link home-guide" onClick={() => { resetWelcome(); setShowWelcome(true); }}>Setup guide</button>}
+        {FOOT.map((n) => <a key={n.key} className="tt-link home-guide" href={n.href} title={n.title}>{n.label}</a>)}
       </footer>
 
       {(health?.recovery || health?.recovered_tables?.length) && (
-        <section className="home-notice frame" data-testid="home-notice">
+        <section className="home-notice frame" data-testid="home-notice" inert={showWelcome}>
           {health.recovery && (
             <p className="warn">
               Fyodor's database was damaged, so it started with a fresh one (the damaged file is kept as {health.recovery.moved_to}).{" "}
@@ -163,7 +168,7 @@ export function Home() {
           )}
         </section>
       )}
-      <section className="home-plane" aria-label="Table theme">
+      <section className="home-plane" aria-label="Table theme" inert={showWelcome}>
         <div className="home-plane-row">
           <button className="home-arrow" onClick={() => step(-1)} aria-label="Previous table theme"><Icon name="left" size={18} /></button>
           <div>
@@ -176,7 +181,7 @@ export function Home() {
       </section>
       {showWelcome && (
         <div className="home-welcome">
-          <Welcome health={health} onClose={() => setShowWelcome(false)} />
+          <Welcome health={health} decks={decks.length} onClose={() => setShowWelcome(false)} />
         </div>
       )}
     </div>

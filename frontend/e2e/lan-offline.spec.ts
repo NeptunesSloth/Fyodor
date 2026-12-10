@@ -96,6 +96,9 @@ test("offline game night: Join from my own Fyodor, my deck waits on my seat, a n
   test.setTimeout(120_000);
   const host = await newPlayer(browser);
   const me = await newPlayer(browser); // the friend, at their own computer
+  // her browser is the host's on her own Fyodor and a guest's at this table: her server's secret, not the table's (global-setup.ts)
+  await me.context.clearCookies();
+  await me.context.addCookies([{ name: "fyodor_host", value: fs.readFileSync(path.join(DATA, "host.secret"), "utf-8").trim(), url: FRIEND }]);
   await me.page.addInitScript(() => {
     localStorage.setItem("fyodor.profiles", JSON.stringify({ version: 2, active: "t", profiles: [{ id: "t", name: "Dana", avatar: "D", prefs: { ambience: false } }] }));
   });

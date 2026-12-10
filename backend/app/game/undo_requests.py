@@ -104,7 +104,8 @@ WHAT: dict[Shown, str] = {
 # How a request names an action: the history's type, in words (never a hidden card, see ``label``).
 WORDS = {"pass_priority": "pass priority", "cast_spell": "cast", "play_land": "play", "activate_ability": "activate",
          "choose": "answer", "declare_attackers": "declare attackers", "declare_blockers": "declare blockers",
-         "life": "life change", "set_life": "life total", "move": "move cards", "set_position": "move cards"}
+         "life": "life change", "set_life": "life total", "move": "move cards", "set_position": "move cards",
+         "set_prefs": "settings change", "set_stops": "settings change", "set_card_automation": "settings change"}
 NAMES_ITS_CARD = frozenset({"cast_spell", "play_land", "activate_ability"})
 
 

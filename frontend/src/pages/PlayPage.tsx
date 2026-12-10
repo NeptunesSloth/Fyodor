@@ -5,7 +5,7 @@
  * from before (everyone at this computer) still open and load from the shelf; new ones aren't offered.
  */
 import { activeProfile, usePrefs } from "../state/prefs";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CardFace } from "../cards/CardFace";
 import { ColorPips } from "../components/ColorPips";
 import { Icon } from "../components/Icon";
@@ -16,6 +16,7 @@ import { BOT_COLOR, BOT_LEVELS, DEFAULT_BOT_LEVEL, botName, botRequests, deckSou
 import { BotDeckSources } from "./BotDeckSources";
 import { FORMAT_NAME, SANDBOX_RAIL, TABLE_FORMATS, isSandbox } from "../game/tableFormat";
 import { toast, toastError } from "../components/Toasts";
+import { askConfirm } from "../components/Prompt";
 import { navigate, type Route } from "../hooks/useHashRoute";
 import { ApiError } from "../services/api";
 import { listDecks } from "../services/decks";
@@ -46,9 +47,9 @@ import { CommanderArt } from "./CommanderArt";
 import { DeckPicker } from "./DeckPicker";
 import { joinWithPreferredSeat } from "./joinSeat";
 import { isTunnel } from "../services/share";
-import { heldTokenFor, orderGames, planInvite, readInvite, tileActions, withoutInvite, type Invite } from "./lanBits";
+import { heldFirst, heldTokenFor, orderGames, recentFirst, ownName, planInvite, readInvite, tileActions, withoutInvite, type Invite } from "./lanBits";
 import { NearbyGames } from "./NearbyGames";
-import { deckSubtitle, deckTitle, shelfSaves } from "./playBits";
+import { deckSubtitle, deckTitle, resumeCount, shelfSaves } from "./playBits";
 import { SEAT_COLORS, SeatChip, TableMosaic, chipStyle, whenSaved } from "./tableBits";
 
 const COLORS = SEAT_COLORS;
@@ -78,13 +79,25 @@ async function joinTable(body: { code: string; name?: string; password?: string;
 
 /** What a browser without the host cookie sees where the new table would be: a player's device, or the host computer opened by
  *  hand (http://127.0.0.1:8000), which needs the launcher's window for the host tools. */
-export function GuestDoor() {
+export function GuestDoor({ invited = false, children }: { invited?: boolean; children?: React.ReactNode }) {
+  if (invited) {
+    return (
+      <section className="pg-remote" aria-labelledby="pg-remote-title">
+        <Icon name="table" size={30} />
+        <h2 id="pg-remote-title">You're invited</h2>
+        <p>Enter your name and press Join.</p>
+        <p className="net-note">{HOST_ONLY_NOTE}</p>
+        {children}
+      </section>
+    );
+  }
   return (
     <section className="pg-remote" aria-labelledby="pg-remote-title">
       <Icon name="table" size={30} />
-      <h1 id="pg-remote-title">You're connected to a host</h1>
+      <h2 id="pg-remote-title">You're connected to a host</h2>
       <p>Games are created on the host computer. Join one with its room code: ask the host for it, or find it among the open tables.</p>
       <p>{HOST_ONLY_NOTE}</p>
+      {children}
     </section>
   );
 }
@@ -105,7 +118,7 @@ export function PlayPage({ route }: { route: Route }) {
     listSaves().then(
       (s) => {
         listDecks().then(setDecks, toastError); // the deck library lives on the host only
-        setSaves(shelfSaves(s));
+        setSaves(s);
         setHost(true);
       },
       (e) => {
@@ -123,24 +136,27 @@ export function PlayPage({ route }: { route: Route }) {
   // the name in and ask for the password. The parameters come off the address either way.
   const invite = useMemo(() => readInvite(route.query), [route.query]);
   const [askPassword, setAskPassword] = useState(false);
+  const [askName, setAskName] = useState(false);
   useEffect(() => {
     if (!invite || invite.action === "fill" || games === null || tunnel === null) return;
     const key = `${invite.code}|${invite.action}|${invite.name}|${invite.handoff ?? ""}`;
     if (handledInvites.has(key)) return;
     handledInvites.add(key);
     window.history.replaceState(window.history.state, "", withoutInvite(window.location.hash));
-    const plan = planInvite(invite, games, (id) => !!seatToken(id), tunnel);
+    const name = invite.name || ownName(activeProfile().name); // the link's, else the one given at startup
+    const plan = planInvite(invite, games, (id) => !!seatToken(id), tunnel, !!name);
     if (plan.kind === "open") navigate(`/game/${plan.gameId}`);
     else if (plan.kind === "password") setAskPassword(true);
+    else if (plan.kind === "name") setAskName(true);
     else if (plan.kind === "join") {
-      void joinTable({ code: invite.code, name: invite.name || activeProfile().name || undefined, spectate: plan.spectate, handoff: plan.spectate ? null : invite.handoff })
+      void joinTable({ code: invite.code, name: name || undefined, spectate: plan.spectate, handoff: plan.spectate ? null : invite.handoff })
         .catch(toastError);
     }
   }, [invite, games, tunnel]);
 
   // -- clear the shelf -- close every open table, then delete every save (closing autosaves a table: listed after)
   const clearAll = async () => {
-    if (!window.confirm("Remove all tables and saved games?\n\nEvery open table closes (players are sent back) and every saved game is deleted. Your decks are kept. This can't be undone.")) return;
+    if (!(await askConfirm("Remove all tables and saved games?", { body: "Every open table closes (players are sent back) and every saved game is deleted. Your decks are kept. This can't be undone.", confirm: "Remove all", danger: true }))) return;
     try {
       for (const g of games ?? []) await closeGame(g.id);
       for (const s of await listSaves()) await deleteSave(s.id);
@@ -151,70 +167,113 @@ export function PlayPage({ route }: { route: Route }) {
     refresh();
   };
 
-  // "Resume a game" on the launcher opens the shelf
+  // "Resume a game" on the launcher opens the page on both lists, drawn first
   const shelf = useRef<HTMLDetailsElement>(null);
   const wantsShelf = route.query.get("tab") === "saves";
   useEffect(() => {
     if (!wantsShelf || host === null) return;
-    shelf.current?.scrollIntoView({ block: "start" });
     shelf.current?.querySelector<HTMLElement>("h2")?.focus({ preventScroll: true });
   }, [wantsShelf, host]);
 
-  return (
-    <div className="page play">
-      <div className="pg-grid">
-        <div className="pg-main">
-          {host !== false && <NewGame decks={decks} preselect={route.query.get("deck")} />}
-          {host === false && <GuestDoor />}
-        </div>
-        <aside className="pg-side">
-          <JoinGame key={invite ? `${invite.code} ${invite.action}` : "door"} invite={invite} askPassword={askPassword} />
-          {host && <NearbyGames deckCount={decks.length} />}
-          <details className="pg-shelf" ref={shelf} open={wantsShelf || host === false || undefined /* a guest joins from here: open */}>
-            <summary><h2 id="pg-shelf-title" tabIndex={-1}>Tables in progress <span className="pg-n">{games?.length ?? 0}</span></h2></summary>
-            {!games?.length ? (
-              <p className="pg-empty">No tables are open. A game shows up here while it's being played.</p>
+  const tables = games ?? [];
+  const shelved = shelfSaves(saves, new Set(tables.map((g) => g.id))); // (an open table's autosave is the table itself)
+  const resuming = wantsShelf || tables.length > 0; // saves alone never push the form down
+  const head = <header className="page-head"><h1>Play</h1></header>;
+
+  if (host === false) {
+    return (
+      <div className="page play">
+        {head}
+        <div className="pg-guest">
+          <GuestDoor invited={!!invite}>
+            <JoinGame key={invite ? `${invite.code} ${invite.action}` : "door"} invite={invite} askPassword={askPassword} askName={askName} focusCode={!invite} />
+          </GuestDoor>
+          <section className="pg-shelf" aria-labelledby="pg-near-title">
+            <h2 id="pg-near-title">Games on your network <span className="pg-n">{tables.length}</span></h2>
+            {!tables.length ? (
+              <p className="pg-empty">No table is open. A game shows up here while it's being played.</p>
             ) : (
               <ul className="pg-tiles">
-                {orderGames(games).map((g) => <TableTile key={g.id} game={g} host={host} onClosed={refresh} />)}
+                {heldFirst(orderGames(tables), (id) => !!seatToken(id)).map((g) => <TableTile key={g.id} game={g} host={false} onClosed={refresh} />)}
               </ul>
             )}
-          </details>
-          {host && (
-            <details className="pg-shelf" open={wantsShelf || undefined}>
-              <summary className="pg-shelf-head">
-                  <h2>Saved games <span className="pg-n">{saves.length}</span></h2>
-                  <label className="tt-btn ghost pg-import" title="Import a .fyodor.zip game package from another pod computer">
-                    Import package…
-                    <input type="file" accept=".zip,application/zip" hidden data-testid="package-import" onChange={async (e) => {
-                      const file = e.target.files?.[0];
-                      e.target.value = "";
-                      if (!file) return;
-                      try {
-                        const r = await importPackage(file);
-                        toast(`Imported “${r.save.name}” · ${r.assets_added} image(s), ${r.macros_added} macro(s) added`);
-                        refresh();
-                      } catch (err) {
-                        toastError(err);
-                      }
-                    }} />
-                  </label>
-              </summary>
-                {saves.length === 0 ? (
-                  <p className="pg-empty">Nothing saved yet. Games autosave while you play.</p>
-                ) : (
-                  <ul className="pg-tiles">
-                    {saves.map((s) => <SaveTile key={s.id} save={s} onDeleted={refresh} />)}
-                  </ul>
-                )}
-            </details>
+          </section>
+        </div>
+      </div>
+    );
+  }
+
+  // the two lists: folded in the side column, or open and first in the main column on ?tab=saves
+  const shelves = (
+    <>
+      <details className="pg-shelf" ref={shelf} open={wantsShelf || undefined}>
+        <summary><h2 id="pg-shelf-title" tabIndex={-1}>Tables in progress <span className="pg-n">{tables.length}</span></h2></summary>
+        {!tables.length ? (
+          <p className="pg-empty">No table is open.</p>
+        ) : (
+          <ul className="pg-tiles">
+            {orderGames(tables).map((g) => <TableTile key={g.id} game={g} host={host} onClosed={refresh} />)}
+          </ul>
+        )}
+      </details>
+      {host && (
+        <details className="pg-shelf" open={wantsShelf || undefined}>
+          <summary className="pg-shelf-head">
+            <h2>Saved games <span className="pg-n">{shelved.length}</span></h2>
+            <label className="tt-btn ghost pg-import" title="Import a .fyodor.zip game package from another pod computer">
+              Import package…
+              <input type="file" accept=".zip,application/zip" hidden data-testid="package-import" onChange={async (e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (!file) return;
+                try {
+                  const r = await importPackage(file);
+                  toast(`Imported “${r.save.name}” · ${r.assets_added} image(s), ${r.macros_added} macro(s) added`);
+                  refresh();
+                } catch (err) {
+                  toastError(err);
+                }
+              }} />
+            </label>
+          </summary>
+          {shelved.length === 0 ? (
+            <p className="pg-empty">No saved games yet. A game is saved when you close its table or choose Save game in More.</p>
+          ) : (
+            <ul className="pg-tiles">
+              {shelved.map((s) => <SaveTile key={s.id} save={s} onDeleted={refresh} />)}
+            </ul>
           )}
-          {host && (games?.length || saves.length) ? (
-            <button className="tt-btn ghost pg-clear-all" data-testid="clear-all-tables"
+        </details>
+      )}
+    </>
+  );
+
+  return (
+    <div className="page play">
+      {head}
+      <div className="pg-grid">
+        <div className="pg-main">
+          {wantsShelf ? shelves : resuming && (
+            <section className="pg-resume" aria-labelledby="pg-resume-title">
+              <h2 id="pg-resume-title">Resume a game</h2>
+              <ul className="pg-tiles">
+                {recentFirst(tables).slice(0, 3).map((g) => <TableTile key={g.id} game={g} host={host} onClosed={refresh} />)}
+              </ul>
+              <a className="pg-resume-all" href="#/play?tab=saves">All tables and saved games ({resumeCount(tables, saves, () => true)})</a>
+            </section>
+          )}
+          <NewGame decks={decks} preselect={route.query.get("deck")} inProgress={tables.length > 0} />
+        </div>
+        <aside className="pg-side">
+          <JoinGame key={invite ? `${invite.code} ${invite.action}` : "door"} invite={invite} askPassword={askPassword} askName={askName} />
+          {host && <NearbyGames deckCount={decks.length} />}
+          {!wantsShelf && shelves}
+          {host && (
+            <button className="tt-btn ghost pg-clear-all" data-testid="clear-all-tables" disabled={!tables.length && !saves.length}
               title="Close every open table and delete every saved game (decks are kept)" onClick={() => void clearAll()}>
               Remove all tables and saved games…
             </button>
-          ) : null}
+          )}
           {host && <LanHint />}
         </aside>
       </div>
@@ -243,7 +302,7 @@ const lastNight = (): LastNight | null => {
   try { return JSON.parse(localStorage.getItem(LAST_NIGHT) ?? "null") as LastNight | null; } catch { return null; }
 };
 
-function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string | null }) {
+function NewGame({ decks, preselect, inProgress }: { decks: DeckSummary[]; preselect: string | null; inProgress: boolean }) {
   const [name, setName] = useState("Commander night");
   const [format, setFormat] = useState<TableFormat>("commander");
   const sandbox = isSandbox(format);
@@ -284,6 +343,7 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
   const free = seatsLeft(dummies.length, bots.length);
   const botsNeedFull = sandbox && bots.length > 0;
   const missingBotDeck = sandbox && bots.some((b) => !b.deck_id);
+  const startBlocked = sandbox && !hostDeck ? "Choose the deck to test first" : missingBotDeck ? "Choose a deck for each opponent first" : "";
 
   useEffect(() => {
     if (preselect) setPlayers((ps) => ps.map((p, i) => (i === 0 ? { ...p, deck_id: preselect } : p)));
@@ -394,8 +454,8 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
       <div className="pg-table" data-format={format}>
         <header className="pg-head">
           <div className="pg-head-title">
-            <h1 id="pg-new-title">{sandbox ? "Test a deck" : "Host a LAN night"}</h1>
-            <p>{sandbox ? "Just you and your deck at the table. Nobody joins; nothing is checked." : "The pod joins from their own computers with the room code."}</p>
+            <h2 id="pg-new-title">{sandbox ? "Test a deck" : "Host a game"}</h2>
+            <p>{sandbox ? "Just you and your deck at the table. Nobody joins; nothing is checked." : "Friends join on your network, or anywhere with an internet link. After the table opens, the lobby's Invite button makes the internet link."}</p>
           </div>
           {last && <button className="tt-btn ghost pg-same" data-testid="same-as-last" onClick={sameAsLast}
             title={`${last.name}: ${last.format === "sandbox" ? "Sandbox" : "Commander"}, ${last.mulligan.replace(/_/g, " ")}, ${last.automation} automation`}>Same as last time</button>}
@@ -454,7 +514,7 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
                 </label>
               </div>
               <HostDeck deck={decks.find((d) => d.id === hostDeck)} canPick={decks.length > 0} onPick={() => setPickingHost(true)} onClear={() => setHostDeck(null)}
-                note={decks.length ? "Choose the deck you want to test." : "No decks yet: import one on the Decks page."} />
+                note={decks.length ? "Choose the deck you want to test." : <>No decks yet: <a href="#/decks">import one on the Decks page</a>.</>} />
             </li>
             {bots.map((b, i) => {
               const deck = decks.find((d) => d.id === b.deck_id);
@@ -591,7 +651,7 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
                       <input type="color" value={p.color} onChange={(e) => update(i, { color: e.target.value })} aria-label={`Seat ${i + 1} colour`} />
                     </label>
                     <label className="pg-name-field">
-                      <span className="pg-name-label">{i === 0 ? "Your name" : "Joins with the room code"}</span>
+                      <span className="pg-name-label">{i === 0 ? "Your name" : "Joins by code"}</span>
                       <input className="pg-name" value={p.name} maxLength={40} placeholder={`Seat ${i + 1}`} onChange={(e) => update(i, { name: e.target.value })}
                         aria-label={i === 0 ? label : `${label}: player name`} data-testid={i === 0 ? "host-name" : undefined} />
                     </label>
@@ -646,7 +706,7 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
               <input type="number" value={life} min={1} onChange={(e) => setLife(e.target.value)} placeholder="40" />
             </label>
             <label className="pg-rule">
-              <span>Opening hands</span>
+              <span>Mulligan</span>
               <select value={mulligan} onChange={(e) => chooseRule(e.target.value)} data-testid="mulligan-rule">
                 {MULLIGAN_RULES.map(([k, v]) => <option key={k} value={k}>{v}</option>)}
               </select>
@@ -662,7 +722,7 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
             )}
             {!useLobby && !sandbox && (
               <label className="pg-rule">
-                <span>Who starts</span>
+                <span>First player</span>
                 <select data-testid="first-player" value={first} onChange={(e) => setFirst(e.target.value)}>
                   <option value="random">Random</option>
                   {players.map((p, i) => <option key={i} value={i}>{p.name}</option>)}
@@ -690,13 +750,14 @@ function NewGame({ decks, preselect }: { decks: DeckSummary[]; preselect: string
             )}
           </div>
           <p className="pg-rail-note">
+            {startBlocked && <><b>{startBlocked}.</b>{" "}</>}
             <span id="pg-auto-hint">{sandbox ? <><b>Sandbox.</b> {SANDBOX_RAIL}</> : <><b>Automation {AUTOMATION_NAME[level]}.</b> {AUTOMATION_HINT[level]}</>}</span>{" "}
             {sandbox ? `Automation ${AUTOMATION_NAME[botsNeedFull ? "full" : level]}: ${AUTOMATION_HINT[botsNeedFull ? "full" : level]}${botsNeedFull ? " Your opponent plays through the rules engine." : ""}` : useLobby ? "The pod brings decks in the lobby; you start from there."
               : `The pod joins with the room code.${mulligan === "none" ? " With “None” everyone draws by hand." : ""}`}
           </p>
-          <button className="pg-start" disabled={busy || (sandbox && (!hostDeck || missingBotDeck))} onClick={() => void start()} data-testid="create-game"
-            title={sandbox && !hostDeck ? "Choose the deck to test first" : missingBotDeck ? "Choose a deck for each opponent first" : undefined}>
-            {busy ? "Setting up…" : sandbox ? "Start testing" : useLobby ? "Open the table" : "Deal and start"}
+          <button className="pg-start" disabled={busy || !!startBlocked} aria-busy={busy} onClick={() => void start()} data-testid="create-game"
+            title={startBlocked || undefined}>
+            {busy ? "Setting up…" : sandbox ? "Start testing" : useLobby ? (inProgress ? "Open a new table" : "Open the table") : "Deal and start"}
           </button>
         </footer>
       </div>
@@ -730,14 +791,15 @@ function YouDeck({ deck, canPick, onPick, onClear }: { deck: DeckSummary | undef
       <span className="pg-you-deck-text">
         <span className="pg-name-label">Your deck</span>
         {deck ? <b title={deckTitle(deck)}>{deckTitle(deck)}</b>
-          : canPick ? <button className="tt-link" onClick={onPick}>Choose a deck</button> : <span className="pg-note">Bring one in the room</span>}
-        {deck && <span className="pg-you-deck-acts"><button className="tt-link" onClick={onPick}>Change</button><button className="tt-link" onClick={onClear}>Bring one in the room instead</button></span>}
+          : canPick ? <button className="tt-link" onClick={onPick}>Choose a deck</button> : <span className="pg-note">Bring one in the lobby</span>}
+        {deck && deckSubtitle(deck) && <span className="pg-deckname">{deckSubtitle(deck)}</span>}
+        {deck && <span className="pg-you-deck-acts"><button className="tt-link" onClick={onPick}>Change</button><button className="tt-link" onClick={onClear}>Bring one in the lobby instead</button></span>}
       </span>
     </span>
   );
 }
 
-function HostDeck({ deck, canPick, onPick, onClear, note = "You host. Choose your deck here or in the lobby." }: { deck: DeckSummary | undefined; canPick: boolean; onPick: () => void; onClear: () => void; note?: string }) {
+function HostDeck({ deck, canPick, onPick, onClear, note = "You host. Choose your deck here or in the lobby." }: { deck: DeckSummary | undefined; canPick: boolean; onPick: () => void; onClear: () => void; note?: ReactNode }) {
   return (
     <>
       <button className={`pg-art ${deck ? "" : "no-deck"}`} onClick={onPick} disabled={!canPick} data-testid="host-deck"
@@ -763,24 +825,26 @@ function HostDeck({ deck, canPick, onPick, onClear, note = "You host. Choose you
       {canPick && deck && (
         <div className="pg-seat-foot">
           <button className="tt-btn" onClick={onPick}>Change deck</button>
-          <button className="tt-icon pg-remove" onClick={onClear} aria-label="Bring a deck in the lobby instead" title="Bring a deck in the lobby instead">
-            <Icon name="close" size={14} />
-          </button>
+          <button className="tt-link" onClick={onClear} aria-label="Clear deck">Clear</button>
         </div>
       )}
     </>
   );
 }
 
-function JoinGame({ invite, askPassword }: { invite: Invite | null; askPassword: boolean }) {
+function JoinGame({ invite, askPassword, askName, focusCode = false }: { invite: Invite | null; askPassword: boolean; askName: boolean; focusCode?: boolean }) {
   // an invite link (#/play?code=ABC123) fills the room code in; a join link also the name (and asks for a password here)
   const [code, setCode] = useState(() => invite?.code ?? "");
-  const [name, setName] = useState(() => invite?.name || activeProfile().name); // the profile's name, as the host seat uses it
+  const [name, setName] = useState(() => invite?.name || ownName(activeProfile().name)); // the profile's own name, as the host seat uses it (none yet: asked for)
   const [password, setPassword] = useState("");
   const passwordField = useRef<HTMLInputElement>(null);
+  const nameField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (askPassword) passwordField.current?.focus();
-  }, [askPassword]);
+    if (askName || (askPassword && !name.trim())) nameField.current?.focus(); // (the name first: the password field is next)
+    else if (askPassword) passwordField.current?.focus();
+    else if (focusCode) codeField.current?.focus({ preventScroll: true }); // a guest who wasn't invited came to type a code
+  }, [askPassword, askName, focusCode]);
   const join = async (spectate: boolean) => {
     try {
       const typed = code.trim().toUpperCase();
@@ -791,18 +855,19 @@ function JoinGame({ invite, askPassword }: { invite: Invite | null; askPassword:
       toastError(e);
     }
   };
-  const ready = code.trim().length >= 4;
+  const coded = code.trim().length >= 4;
+  const ready = coded && !!name.trim(); // a seat needs a name of the player's own; watching doesn't
   return (
     <section className="pg-door" aria-labelledby="pg-join-title">
-      <h2 id="pg-join-title"><Icon name="resume" size={18} />Join with a code</h2>
+      <h2 id="pg-join-title"><Icon name="table" size={18} />Join a game</h2>
       <form onSubmit={(e) => { e.preventDefault(); void join(false); }}>
         <label className="pg-code">
           <span>Room code</span>
-          <input data-testid="join-code" value={code} maxLength={12} onChange={(e) => setCode(e.target.value)} placeholder="The code on the host's screen" autoComplete="off" spellCheck={false} />
+          <input ref={codeField} data-testid="join-code" value={code} maxLength={12} onChange={(e) => setCode(e.target.value)} placeholder="The code on the host's screen" autoComplete="off" spellCheck={false} />
         </label>
         <label className="pg-field pg-field-name">
           <span>Your name</span>
-          <input data-testid="join-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} />
+          <input ref={nameField} data-testid="join-name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="What the table calls you" />
         </label>
         <label className="pg-field pg-field-pass">
           <span>Password</span>
@@ -811,9 +876,9 @@ function JoinGame({ invite, askPassword }: { invite: Invite | null; askPassword:
         </label>
         <div className="pg-door-acts">
           <button className="tt-btn brass" type="submit" disabled={!ready} data-testid="join-submit" aria-describedby={ready ? undefined : "pg-door-why"}>Join</button>
-          <button className="tt-btn" type="button" disabled={!ready} onClick={() => void join(true)} data-testid="join-spectate" aria-describedby={ready ? undefined : "pg-door-why"}>Watch</button>
+          <button className="tt-btn" type="button" disabled={!coded} onClick={() => void join(true)} data-testid="join-spectate" aria-describedby={coded ? undefined : "pg-door-why"}>Watch</button>
         </div>
-        {!ready && <p className="pg-door-why" id="pg-door-why">Type the room code to join a seat or watch.</p>}
+        {!ready && <p className="pg-door-why" id="pg-door-why">{coded ? "Type your name to join a seat." : "Type the room code to join a seat or watch."}</p>}
       </form>
     </section>
   );
@@ -841,12 +906,15 @@ function TableTile({ game: g, host, onClosed }: { game: GameSummary; host: boole
       </div>
       {host && (
         <div className="pg-tile-acts">
-          <button className="tt-btn pg-go" onClick={() => navigate(`/game/${g.id}`)}>Open</button>
-          <button className="tt-btn ghost" onClick={async () => {
-            if (!window.confirm(`Close “${g.name}”? It is autosaved first and can be loaded later.`)) return;
+          <button className="tt-btn pg-go" onClick={() => navigate(`/game/${g.id}`)} aria-label={`Continue “${g.name}”`}>Continue</button>
+          <button className="tt-btn ghost" aria-label={`Close table “${g.name}”`} onClick={async () => {
+            // the server saves only a started game
+            const body = lobby ? "No game is running, so nothing is saved. Players are sent back to Play."
+              : "The game is autosaved first and can be loaded from Saved games. Players are sent back to Play.";
+            if (!(await askConfirm(`Close “${g.name}”?`, { body, confirm: "Close table", danger: true }))) return;
             await closeGame(g.id).catch(toastError);
             onClosed();
-          }}>Close</button>
+          }}>Close table</button>
         </div>
       )}
       {host === false && <TileJoin game={g} />}
@@ -889,7 +957,7 @@ function TileJoin({ game: g }: { game: GameSummary }) {
   }
   return (
     <div className="pg-tile-acts">
-      {acts.open && <button className="tt-btn pg-go" onClick={() => navigate(`/game/${g.id}`)} aria-label={`Open “${g.name}”`}>Open</button>}
+      {acts.open && <button className="tt-btn pg-go" onClick={() => navigate(`/game/${g.id}`)} aria-label={`Continue “${g.name}”`}>Continue</button>}
       {acts.join && (
         <button className="tt-btn pg-go" disabled={busy} onClick={() => void go(false)} aria-label={`Join “${g.name}”`} data-testid="tile-join">Join</button>
       )}
@@ -930,7 +998,7 @@ function SaveTile({ save: s, onDeleted }: { save: SaveSummary; onDeleted: () => 
             <Icon name="download" size={16} />
           </a>
           <button className="tt-icon pg-delete" aria-label={`Delete save “${s.name}”`} title="Delete this save" onClick={async () => {
-            if (!window.confirm(`Delete save “${s.name}”?`)) return;
+            if (!(await askConfirm(`Delete save “${s.name}”?`, { body: "This can't be undone.", confirm: "Delete save", danger: true }))) return;
             await deleteSave(s.id).catch(toastError);
             onDeleted();
           }}><Icon name="trash" size={16} /></button>

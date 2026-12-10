@@ -70,6 +70,25 @@ test("2D table: the preview stays docked right, and goes when its card leaves th
   await expect.poll(() => previewText(page)).not.toContain(name);
 });
 
+test("2D table at 1366x768: the preview keeps clear of the selection bar of the card I picked", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await newGame(page, null, async (act, view) => {
+    const hand = (await view()).zones["p1:hand"]!;
+    await act({ type: "move", card_ids: [hand[0]], to: { zone: "battlefield", player: "p1" }, x: 40, y: 40 });
+  });
+  const card = page.locator(".player-area.mine .battlefield [data-card-id]").first();
+  await card.click();
+  const bar = page.locator(".selection-bar");
+  await expect(bar).toBeVisible();
+  await page.mouse.move(4, 400);
+  await card.hover();
+  const preview = page.getByTestId("card-preview");
+  await expect(preview).toBeVisible();
+  await page.waitForTimeout(300);
+  const a = (await preview.boundingBox())!, b = (await bar.boundingBox())!;
+  expect(a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height).toBe(false);
+});
+
 test("3D table: hovering a card on the table shows the preview on the right; empty table hides it", async ({ page }) => {
   test.setTimeout(240_000); // software WebGL
   let id = "";

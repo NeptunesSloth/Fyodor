@@ -16,6 +16,8 @@ import "./hotseat.css";
 /** The player this screen should be handed to now, or null. */
 export function handoffTarget(view: GameView): string | null {
   if (view.game.mode !== "local" || view.rules?.winner || !view.players.some((p) => p.id === view.viewer)) return null;
+  // a player who is out watches: the table never waits on them again, so a cover over their view would never lift (Eliminated.tsx's hub)
+  if (isOut(view, view.viewer)) return null;
   const people = view.players.filter((p) => !p.bot && !p.dummy && !isOut(view, p.id));
   if (people.length < 2) return null;
   const who = waitingOn(view);

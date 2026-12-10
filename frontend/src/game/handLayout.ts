@@ -85,14 +85,20 @@ export function stripRange(count: number, layout: HandLayout, scrollLeft: number
 }
 
 /**
- * Where my hand may spread on the screen: the screen width less a margin each side (kept equal, so a fan stays centred).
- * On the 3D table the turn dial sits over the bottom right corner, and on a wide 2D screen the log ticker does, so the hand keeps clear
- * of it on both sides.
+ * The space my hand keeps clear on each side. On the 3D table the turn dial sits over the bottom right corner, and on a wide 2D screen
+ * the log ticker does, so the hand keeps clear of it; the 2D band starts right of my rail, so its left side only holds the hand count
+ * and mana readout. `vw` is the window width (the 2D band is narrower than the window).
  */
-export function handRoom(width: number, three: boolean): number {
+export function handMargins(width: number, three: boolean, vw = width): { left: number; right: number } {
   // (-- playtest nov 16 -- 2D: the log ticker, 340px at the bottom right, covered the end of a long hand strip; a wide screen keeps clear of it)
-  const margin = three ? (width >= 1100 ? 340 : 150) : width >= 1400 ? 360 : 150;
-  return Math.max(0, width - 2 * margin);
+  if (three) { const m = width >= 1100 ? 340 : 150; return { left: m, right: m }; }
+  return { left: 190, right: vw >= 1400 ? 360 : 150 };
+}
+
+/** Where my hand may spread: the box width less its margins. */
+export function handRoom(width: number, three: boolean, vw = width): number {
+  const { left, right } = handMargins(width, three, vw);
+  return Math.max(0, width - left - right);
 }
 
 /** A card's width on the screen: the 3D table sizes it to the window (as its CSS used to: clamp(112px, 8.4vw, 184px)). */

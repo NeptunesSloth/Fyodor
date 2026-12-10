@@ -186,7 +186,8 @@ def test_replicate_with_thalia_tax_paid_once(cards):
 def test_shattering_spree_free_cast_still_pays_replicate(cards):
     s = build(cards, ["Shattering Spree", "Omniscience"], ["Sol Ring", "Mind Stone"])
     put(s, "Omniscience")
-    a1, a2 = put(s, "Sol Ring", "p2"), put(s, "Mind Stone", "p2")
+    a1 = put(s, "Sol Ring", "p2")
+    put(s, "Mind Stone", "p2")
     c = to_hand(s, "Shattering Spree")
     mana(s, R=1)
     # 118.9d: cast without paying its mana cost from the table (the card menu's "Cast without paying its mana cost"), replicate may be paid

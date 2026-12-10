@@ -278,18 +278,24 @@ function ResultScene({ view, night }: { view: GameView; night: NightInfo }) {
   const kind = result ? resultWord(result, me, seated) : "none";
   // the table's reaction while the spotlight shows (motion/endScene.ts): it holds input back, any key or click ends it
   const scene = useRef<EndPlay | null>(null);
+  const focused = useRef(false);
   const end = useRef(() => {});
   end.current = () => {
     markSeen(key);
     setSpot(false);
     scene.current?.stop();
     scene.current = null;
+    if (focused.current) { // the table back as it was: no longer zoomed on the winner (3D: your usual view)
+      focused.current = false;
+      window.dispatchEvent(new CustomEvent("fyodor:camera", { detail: { id: "cam_focus_player", digit: 0, hover: null, player: null } }));
+    }
   };
   useEffect(() => {
     if (!result || seen(key) || !scenesOn()) return;
     setSpot(true);
     const winner = result.winners[0];
     if (winner) window.dispatchEvent(new CustomEvent("fyodor:camera", { detail: { id: "cam_focus_player", digit: 0, hover: null, player: winner } }));
+    focused.current = !!winner;
     const play = playEndScene(endKindFor(kind), () => end.current());
     scene.current = play;
     return () => play.stop();
@@ -374,7 +380,7 @@ function ResultScene({ view, night }: { view: GameView; night: NightInfo }) {
                 title="Close this panel to look at the finished table (camera, cards, log). Nothing on it can change; your vote stays.">
                 View final board
               </button>
-              {seated && local && <a className="tt-btn" href="#/play">Leave table</a>}
+              {seated && local && <a className="tt-btn" href="#/play">Back to Play</a>}
               {seated && !local && (
                 <button className={`tt-btn ${myVote === "lobby" ? "on" : ""}`} disabled={busy} data-testid="vote-lobby" onClick={() => void vote("lobby")}>Return to lobby</button>
               )}
@@ -385,6 +391,7 @@ function ResultScene({ view, night }: { view: GameView; night: NightInfo }) {
                 </button>
               )}
             </div>
+            {seated && !local && <p className="night-note" data-testid="vote-note">Rematch needs everyone. Return to lobby takes the whole table back at once.</p>}
             {seated && noRematch && <p className="night-note" data-testid="rematch-unavailable">{noRematch}</p>}
             {!local && (
               <ul className="night-votes" aria-label="Votes">
@@ -397,7 +404,8 @@ function ResultScene({ view, night }: { view: GameView; night: NightInfo }) {
               </ul>
             )}
             {view.game.predictions && <PredictionsRecap recap={view.game.predictions} />}
-            {!local && isHost && voters.some((pid) => !night.votes[pid]) && (
+            {/* (a seated host has Return to lobby, which does the same) */}
+            {!local && isHost && !seated && voters.some((pid) => !night.votes[pid]) && (
               <button className="tt-btn ghost night-force" disabled={busy} onClick={() => void vote("lobby", true)}>Everyone back to the lobby now</button>
             )}
           </div>

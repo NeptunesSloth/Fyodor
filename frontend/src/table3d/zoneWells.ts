@@ -1,14 +1,10 @@
 /**
- * The zone wells beside each mat (the candlelit card room): every pile lies in a shallow well set into the walnut, a
- * little larger than a card, lined in dark tooled leather with a gold fillet and a roll of gold dots inside its edge, a
- * soft shadow under its lip so it reads as sunk. Empty, its zone's glyph is pressed faintly into the leather (blind
- * tooling: game/zoneGlyphs.ts, game-icons.net). The command zone's well is lined in dark velvet in the seat's colour.
+ * The zone wells beside each mat, as on the Oops I Baked a Pie table: each pile lies in a rounded frame in the seat's
+ * colour on the wood's dark surface. Empty, the zone's glyph shows in the well; filled, the pile covers it, so the glyph
+ * shows small on the band under the well instead (a filled graveyard still reads apart from a filled exile). No count
+ * is drawn on the table (the user's call): a pile's title says it when pointed at.
  *
- * Under each well, as I see it, its brass nameplate: the zone's name in engraved Cinzel capitals (on a duel's table; a
- * table of three or more seats is seen from farther off, so the plate carries the zone's glyph instead), and for the
- * library, graveyard and exile how many cards are in it, in Inter numerals on a blackened inset. Counts are public.
- *
- * Drawn on one canvas per pile (the well and its plate one plane, one draw call), redrawn only when its count changes.
+ * Drawn on one canvas per pile (the well and its band one plane, one draw call), redrawn only when its count changes.
  */
 import type { PileZone } from "./layout";
 import { NAMEPLATE } from "./layout";
@@ -117,6 +113,12 @@ export function drawWell(canvas: HTMLCanvasElement, a: WellArt): void {
   const glyph = glyphPath(a.zone, wx + ww / 2, wh / 2, gw, Math.min(stretch, (wh * 0.6) / gw));
   g.fillStyle = a.color;
   g.fill(glyph);
+  // filled: the pile covers the well's glyph, so it shows small on the band under the well
+  if (a.count) {
+    const bh = (NAMEPLATE.gap + a.plateH) * WELL_PX;
+    const st = Math.max(1, stretch);
+    g.fill(glyphPath(a.zone, (a.plateDx - lo) * WELL_PX, wh + bh / 2, (bh * 0.8) / st, st));
+  }
 }
 
 

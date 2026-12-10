@@ -89,7 +89,7 @@ export function DamageSandbox({ gameId, viewer, onClose }: { gameId: string; vie
         <span className="spacer" />
         <button className="tt-btn" onClick={copyBoard} title="Start again from the public board and its current combat">Copy current public combat</button>
         <button className="tt-btn" onClick={addCreature} disabled={!st}>Add creature</button>
-        <button className="tt-btn brass" onClick={onClose}>Done</button>
+        <button className="tt-btn" onClick={onClose}>Done</button>
       </>
     }>
       {!st ? <p className="hint">Reading the public board…</p> : (

@@ -11,6 +11,7 @@ from __future__ import annotations
 import hashlib
 from typing import Any
 
+from app.game.ops import internal_choice
 from app.game.state import (
     ALL,
     OWNER_VISIBLE_ZONES,
@@ -22,7 +23,6 @@ from app.game.state import (
     LogPart,
     split_zone,
 )
-from app.game.ops import internal_choice
 from app.game.visibility import OMNISCIENT, SPECTATOR, can_see
 
 VIEW_VERSION = 2

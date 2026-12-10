@@ -7,6 +7,7 @@ import { send } from "./actions";
 import { toast } from "../components/Toasts";
 import { tidyLandMoves, type LandFacts } from "./tidy";
 import { usePrefs } from "../state/prefs";
+import { askConfirm } from "../components/Prompt";
 
 export function typeLine(c: GameCard): string {
   if (!isVisible(c)) return "";
@@ -78,7 +79,7 @@ export function cleanupMenu(): MenuItem {
         label: "Delete all tokens…",
         danger: true,
         onClick: () => {
-          if (window.confirm("Delete every (unprotected) token on the table? Undo brings them back.")) clean(["tokens"])();
+          void askConfirm("Delete every token on the table?", { body: "Protected tokens stay. Undo brings them back.", confirm: "Delete tokens", danger: true }).then((ok) => ok && clean(["tokens"])());
         },
       },
     ],
@@ -117,6 +118,7 @@ export function boardLayoutItem(): MenuItem {
 /** Right-click on empty table: the table's own actions (Tabletop Simulator style). */
 export function tableMenu(): MenuItem[] {
   return [
+    { label: "Tokens, counters and dice…", hint: "the Bag of Extras", onClick: () => useGame.getState().openDialog("extras", null) },
     boardLayoutItem(),
     { label: "Tidy my lands", hint: "pile identical lands by your edge · Undo puts them back", onClick: tidyMyLands },
     selectMenu(),

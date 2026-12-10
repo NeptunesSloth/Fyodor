@@ -117,6 +117,10 @@ test("eliminated: a short scene, then opening-hand practice with your own deck",
   await expect(page.getByTestId("game-intro")).toHaveCount(0);
   const conceded = await page.request.post(`/api/games/${gameId}/actions`, { data: { action: { type: "concede" }, as: "p1" } });
   expect(conceded.ok(), await conceded.text()).toBeTruthy();
+  // Alice's hand as she left: the card she drew for turn 1 (three players: the first one draws, 103.8a) stays on her side of the table
+  const live = async () => (await (await page.request.get(`/api/games/${gameId}/view`)).json()) as { players: { id: string }[]; zones: Record<string, string[]> };
+  const liveHand = (await live()).zones["p1:hand"];
+  expect(liveHand).toHaveLength(1);
   await expect(page.getByTestId("eliminated-scene")).toContainText("Eliminated");
   await page.waitForTimeout(600);
   await shot(page, "eliminated");
@@ -130,8 +134,7 @@ test("eliminated: a short scene, then opening-hand practice with your own deck",
   await page.waitForTimeout(500);
   await shot(page, "hand-sim");
   // the live game didn't move: practice never touches it
-  const live = async () => (await (await page.request.get(`/api/games/${gameId}/view`)).json()) as { players: { id: string }[]; zones: Record<string, string[]> };
-  expect((await live()).zones["p1:hand"]).toHaveLength(0);
+  expect((await live()).zones["p1:hand"]).toEqual(liveHand);
 
   // dice & toys: rolled in this browser only; the live game doesn't move
   const seq = async () => ((await (await page.request.get(`/api/games/${gameId}/view`)).json()) as { seq: number }).seq;
@@ -153,9 +156,41 @@ test("eliminated: a short scene, then opening-hand practice with your own deck",
   await expect(page.getByTestId("practice-pill")).toBeVisible({ timeout: 15_000 });
   await expect(page).not.toHaveURL(new RegExp(gameId));
   await shot(page, "practice-table");
-  expect((await live()).zones["p1:hand"]).toHaveLength(0);
+  expect((await live()).zones["p1:hand"]).toEqual(liveHand);
   await page.getByTestId("return-live").click();
   await expect(page).toHaveURL(new RegExp(gameId));
+});
+
+test("the eliminated hub: Keep watching first, rows from the left, Escape keeps watching; quiet sentence-case tags", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.addInitScript(() => {
+    localStorage.setItem("fyodor.welcomeDone", "1");
+    localStorage.setItem("fyodor.renderer", "2d");
+  });
+  const decks = await saveDecks(page);
+  const res = await page.request.post("/api/games", { data: { name: "Out", mode: "local", automation: "full", mulligan_rule: "none",
+    players: ["Alice", "Bob", "Cara"].map((name, i) => ({ name, deck_id: decks[i % 2]!.id })) } });
+  const gameId = ((await res.json()) as { game: { id: string } }).game.id;
+  await page.goto(`/#/game/${gameId}`);
+  await expect(page.locator(".game-screen")).toBeVisible();
+  const conceded = await page.request.post(`/api/games/${gameId}/actions`, { data: { action: { type: "concede" }, as: "p1" } });
+  expect(conceded.ok(), await conceded.text()).toBeTruthy();
+  const hub = page.getByTestId("eliminated-hub");
+  await expect(hub).toBeVisible({ timeout: 15_000 });
+  await expect(hub.locator(".night-actions button").first()).toHaveText("Keep watching");
+  const lefts = await hub.locator(".night-actions, .elim-links").evaluateAll((rows) => rows.map((r) => Math.round(r.firstElementChild!.getBoundingClientRect().left)));
+  expect(new Set(lefts).size).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(hub).toHaveCount(0);
+  await expect(page.getByTestId("eliminated-pill")).toBeVisible();
+  // the game ends: the final board's tag is quiet sentence case
+  await page.request.post(`/api/games/${gameId}/night/propose`, { data: { result_type: "single", winners: ["p2"], as_player: "p2" } });
+  await page.request.post(`/api/games/${gameId}/night/answer`, { data: { agree: true, as_player: "p3" } });
+  await page.getByTestId("view-final-board").click();
+  const tag = page.locator(".night-board-tag");
+  await expect(tag).toHaveCSS("text-transform", "none");
+  expect(parseFloat(await tag.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(11);
 });
 
 for (const renderer of ["2d", "3d"] as const) {

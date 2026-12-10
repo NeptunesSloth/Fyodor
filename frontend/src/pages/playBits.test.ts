@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DeckSummary } from "../types/decks";
 import type { GameSummary, SaveSummary } from "../types/game";
-import { deckSize, deckSubtitle, deckTitle, lastTable, mosaicGrid, shelfSaves, whenSaved } from "./playBits";
+import { deckSize, deckSubtitle, deckTitle, lastTable, mosaicGrid, resumeCount, shelfSaves, whenSaved } from "./playBits";
 
 const deck = (over: Partial<DeckSummary> = {}): DeckSummary => ({
   id: "d1", name: "Superfriends", format: "commander", updated_at: "2026-11-01T10:00:00", counts: { commander: 1, main: 99, sideboard: 5 },
@@ -56,6 +56,18 @@ describe("the shelf and Continue", () => {
   it("shows manual saves and only each game's newest autosave", () => {
     const list = [save("a3", "g1", true), save("m1", "g1", false), save("a2", "g1", true), save("b1", "g2", true), save("b0", "g2", true)];
     expect(shelfSaves(list).map((s) => s.id)).toEqual(["a3", "m1", "b1"]);
+  });
+  it("hides an autosave of an open table, never a manual save", () => {
+    const list = [save("a1", "g1", true), save("m1", "g1", false), save("b1", "g2", true)];
+    expect(shelfSaves(list, new Set(["g1"])).map((s) => s.id)).toEqual(["m1", "b1"]);
+    expect(shelfSaves(list).map((s) => s.id)).toEqual(["a1", "m1", "b1"]);
+  });
+  it("counts the tables this device can open plus the shelf", () => {
+    const games = [game("g1", 1), game("g2", 2)];
+    const saves = [save("a1", "g1", true), save("m1", "g1", false), save("b1", "g3", true)];
+    expect(resumeCount(games, saves, () => true)).toBe(4);
+    expect(resumeCount(games, saves, (g) => g.id === "g2")).toBe(3);
+    expect(resumeCount([], null, () => false)).toBe(0);
   });
   it("continues the latest table this device can open, else the newest save", () => {
     const games = [game("old", 10), game("new", 30), game("locked", 50)];

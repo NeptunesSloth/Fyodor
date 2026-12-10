@@ -3,7 +3,7 @@
  * delegated listener for the whole page (symbols carry `data-sym-tip`, cards/ManaText.tsx), shown after a short rest and
  * gone as soon as the pointer leaves, the page scrolls or a key is pressed. Screen readers read the symbol's own label.
  * -- keyword help -- keywords in card text carry it too (cards/ManaText.tsx): focusable, so the tip also shows on keyboard focus
- * (and is their description); a long reminder wraps.
+ * (and is their description); a long reminder wraps. The seat buttons carry it too (game/SeatButtons.tsx): their name on focus.
  */
 const DELAY_MS = 260;
 
@@ -48,7 +48,7 @@ export function installSymbolTips(doc: Document = document): () => void {
   };
   const out = (e: PointerEvent) => !e.relatedTarget && hide(); // left the window
   const focus = (e: FocusEvent) => {
-    const el = (e.target as Element | null)?.closest?.(".kw[data-sym-tip]") ?? null;
+    const el = (e.target as Element | null)?.closest?.("[data-sym-tip]") ?? null;
     if (!el || el === current) return;
     hide();
     current = el;

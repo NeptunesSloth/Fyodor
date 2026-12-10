@@ -65,7 +65,7 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
                 <span>{a.name}</span>
               </button>
             ))}
-            <FilePick label="Local image…" testId="sleeve-file" onFile={async (f) => {
+            <FilePick label="Image…" testId="sleeve-file" onFile={async (f) => {
               const a = await upload(f, "card_back");
               if (a) void send({ type: "set_appearance", sleeve: a.id });
             }} />
@@ -76,7 +76,7 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
           <h3>Your playmat</h3>
           <MatEditor mats={mats} value={mat} urlOf={urlOf} onChange={setMat} onUpload={(f) => upload(f, "playmat")} testId="mat" />
           <div className="appearance-actions">
-            <button className="tt-btn brass" data-testid="mat-save" onClick={() => void send(mat ? { type: "set_appearance", playmat: mat } : { type: "set_appearance", clear_playmat: true })}>
+            <button className={`tt-btn ${mat ? "brass" : ""}`} data-testid="mat-save" disabled={!mat && !player?.playmat} onClick={() => void send(mat ? { type: "set_appearance", playmat: mat } : { type: "set_appearance", clear_playmat: true })}>
               {mat ? "Use this playmat" : "Remove my playmat"}
             </button>
           </div>
@@ -129,7 +129,7 @@ function MatEditor({ mats, value, urlOf, onChange, onUpload, testId }: {
             <span>{a.name}</span>
           </button>
         ))}
-        <FilePick label="Local image…" testId={`${testId}-file`} onFile={async (f) => {
+        <FilePick label="Image…" testId={`${testId}-file`} onFile={async (f) => {
           const a = await onUpload(f);
           if (a) onChange(value ? { ...value, asset_id: a.id } : DEFAULT_MAT(a.id));
         }} />

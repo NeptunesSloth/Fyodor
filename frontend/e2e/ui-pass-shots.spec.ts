@@ -123,3 +123,66 @@ test("3D stack: an activated ability stands as its own card (kind, source and te
   await page.waitForTimeout(2500);
   await page.screenshot({ path: `${OUT}/ui-pass-ability.png` });
 });
+
+test("the chosen deck's thumbnail on the Play page fills its frame", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  const made = await page.request.post("/api/decks", { data: { text: ALICE_DECK } });
+  const { id } = (await made.json()) as { id: string };
+  await page.goto(`/#/play?deck=${id}`);
+  const frame = page.locator(".pg-you-art");
+  await expect(frame).toBeVisible();
+  const f = (await frame.boundingBox())!;
+  const art = (await frame.locator(".cmdr-art").boundingBox())!;
+  expect(art.height).toBeGreaterThanOrEqual(f.height - 1);
+  expect(art.width).toBeGreaterThanOrEqual(f.width - 1);
+});
+
+test("Teach: a chip's number editor opens above the next row, even with the pointer over its own row", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("fyodor.welcomeDone", "1"); localStorage.setItem("fyodor.tips.seen", JSON.stringify(["off"])); });
+  await page.goto("/#/teach");
+  await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.locator("#t-cat-do").click(); // (one category open at a time)
+  await page.getByRole("button", { name: /^Draw/ }).first().click();
+  await page.getByRole("button", { name: /^Draw/ }).first().click();
+  const rows = page.locator(".t-row:not(.is-hat)");
+  await expect(rows).toHaveCount(2);
+  await rows.first().locator(".t-chip").first().click();
+  const pop = page.locator(".t-pop");
+  await expect(pop).toBeVisible();
+  await rows.first().hover({ position: { x: 4, y: 4 } }); // (the pointer stays on the row, as it does after the click)
+  const box = (await pop.boundingBox())!;
+  // every sampled point down the popover's left edge is the popover (not the next row painted over it)
+  const hits = await page.evaluate(([x, y, h]) => Array.from({ length: 8 }, (_, i) => !!document.elementFromPoint(x!, y! + 3 + ((h! - 6) * i) / 7)?.closest(".t-pop")), [box.x + 10, box.y, box.height]);
+  expect(hits).toEqual(Array(8).fill(true));
+});
+
+test("Deck editor: Import text and Export wait for unsaved edits to be saved", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  const made = await page.request.post("/api/decks", { data: { text: ALICE_DECK } });
+  const { id } = (await made.json()) as { id: string };
+  await page.goto(`/#/decks/${id}`);
+  const imp = page.getByRole("button", { name: "Import text", exact: true });
+  const exp = page.getByRole("button", { name: "Export", exact: true });
+  await expect(imp).toBeEnabled();
+  await expect(exp).toBeEnabled();
+  await page.locator("input.deck-title").fill("Edited but not saved");
+  await expect(imp).toBeDisabled();
+  await expect(exp).toBeDisabled();
+  await expect(imp).toHaveAttribute("title", "Save the deck first");
+  const dimInk = await exp.evaluate((b) => getComputedStyle(b).color); // disabled buttons keep their plate and fade their text
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(imp).toBeEnabled();
+  await expect(exp).toBeEnabled();
+  expect(await exp.evaluate((b) => getComputedStyle(b).color)).not.toBe(dimInk);
+});
+
+test("Settings: UI scale is a select that zooms the page once", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("fyodor.welcomeDone", "1"));
+  await page.goto("/#/settings");
+  const scale = page.getByLabel("UI scale", { exact: true });
+  await expect(scale).toHaveJSProperty("tagName", "SELECT");
+  await expect(scale.locator("option")).toHaveText(["75%", "90%", "100%", "110%", "125%", "150%"]);
+  await scale.selectOption({ label: "125%" });
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.zoom)).toBe("1.25");
+  expect(await page.evaluate(() => localStorage.getItem("fyodor.profiles"))).toContain('"uiScale":1.25');
+});

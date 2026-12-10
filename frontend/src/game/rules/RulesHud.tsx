@@ -6,11 +6,12 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { openMenu } from "../../components/ContextMenu";
+import { useDismiss } from "../../components/dismiss";
 import { NudgeButton } from "../Signals";
 import { perspective, playerName, useGame } from "../../state/gameStore";
 import { isVisible, PHASE_LABEL, PHASES, SPECTATOR, type PhaseName, type DecisionOptionView, type DecisionView, type GameView } from "../../types/game";
 import { autocomplete, imageUrl } from "../../services/cards";
-import { isLand, canConcede, choose, chooseName, concede, delveCard, next, passOrResolve, passPriority, payWith, RESPONSE_CYCLE, send, setPrefs, submitCounts, tapForMana, useCountPrompt, useXPrompt, submitNumericPrompt } from "./intents";
+import { isLand, choose, chooseName, delveCard, passOrResolve, passPriority, payWith, RESPONSE_CYCLE, send, setPrefs, submitCounts, tapForMana, useCountPrompt, useXPrompt, submitNumericPrompt } from "./intents";
 import { GameCardFace } from "../GameCardFace";
 import { ChainRow, chainEntries, useChainRows } from "../StackChain";
 import { ManaText } from "../../cards/ManaText";
@@ -45,8 +46,8 @@ import { SANDBOX_HINT, isSandbox } from "../tableFormat";
 import { useHoverCard } from "../hoverCard";
 import { PlayerInitial } from "../PlayerInitial";
 import { ResponseCallButton, ResponseShout } from "../ResponseCall";
-import { concedeAndFlip } from "../TableFlip";
 import { resolveTitle, resolveVerb } from "./resolveRun";
+import { barHasEndGame } from "../topBarMenu";
 
 function useRules() {
   const view = useGame((s) => s.view);
@@ -61,7 +62,8 @@ function useRules() {
 export function AutomationHud() {
   const ctx = useRules();
   const [open, setOpen] = useState(false);
-  const [conceding, setConceding] = useState(false);
+  const hud = useRef<HTMLDivElement>(null);
+  useDismiss(open, () => setOpen(false), hud); // (the whole HUD: its pills toggle the panel themselves)
   useEffect(() => {
     const on = () => setOpen(true);
     window.addEventListener("fyodor:automation", on);
@@ -70,13 +72,13 @@ export function AutomationHud() {
   // automation off: nothing on screen (More → Rules automation…), except at a Sandbox table, which says what it is
   const sandbox = !!ctx && isSandbox(ctx.view.game.format);
   if (!ctx || (!ctx.rules && !open && !sandbox)) return null;
-  const { view, rules, seated, me } = ctx;
+  const { view, rules, seated } = ctx;
   const cap = (x: string) => x.charAt(0).toUpperCase() + x.slice(1);
   const level = rules ? (rules.paused ? "Paused" : cap(rules.automation)) : "Off";
   const custom = rules?.preset === "custom" ? "*" : "";
   const prefs = rules?.prefs;
   return (
-    <div className="auto-hud" data-testid="automation-hud">
+    <div className="auto-hud" data-testid="automation-hud" ref={hud}>
       {sandbox && (
         <button className="auto-pill format-pill" data-testid="table-format" aria-expanded={open} aria-haspopup="dialog"
           title={`${SANDBOX_HINT} Click for the rules automation settings.`} onClick={() => setOpen(!open)}>
@@ -90,8 +92,11 @@ export function AutomationHud() {
       )}
       {rules && prefs && seated && (
         <>
-          <button className="auto-pill" data-testid="resp-mode" title="When the engine stops to let you respond (click to change)"
-            onClick={() => void setPrefs({ response: next(RESPONSE_CYCLE, prefs.response) })}>
+          <button className="auto-pill" data-testid="resp-mode" title="When the engine stops to let you respond"
+            aria-haspopup="menu"
+            onClick={(e) => openMenu({ below: e.currentTarget, detail: e.detail }, RESPONSE_CYCLE.map((m) => ({
+              label: `${m === prefs.response ? "✓ " : ""}${cap(m)}`, onClick: () => void setPrefs({ response: m }),
+            })), "Stop for responses")}>
             Stop for responses: {cap(prefs.response)}
           </button>
         </>
@@ -110,20 +115,6 @@ export function AutomationHud() {
           Pay 1 life: add <ManaText text="{C}" />
         </button>
       )}
-      {canConcede(view, me) && (conceding ? (
-        <span className="auto-pill" data-testid="concede-confirm">
-          Concede the game?{" "}
-          <button className="tt-btn ghost" data-testid="concede-yes" onClick={() => { setConceding(false); void concede(); }}>Concede</button>
-          {/* -- flip the table -- the same concession, with (╯°□°)╯︵ ┻━┻ for everyone */}
-          <button className="tt-btn ghost concede-flip" data-testid="concede-flip" title="Concede and flip the table: everyone sees your side flip"
-            onClick={() => { setConceding(false); void concedeAndFlip(); }}>Concede and flip the table ┻━┻</button>
-          <button className="tt-btn ghost" data-testid="concede-no" onClick={() => setConceding(false)}>Keep playing</button>
-        </span>
-      ) : (
-        <button className="auto-pill" data-testid="concede" title="Concede the game (any time: CR 104.3a)" onClick={() => setConceding(true)}>
-          Concede
-        </button>
-      ))}
       {open && <div className={sandbox ? "auto-settings-anchor from-left" : "auto-settings-anchor"}><AutomationSettings onClose={() => setOpen(false)} /></div>}
       {!!rules?.attacking_bands?.length && (
         <details className="auto-pill" data-testid="attacking-bands">
@@ -134,7 +125,9 @@ export function AutomationHud() {
         </details>
       )}
       {view.rules?.draw_reason && <span className="auto-pill winner" title={view.rules.draw_reason}>{view.rules.draw_reason === DUMMIES_WIN ? "Dummies win" : view.rules.draw_reason === OPPONENTS_WIN ? "Opponents win" : "Draw"}</span>}
-      {view.rules?.winner && <span className="auto-pill winner">{playerName(view, view.rules.winner)} wins</span>}
+      {view.rules?.winner && (!view.game.result_id && barHasEndGame(view, ctx.isHost)
+        ? <button className="auto-pill winner" data-testid="winner-chip" title="Record the result" onClick={() => useGame.getState().openDialog("endgame")}>{playerName(view, view.rules.winner)} wins</button>
+        : <span className="auto-pill" data-testid="winner-chip">{playerName(view, view.rules.winner)} wins</span>)}
     </div>
   );
 }
@@ -173,8 +166,8 @@ export function AutomationSettings({ onClose }: { onClose: () => void }) {
       )}
       {rules && prefs && seated && (
         <>
-          <span className="frame-title">Responses</span>
-          <div className="segmented blue">
+          <span className="frame-title">Stop for responses</span>
+          <div className="segmented">
             {RESPONSE_CYCLE.map((m) => (
               <button key={m} className={prefs.response === m ? "on" : ""} onClick={() => void setPrefs({ response: m })}>{m[0]!.toUpperCase() + m.slice(1)}</button>
             ))}
@@ -187,18 +180,18 @@ export function AutomationSettings({ onClose }: { onClose: () => void }) {
             {STOP_STEPS.map((st) => <span key={st} className="stop-step">{PHASE_LABEL[st]}</span>)}
             <span className="stop-row">My turn</span>
             {STOP_STEPS.map((st) => (
-              <button key={st} className={`stop-cell ${prefs.stops_my_turn.includes(st) ? "on" : ""}`} aria-label={`Stop in my ${PHASE_LABEL[st]}`}
+              <button key={st} className={`stop-cell ${prefs.stops_my_turn.includes(st) ? "on" : ""}`} aria-pressed={prefs.stops_my_turn.includes(st)} aria-label={`Stop in my ${PHASE_LABEL[st]}`}
                 onClick={() => toggleStop("stops_my_turn", st)} />
             ))}
             <span className="stop-row">Others</span>
             {STOP_STEPS.map((st) => (
-              <button key={st} className={`stop-cell ${prefs.stops_their_turn.includes(st) ? "on" : ""}`} aria-label={`Stop in opponents' ${PHASE_LABEL[st]}`}
+              <button key={st} className={`stop-cell ${prefs.stops_their_turn.includes(st) ? "on" : ""}`} aria-pressed={prefs.stops_their_turn.includes(st)} aria-label={`Stop in opponents' ${PHASE_LABEL[st]}`}
                 onClick={() => toggleStop("stops_their_turn", st)} />
             ))}
           </div>
           <div className="auto-switches">
-            <Switch label="Hold priority after I cast" on={prefs.hold_priority} set={(v) => void setPrefs({ hold_priority: v })} />
-            <Switch label="Full control (never pass for me)" on={prefs.full_control} set={(v) => void setPrefs({ full_control: v })} />
+            <Switch label="Hold priority" title="Keep priority after you cast" on={prefs.hold_priority} set={(v) => void setPrefs({ hold_priority: v })} />
+            <Switch label="Stop at every step" title="Full control: the engine never passes priority for you" on={prefs.full_control} set={(v) => void setPrefs({ full_control: v })} />
             <Switch label="Bluff stops" on={prefs.bluff_stops} set={(v) => void setPrefs({ bluff_stops: v })} />
             <Switch label="Auto-order identical triggers" on={prefs.auto_order_identical_triggers} set={(v) => void setPrefs({ auto_order_identical_triggers: v })} />
             <Switch label="Pick the only legal target" on={prefs.auto_target ?? true} set={(v) => void setPrefs({ auto_target: v })} />
@@ -228,9 +221,9 @@ export function AutomationSettings({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Switch({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
+function Switch({ label, title, on, set }: { label: string; title?: string; on: boolean; set: (v: boolean) => void }) {
   return (
-    <label className="switch-row">
+    <label className="switch-row" title={title}>
       <span>{label}</span>
       <span className="switch"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span /></span>
     </label>
@@ -289,6 +282,11 @@ const DECIDING: Partial<Record<string, string>> = {
 export function dialState(view: GameView, me: string): { auto: boolean; watching: boolean; mine: boolean; status: string } {
   const rules = view.rules ?? null;
   if (view.viewer === SPECTATOR) return { auto: false, watching: true, mine: false, status: "Watching" };
+  if (view.pregame && !view.pregame.finished) {
+    // the opening hands are being decided (the panel may be folded to its pill): nobody has priority yet
+    const n = Object.entries(view.pregame.seats).filter(([pid, seat]) => seat.status !== "kept" && !view.players.find((p) => p.id === pid)?.dummy).length;
+    return { auto: !!rules && !rules.paused, watching: false, mine: false, status: `Opening hands · waiting for ${n}` }; // (a manual table keeps its step controls)
+  }
   if (rules && (rules.conceded.includes(me) || me in (rules.lost ?? {}))) return { auto: false, watching: true, mine: false, status: "You're out: watching" };
   if (!rules || rules.paused) {
     return { auto: false, watching: false, mine: false, status: rules?.paused ? "Automation paused: move the steps yourself" : "Manual play: you move the steps" };
@@ -362,13 +360,13 @@ export function TurnDial() {
           <div className="td-read">
             <header className="td-head" data-testid="turn-tracker">
               <span className="td-seat" style={{ ["--player-color" as string]: active?.color }} aria-hidden><PlayerInitial p={active} size={12} /></span>
-              <span className="td-turn">Turn {turn.number} · {active?.id === me ? <span className="td-whose">your turn</span> : active?.name}</span>
+              <span className="td-turn">Turn {turn.number} · {active?.id === me && !watching ? <span className="td-whose">your turn</span> : active?.name}</span>
               {/* the playtest: the dial covered cards; folded, it keeps the step, the status and the pass button */}
               <button type="button" className="td-fold" data-testid="dial-fold" aria-pressed={folded}
                 title={folded ? "Unfold the turn dial" : "Fold the turn dial (it covers less of the table)"}
                 aria-label={folded ? "Unfold the turn dial" : "Fold the turn dial"}
                 onClick={() => { usePrefs.getState().set({ turnDial: folded ? "full" : "folded" }); window.dispatchEvent(new Event("fyodor:dial-fold")); }}>
-                <Icon name={folded ? "plus" : "down"} size={14} />
+                <Icon name={folded ? "plus" : "minus"} size={14} />
               </button>
             </header>
             <button className="td-phase" data-testid="current-phase" title="Jump to a step" disabled={auto || watching || out}
@@ -1044,7 +1042,8 @@ function DecisionBody({ d, view }: { d: DecisionView; view: GameView }) {
         <button key={o.id} className={`tt-btn ${picked.includes(o.id) ? "on" : "ghost"}`} data-testid={`option-${o.id}`}
           onClick={() => toggle(o.id)}>{o.card_id ? optionLabel(o, view) : <ManaText text={o.label} />}</button>
       ))}
-      <button className="tt-btn brass" data-testid="decision-done" disabled={!canSubmitChoice(picked.length, min, max, exactly)} onClick={() => done(picked)}>
+      <button className="tt-btn brass" data-testid="decision-done" disabled={!canSubmitChoice(picked.length, min, max, exactly)} onClick={() => done(picked)}
+        autoFocus={options.length === 0}>
         {doneLabel(picked.length, min, max)}
       </button>
       {d.cancelable && <button className="tt-btn ghost" data-testid="option-cancel" onClick={() => done(["cancel"])}>Cancel</button>}
@@ -1167,6 +1166,7 @@ export function canSubmitChoice(n: number, min: number, max: number, exactly?: n
 }
 
 export function doneLabel(n: number, min: number, max: number): string {
+  if (max === 0) return "Continue"; // nothing to pick: only an acknowledgement
   if (n === 0 && min === 0) return "Done (none)";
   return `Done${max > 1 ? ` (${n})` : ""}`;
 }

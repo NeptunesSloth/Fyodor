@@ -9,7 +9,7 @@ import { ManaText } from "../cards/ManaText";
 import { useCardCache } from "../state/cardCache";
 import { perspective, useGame } from "../state/gameStore";
 import { usePrefs } from "../state/prefs";
-import { isVisible, type GameView } from "../types/game";
+import { isVisible, SPECTATOR, type GameView } from "../types/game";
 import { gameEnded } from "./nightEnding";
 import { addCounter, send, tapCards } from "./actions";
 import { cardMenu } from "./cardMenu";
@@ -24,6 +24,7 @@ import { Inspector, LogPanel, StackPanel } from "./SidePanels";
 import { clearHover, hoverElement, placePreview, previewKey, type Box } from "./hoverCard";
 import { toyIconUrl } from "./seatIcons";
 import { groupText } from "./logGroups";
+import { TrayButtons } from "./Signals";
 
 /** The hovered card's rectangle on screen: its picture on the page, or where the 3D table draws it. */
 function cardBox(id: string): Box | null {
@@ -95,7 +96,7 @@ export function CardPreview({ skipHand = false }: { skipHand?: boolean }) {
   // -- playtest (nov 17) -- placed again when the stack or a prompt comes or goes: they open beside it (a stack panel that grew after the
   // preview was placed covered it)
   // (and when the priority or the step changes: the turn dial grows and shrinks with them)
-  const chrome = useGame((s) => `${s.view?.stack.length ?? 0}|${s.view?.rules?.decision?.id ?? ""}|${s.view?.rules?.priority ?? ""}|${s.view?.turn.phase ?? ""}`);
+  const chrome = useGame((s) => `${s.view?.stack.length ?? 0}|${s.view?.rules?.decision?.id ?? ""}|${s.view?.rules?.priority ?? ""}|${s.view?.turn.phase ?? ""}|${s.selection.length}|${s.picks}`); // (the selection bar is on the keep-clear list)
   // ... and when the turn dial changes size by itself (folded or unfolded, its buttons): placed against its old size the preview went under it
   const [dialSize, setDialSize] = useState("");
   useEffect(() => {
@@ -183,9 +184,14 @@ export function StackWidget({ me }: { me: string }) {
           <StackPanel me={me} onCollapse={() => setOpen(false)} />
         </>
       ) : (
-        <button className="stack-pill" data-drop="stack" onClick={() => setOpen(true)} title={out ? "The stack" : "Drag a spell here to cast it"}>
-          Stack{count ? ` · ${count}` : ""}
-        </button>
+        count > 0 ? (
+          <button className="stack-pill" data-drop="stack" onClick={() => setOpen(true)} title={out ? "The stack" : "Drag a spell here to cast it"}>
+            Stack · {count}
+          </button>
+        ) : (
+          // empty: nothing to open, only a place to drop a spell (a button here did nothing)
+          <div className="stack-pill" data-drop="stack" title={out ? "The stack is empty" : "Drag a spell here to cast it"}>Stack</div>
+        )
       )}
     </div>
   );
@@ -223,6 +229,7 @@ export function LogDrawer() {
  */
 export function ToolTray() {
   const sort = usePrefs((s) => s.handSort);
+  const watcher = useGame((s) => s.view?.viewer === SPECTATOR); // a watcher has no hand to sort, nothing to flip or say
   const sortMenu = (e: React.MouseEvent) => openMenu(e, [
     ...HAND_SORTS.map((m) => ({
       label: `${m === sort ? "✓ " : ""}${HAND_SORT_LABEL[m][0]!.toUpperCase()}${HAND_SORT_LABEL[m].slice(1)}`,
@@ -233,11 +240,13 @@ export function ToolTray() {
     { label: "Discard a card at random", onClick: () => void send({ type: "discard_random", count: 1 }) },
     { label: "Discard at random…", onClick: async () => { const n = await askNumber("Discard how many cards at random?", 2, { min: 1, max: 20 }); if (n) void send({ type: "discard_random", count: n }); } },
   ], "Your hand (S sorts)");
+  if (watcher) return null;
   return (
     <div className="tool-tray" data-testid="tool-tray">
-      <button className="tt-btn" onClick={sortMenu} title="Sort your hand: as drawn, mana value, colour, type or name (S)" data-testid="hand-sort">
+      <button className="tt-btn hand-sort" onClick={sortMenu} title="Sort your hand: as drawn, mana value, colour, type or name (S)" data-testid="hand-sort">
         Hand: {sort === "drawn" ? "as drawn" : HAND_SORT_LABEL[sort].replace("by ", "")}
       </button>
+      <TrayButtons />
     </div>
   );
 }
@@ -315,7 +324,7 @@ export function SelectionBar() {
           <button className="tt-btn" title="Mark damage" onClick={(e) => openMenu(e, damage.submenu ?? [], damage.label)}>{damage.label}…</button>
         </>
       ) : counters ? (
-        <button className="tt-btn" title="Add a counter" onClick={(e) => openMenu(e, counters, "Add counter")}>Counter…</button>
+        <button className="tt-btn" title="Add a counter" onClick={(e) => openMenu(e, counters, "Add counter")}>Add counter…</button>
       ) : null}
       {/* the encoder's counter steppers: click +1, right-click −1, one chip per counter on the card */}
       {onTable.length === 1 && Object.entries(first.counters ?? {}).filter(([, n]) => n > 0).map(([kind, n]) => (

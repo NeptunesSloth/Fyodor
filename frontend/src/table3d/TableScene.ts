@@ -33,6 +33,7 @@ import { targetBeams } from "../game/targeting/beams";
 import { stackFocus } from "../game/StackChain";
 import { useTargeting } from "../game/targeting/store";
 import { libraryMenu, pileMenu, PILE_LABEL } from "../game/ZonePile";
+import { pileTitle } from "../game/pileTitle";
 import type { PlaneTheme } from "../theme/planes";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { buildEnvironment, type Environment } from "./environment";
@@ -61,7 +62,7 @@ import { onTableEvents } from "../game/motion/tableEvents";
 import { onMotionSkip } from "../game/motion/timing";
 import type { DiceShow } from "../game/dice";
 import {
-  aisleOf, CARD_H, CARD_W, commandSlot, COMMAND_SLOTS, HEART, heartSpot, MAT_D, MAT_W, mirrored, PILES, PLATE, pileSpot, localToVirtual, onBattlefield, pileAt, seats,
+  aisleOf, CARD_H, CARD_W, commandSlot, COMMAND_SLOTS, HEART, heartSize, heartSpot, MAT_D, MAT_W, mirrored, PILES, PLATE, pileSpot, localToVirtual, onBattlefield, pileAt, seats,
   tableSize, toLocal, toWorld, virtualToLocal, plateDepth, plateOffset, plateWidth, planarSpot, wellPiece, wellSize, type PileZone, type Seat,
 } from "./layout";
 import { easeFan, FAN_MAX, type FanCard, fanCorners, fanTag, handFan, refanFrom, showsFan } from "./handFan";
@@ -72,7 +73,7 @@ import { taxSentence } from "../game/seatIcons";
 import { ArrangedBoards, AU, orderFromRest, reorderMat, TILE_SQUASH, tileScale, type Spot } from "./arrange3d";
 import { freeCovers, pileBadgeSpot } from "./covers";
 import { litCards } from "../game/combatFilter";
-import { FLAT_LOOK, nameScreenEm, tileLook, tileOverlayCanvas, tileTexture, TILE_PX, type TileLook } from "./tiles";
+import { FLAT_LOOK, nameScreenEm, tileLook, tileOverlayCanvas, tileTexture, TILE_PX, zoomStep, type TileLook } from "./tiles";
 import { fitCamera, type FitPoint, FOCUS_ELEVATION, LENS_REACH, ndcBox, nearFarFor, offMat, OVERVIEW_ELEVATION, propSpots, seatElevation, seatPoints, TABLE_FOV, tableLens, tablePoints, tableRect, viewDir } from "./framing";
 import { boardOrder, saveBoardOrder } from "../game/arrange";
 import { useBoardOrderTick } from "../game/arrangeDrop";
@@ -117,9 +118,6 @@ function zonePanelMaterial(color: string, w: number, h: number): THREE.MeshStand
   const tex = canvasTexture(c);
   return new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, roughness: 1, metalness: 0, envMapIntensity: 0.15 });
 }
-/** Every mat's surface, dark warm grey (the Oops I Baked a Pie table's), so each seat's colour carries its things. */
-const MAT_FELT = "#36302a";
-const MAT_NAP = "#40392f";
 /** A card's face over its body's top, and its badges over the face. */
 export const FACE_LIFT = 0.0012;
 /** -- token piles -- a ×N badge's least height on screen (CSS px), and its height bounds on the table (world units). */
@@ -610,6 +608,12 @@ export class TableScene {
     }
   }
 
+  /** Whether the player has moved the view showing (orbit, zoom or pan) from how it is framed. */
+  viewMoved(): boolean {
+    const a = this.adj;
+    return a.yaw !== NO_ADJUST.yaw || a.pitch !== NO_ADJUST.pitch || a.zoom !== NO_ADJUST.zoom || a.panX !== NO_ADJUST.panX || a.panZ !== NO_ADJUST.panZ;
+  }
+
   /** The arrow keys: pan the view a step (Shift: three steps). */
   panView(dir: "left" | "right" | "up" | "down", fast: boolean): void {
     if (!this.camBase) return;
@@ -767,9 +771,25 @@ export class TableScene {
     if (side) {
       // the heart turns to face the camera: its halves lie across the view
       const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize();
-      p.addScaledVector(right, side * 0.42);
+      const seat = this.seatList.find((s) => s.player === player);
+      p.addScaledVector(right, side * 0.42 * (seat ? heartSize(seat).w / HEART.w : 1));
     }
     return this.project(p);
+  }
+
+  /** A seat's heart's box on the canvas (px from its top left), as drawn now: what overlays keep clear of. */
+  heartRect(player: string, width: number, height: number): { left: number; top: number; right: number; bottom: number } | null {
+    const corners = this.props.heartCorners(player, this.camera.position, this.props.heartFit(player));
+    if (!corners) return null;
+    const pts = corners.map((c) => c.project(this.camera)).filter((v) => v.z < 1).map((v) => [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height] as const);
+    if (pts.length < 4) return null;
+    return { left: Math.min(...pts.map((p) => p[0])), top: Math.min(...pts.map((p) => p[1])), right: Math.max(...pts.map((p) => p[0])), bottom: Math.max(...pts.map((p) => p[1])) };
+  }
+
+  /** A pile's well, on screen (tests and diagnostics). */
+  pileOnScreen(player: string, zone: string): { x: number; y: number } | null {
+    const p = this.piles.get(`${player}:${zone}`);
+    return p ? this.project(p.slot.getWorldPosition(new THREE.Vector3())) : null;
   }
 
   taxOnScreen(key: string): { x: number; y: number } | null {
@@ -866,7 +886,7 @@ export class TableScene {
     const mid = corners.reduce((a, c) => a.add(c), new THREE.Vector3()).multiplyScalar(0.25);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(cam.quaternion).setY(0).normalize();
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion);
-    const edge = mid.clone().addScaledVector(right, -HEART.w * 0.47 * f);
+    const edge = mid.clone().addScaledVector(right, -heartSize(seat).w * 0.47 * f);
     // (its size as Table3D last drew it, at the heart's full size; else its size on the table)
     const box = this.plateBoxes.get(seat.player);
     let plate: Rect;
@@ -1140,6 +1160,7 @@ export class TableScene {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    clearTimeout(this.libTimer);
     for (const u of this.unsubs) u();
     this.motion.dispose();
     this.planar.dispose();
@@ -1224,7 +1245,7 @@ export class TableScene {
     this.dayNight.attach(this.env);
     for (const seat of this.seatList) {
       const color = this.view?.players.find((p) => p.id === seat.player)?.color ?? "#888";
-      const mat = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W + 0.5, MAT_D + 0.5), new THREE.MeshStandardMaterial({ map: matTexture(MAT_FELT, MAT_NAP, color), transparent: true, depthWrite: false, roughness: 1, envMapIntensity: 0.15, emissive: this.plane.ui.accent, emissiveIntensity: 0 }));
+      const mat = new THREE.Mesh(new THREE.PlaneGeometry(MAT_W + 0.5, MAT_D + 0.5), new THREE.MeshStandardMaterial({ map: matTexture(this.plane.env.felt, this.plane.env.feltNap, color), transparent: true, depthWrite: false, roughness: 1, envMapIntensity: 0.15, emissive: this.plane.ui.accent, emissiveIntensity: 0 }));
       mat.rotation.x = -Math.PI / 2;
       mat.rotation.z = seat.rot;
       const [mx, mz] = toWorld(seat, 0, 0);
@@ -1382,8 +1403,32 @@ export class TableScene {
   private tileLookFor(id: string): TileLook {
     const spot = this.placed.get(id);
     const tv = this.tileView();
-    return spot && tv ? tileLook(spot.w * tv.ppu, tv.squash, nameScreenEm(tv.ppu)) : FLAT_LOOK;
+    const z = this.tileZoom;
+    return spot && tv ? tileLook(spot.w * tv.ppu * z, z === 1 ? tv.squash : this.tileSquash, nameScreenEm(tv.ppu * z)) : FLAT_LOOK;
   }
+  /** How far the resting camera is zoomed in on the seat view, in steps (tiles.ts zoomStep), and its depth squash there. */
+  private tileZoom: 1 | 2 | 4 = 1;
+  private tileSquash = 1;
+  /** Once per camera arrival (never while it moves): names are drawn again, cut for the zoom step, when it changed. */
+  private onCameraRest(): void {
+    const tv = this.tileView();
+    if (!tv) return;
+    this.camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).setY(0).normalize();
+    const away = new THREE.Vector3(-right.z, 0, right.x);
+    const at = (v: THREE.Vector3): THREE.Vector2 => {
+      const p = this.camLook.clone().add(v).setY(0).project(this.camera);
+      return new THREE.Vector2((p.x * this.viewW) / 2, (p.y * this.viewH) / 2);
+    };
+    const across = at(right.clone().multiplyScalar(-0.5)).distanceTo(at(right.clone().multiplyScalar(0.5)));
+    const deep = at(away.clone().multiplyScalar(-0.5)).distanceTo(at(away.clone().multiplyScalar(0.5)));
+    const z = zoomStep(across / tv.ppu);
+    if (z === this.tileZoom) return;
+    this.tileZoom = z;
+    this.tileSquash = deep / Math.max(1e-6, across);
+    if (this.view) this.syncCards();
+  }
+  private camResting = false;
   private tileViewKey = "";
   private tileViewVal: { ppu: number; squash: number } | null = null;
   /** The seat view's scale at the middle of the table: CSS px per world unit across, and how foreshortened its depth is. */
@@ -2405,10 +2450,11 @@ export class TableScene {
   }
 
   /** -- framing -- what the table is framed in and around (tests and diagnostics). */
-  framingState(): { view: [number, number]; keepOut: { left: number; top: number; right: number; bottom: number }[]; reserveTop: number; elevation: number; adjust: CamAdjust; dragging: string; fov: number } {
+  framingState(): { view: [number, number]; keepOut: { left: number; top: number; right: number; bottom: number }[]; reserveTop: number; elevation: number; adjust: CamAdjust; dragging: string; fov: number; tileZoom: number } {
     return {
       view: [this.viewW, this.viewH], keepOut: this.keepOut3d.map((b) => ({ ...b })), reserveTop: this.reserveTop, elevation: seatElevation(this.seatList.length, this.viewW / Math.max(1, this.viewH)),
       adjust: { ...this.adj }, dragging: this.rightPress ? "right" : this.panGrab ? "middle" : "", fov: this.camera.fov,
+      tileZoom: this.tileZoom,
     };
   }
 
@@ -2681,9 +2727,10 @@ export class TableScene {
     const dealt = taxOf && this.view ? dealtText(commanderDealt(this.view.players, taxOf.key)) : "";
     // (a seat button names itself on the table, on its own plate: no browser tooltip over it)
     const tip = taxOf ? `${taxSentence(taxOf.tax)}\n${taxOf.name}: click +2, right-click −2${dealt ? `\nCommander damage dealt: ${dealt}` : ""}`
-      : hit?.heart ? `${this.view?.players.find((p) => p.id === hit.heart)?.name ?? ""}'s life${this.lifeLocked() ? "" : ": click − to lose 1 or + to gain 1, right-click for 5, or the wheel"}` : "";
+      : hit?.heart ? `${this.view?.players.find((p) => p.id === hit.heart)?.name ?? ""}'s life${this.lifeLocked() ? "" : ": click − to lose 1 or + to gain 1, right-click for 5, or the wheel"}`
+      : hit?.pile && hit.player ? this.pileName(hit.player, hit.pile) : "";
     if (this.canvas.title !== (tip ?? "")) this.canvas.title = tip ?? "";
-    this.canvas.style.cursor = hit?.seatButton || (hit?.heart && !this.lifeLocked()) || hit?.tax || hit?.planar ? "pointer" : "";
+    this.canvas.style.cursor = hit?.seatButton || (hit?.heart && !this.lifeLocked()) || hit?.tax || hit?.planar || hit?.pile ? "pointer" : "";
   }
 
   private onUp(e: PointerEvent): void {
@@ -2883,20 +2930,34 @@ export class TableScene {
     return true;
   }
 
+  private libTimer: ReturnType<typeof setTimeout> | undefined;
+  /** A pile's title, its owner's and its count (public: every player sees how many cards each pile holds). */
+  private pileName(player: string, zone: string): string {
+    const name = this.view?.players.find((p) => p.id === player)?.name ?? "";
+    return pileTitle(player, this.me, name, zone, this.piles.get(`${player}:${zone}`)?.count ?? null);
+  }
+
   private clickPile(player: string, pile: PileZone, e: PointerEvent): void {
     const store = useGame.getState();
     const view = store.view;
     if (!view) return;
     if (pile === "library") {
+      // a click opens its menu (as on the 2D table); on my own library a double-click draws, so mine waits out the second click
+      const fake = { clientX: e.clientX, clientY: e.clientY, preventDefault() {}, stopPropagation() {} } as unknown as React.MouseEvent;
+      const menu = () => openMenu(fake, libraryMenu(player, this.me, view.players.find((p) => p.id === player)?.name ?? ""), this.pileName(player, "library"));
+      clearTimeout(this.libTimer);
+      if (player !== this.me) return menu();
       const now = performance.now();
-      if (this.lastClick.id === `lib:${player}` && now - this.lastClick.at < 320 && player === this.me) {
+      if (this.lastClick.id === `lib:${player}` && now - this.lastClick.at < 320) {
         void draw(this.me, 1);
         this.lastClick = { id: "", at: 0 };
-      } else this.lastClick = { id: `lib:${player}`, at: now };
-      void e;
+      } else {
+        this.lastClick = { id: `lib:${player}`, at: now };
+        this.libTimer = setTimeout(menu, 320);
+      }
       return;
     }
-    store.openBrowser({ zone: `${player}:${pile}`, title: PILE_LABEL[pile as ZoneName] ?? pile });
+    store.openBrowser({ zone: `${player}:${pile}` }); // (ZoneBrowser names whose pile it is)
   }
 
   /** -- out of the game -- the hearts are totals, not controls (as on the 2D table). */
@@ -2940,10 +3001,10 @@ export class TableScene {
     }
     if (hit.pile && hit.player) {
       const name = view.players.find((p) => p.id === hit.player)?.name ?? "";
-      if (hit.pile === "library") openMenu(fake, libraryMenu(hit.player, this.me, name), `${name}'s library`);
+      if (hit.pile === "library") openMenu(fake, libraryMenu(hit.player, this.me, name), this.pileName(hit.player, "library"));
       else if (hit.pile !== "command") {
         const ids = (view.zones[`${hit.player}:${hit.pile}`] as string[] | undefined) ?? [];
-        openMenu(fake, pileMenu(hit.player, hit.pile as ZoneName, ids), PILE_LABEL[hit.pile as ZoneName] ?? hit.pile);
+        openMenu(fake, pileMenu(hit.player, hit.pile as ZoneName, ids), this.pileName(hit.player, hit.pile));
       }
     }
   }
@@ -3086,15 +3147,22 @@ export class TableScene {
     this.camPos.lerp(this.camGoalPos, kc);
     this.camLook.lerp(this.camGoalLook, kc);
     // -- flicker -- a camera that has arrived stops exactly, not creeping by fractions of a pixel forever
+    let arrived = false;
     if (this.camPos.distanceToSquared(this.camGoalPos) < 1e-8 && this.camLook.distanceToSquared(this.camGoalLook) < 1e-8) {
       this.camPos.copy(this.camGoalPos);
       this.camLook.copy(this.camGoalLook);
-    } else this.wake(); // (still on its way)
+      arrived = !this.camResting;
+      this.camResting = true;
+    } else {
+      this.camResting = false;
+      this.wake(); // (still on its way)
+    }
     this.camera.position.copy(this.camPos);
     if (this.end.active) this.end.update(started, reduced, this.camera.position, this.camLook, this.camGoalLook);
     this.camera.lookAt(this.camLook);
     this.fitLens(kc);
     this.fitDepth();
+    if (arrived) this.onCameraRest();
     // -- live cursors -- mine out (throttled, a trailing send, one "gone"), the others' eased and faded
     const out = this.cursorOut.poll(started);
     if (out && this.sendsCursor()) useGame.getState().conn?.sendCursor(out);

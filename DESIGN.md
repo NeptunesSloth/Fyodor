@@ -45,7 +45,7 @@ typography:
     fontWeight: 600
 rounded:
   chamfer: "8px"
-  sm: "3px"
+  sm: "4px"
   md: "6px"
 spacing:
   xs: "4px"
@@ -96,7 +96,7 @@ plane maps the same roles (`theme/planes.ts` → `cssTokens()`), so roles, not h
 - Never signal with colour alone: turn, priority, lethal, modified P/T all also say it in words or glyphs.
 
 ## Typography
-Cinzel only where engraving makes sense: life totals, the phase name, card-room titles. Inter in
+Cinzel only where engraving makes sense: life totals, the phase name, card-room titles, the one lead action of a screen. Inter in
 sentence case for everything else; no tracked-out all-caps labels. Minimum 11px for any text the player
 must read; card text on the table relies on the inspector, not on tiny type.
 
@@ -114,13 +114,18 @@ the arrows' beams and the target crystals.
 
 ## Shapes
 Plaques are chamfered rectangles (8px cut) with a 1px brass edge that follows the chamfer (`.plaque`).
-Buttons are 3px-rounded. Cards keep their real rounded corners. Circles are reserved for portraits and
+Buttons are 4px-rounded. Cards keep their real rounded corners. Circles are reserved for portraits and
 keyword badges.
 
 ## Components
 - `.plaque` / `.plaque-wrap` — the overlay surface (theme/theme.css).
-- `.btn.primary` — brass; `.btn` — metal; `.btn.danger` — oxblood text.
-- Seat plaque (`table3d/Table3D.tsx`): portrait, name, life numeral, Turn/Priority tabs, Cmdr/Poison/Hand.
+- Buttons: `.tt-btn` (steel), `.tt-btn.brass` (the primary action), `.tt-btn.lead` (the one lead action of a screen: Cinzel 15px,
+  38px tall) are the families; `.tt-btn.on` is the one selected look, segmented controls included. A disabled button stays opaque
+  (faint text; brass turns steel). The older `.btn` / `.btn.primary` / `.btn.danger` follow the same sizes.
+- 3D seat chip (`game/SeatPlate.tsx`, placed by `table3d/Table3D.tsx`): no name box; hand glyph and count in the seat's colour
+  beside the life heart, Turn/Priority tabs in words, only the counters that are not zero; it opens the player panel at full size.
+- 2D seat plaque (`game/SeatPlate.tsx` variant "2d"): portrait, name, life heart with steppers, Turn/Priority tabs, Cmdr/Poison/Hand,
+  connection state.
 - Card badges (`table3d/textures.ts cardOverlayCanvas`): P/T plate with ▲/▼, keyword glyph badges, counters.
 - Beam arrows (`table3d/arrows.ts`).
 

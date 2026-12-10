@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fitName, NAME_ASC, NAME_DESC, NAME_MIN_SCREEN, nameScreenEm, tileLook, tileMetrics, type TileLook } from "./tiles";
+import { fitName, keywordCoins, NAME_ASC, NAME_DESC, NAME_MIN_SCREEN, nameScreenEm, tileLook, tileMetrics, zoomStep, type TileLook } from "./tiles";
 
 /** A canvas context's text measuring, roughly: each character 0.55 of the font size. */
 function fakeContext(): CanvasRenderingContext2D {
@@ -66,5 +66,27 @@ describe("a tile's name", () => {
     // a tiny tile: its band capped (its name smaller than the others')
     const tiny = tileLook(40, 0.46, 10);
     expect(tileMetrics(320, tiny).bar).toBeLessThanOrEqual(320 * 0.34);
+  });
+});
+
+describe("a tile zoomed in on", () => {
+  it("steps its names' cut by the zoom: 1, 2 or 4", () => {
+    expect([1, 1.59, 1.6, 3.19, 3.2].map(zoomStep)).toEqual([1, 1, 2, 2, 4]);
+  });
+  it("keeps more of a long name at step 2 than in the seat view", () => {
+    const name = "Elesh Norn, Grand Cenobite of t"; // 30 letters
+    const W = 320, w = 2.6, ppu = 34.25, squash = 0.46; // (a pod tile, 89 px wide at 1920x1080)
+    const at = (z: number) => fitName(fakeContext(), name, W * 0.9, W, font, tileLook(w * ppu * z, squash, nameScreenEm(ppu * z))).line.replace("…", "").length;
+    expect(at(2)).toBeGreaterThanOrEqual(1.8 * at(1));
+  });
+});
+
+describe("a tile's keyword coins", () => {
+  it("end left of the P/T plate, for 1 to 5 keywords", () => {
+    const W = 320;
+    for (let n = 1; n <= 5; n++) {
+      const slots = keywordCoins(n) + (n > keywordCoins(n) ? 1 : 0);
+      expect(W * 0.05 + slots * W * 0.17 - W * 0.02, `${n}`).toBeLessThan(tileMetrics(W).pt.x);
+    }
   });
 });

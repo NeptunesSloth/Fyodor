@@ -1,7 +1,10 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { toast, toastError } from "../components/Toasts";
-import { askText } from "../components/Prompt";
+import { askConfirm, askText } from "../components/Prompt";
 import { ApiError } from "../services/api";
+import { lanInfo } from "../services/games";
+import { HOST_ONLY_NOTE } from "../services/hostSession";
+import { usePrefs } from "../state/prefs";
 import {
   ASSET_KINDS,
   deleteAsset,
@@ -17,11 +20,17 @@ import {
 import "./assets.css";
 
 /** What each kind of image is for, in a line (playmats and card backs are chosen at the table and in Settings). */
-const KIND_NOTE: Partial<Record<AssetKind, string>> = {
-  playmat: "A playmat lies under a player's battlefield. Choose yours in Settings → Profile, or from Appearance at the table.",
-  card_back: "Sleeves: the backs of your cards. Choose yours in Settings → Profile, or from Appearance at the table.",
+const profileLink = <a href="#/settings/profile">Settings → Profile</a>;
+const KIND_NOTE: Partial<Record<AssetKind, ReactNode>> = {
+  playmat: <>A playmat lies under a player's battlefield. Choose yours in {profileLink}, or from Appearance at the table.</>,
+  card_back: <>Sleeves: the backs of your cards. Choose yours in {profileLink}, or from Appearance at the table.</>,
 };
-const OTHER_NOTE = "Images you keep on this computer for your games.";
+const OTHER_NOTE = "Kept on this computer. Nothing at the table uses these yet: only playmats and sleeves can be chosen.";
+/** The profile preference each kind can fill, and how the tile and the delete question name it. */
+const PREFERRED = {
+  card_back: { key: "preferredSleeve", what: "preferred sleeve", after: "the default", use: "Use as my sleeves" },
+  playmat: { key: "preferredPlaymat", what: "preferred playmat", after: "no playmat", use: "Use as my playmat" },
+} as const;
 const ACCEPT = "image/png,image/jpeg,image/webp";
 
 /** One tidy place for every custom image: playmats, card backs, token art and more. */
@@ -34,6 +43,12 @@ export function AssetManager() {
   const replaceInput = useRef<HTMLInputElement>(null);
   const [replacing, setReplacing] = useState<string | null>(null);
   const addId = useId();
+  const prefs = usePrefs();
+  /** null until the host answers: the host's buttons stay until then, rather than flashing away. */
+  const [host, setHost] = useState<boolean | null>(null);
+  useEffect(() => void lanInfo().then(() => setHost(true), () => setHost(false)), []);
+  const choosable = (a: Asset) => (a.kind === "card_back" || a.kind === "playmat" ? PREFERRED[a.kind] : null);
+  const preferred = (a: Asset) => { const c = choosable(a); return c && prefs[c.key] === a.id ? c : null; };
   const refresh = useCallback(() => listAssets().then((a) => { setAssets(a); setLoaded(true); }, toastError), []);
   useEffect(() => {
     void refresh();
@@ -51,12 +66,15 @@ export function AssetManager() {
 
   const remove = async (a: Asset) => {
     const used = a.used_by ?? [];
-    const msg = used.length
-      ? `“${a.name}” is in use:\n${used.join("\n")}\n\nDelete it anyway? Those tables fall back to the default look.`
-      : `Delete “${a.name}”?`;
-    if (!window.confirm(msg)) return;
+    const mine = preferred(a);
+    const body = [
+      used.length ? `It is in use:\n${used.join("\n")}\n\nThose tables fall back to the default look.` : "",
+      mine ? `It is your ${mine.what}: new tables will use ${mine.after}.` : "",
+    ].filter(Boolean).join("\n\n") || undefined;
+    if (!(await askConfirm(`Delete “${a.name}”?`, { body, confirm: "Delete", danger: true }))) return;
     try {
       await deleteAsset(a.id, used.length > 0);
+      if (mine) prefs.set({ [mine.key]: null });
       toast("Deleted");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) toast(e.message, "error");
@@ -79,7 +97,8 @@ export function AssetManager() {
         ))}
       </nav>
       <p className="am-note">
-        {KIND_NOTE[kind] ?? OTHER_NOTE} <span>PNG, JPEG or WEBP, up to 20 MB and 8192×8192, checked by content.</span>
+        {KIND_NOTE[kind] ?? OTHER_NOTE}{" "}
+        <span>{host === false ? HOST_ONLY_NOTE : "PNG, JPEG or WEBP, up to 20 MB and 8192×8192, checked by content."}</span>
       </p>
       <input ref={add} type="file" hidden multiple accept={ACCEPT} data-testid="asset-upload"
         onChange={async (e) => {
@@ -98,28 +117,36 @@ export function AssetManager() {
       <div className={`am-grid ${kind}`}>
         {shown.map((a) => {
           const used = a.used_by ?? [];
+          const mine = preferred(a);
+          const pick = choosable(a);
+          // (a guest is not told which tables use an image, so a guest's tile says nothing rather than "Not in use")
+          const use = [mine ? `Your ${mine.what}` : "", used.length ? `Used by ${used.join("; ")}` : ""].filter(Boolean).join("; ") || (host === false ? "" : "Not in use");
           return (
             <article key={a.id} className="am-item" data-testid="asset-item">
               <div className="am-preview" aria-hidden><span className="am-img" style={{ backgroundImage: `url("${a.url}")` }} /></div>
               <div className="am-meta">
                 <b title={a.name}>{a.name}</b>
                 <span className="am-facts"><span>{a.width}×{a.height}</span><span>{fmtSize(a.size)}</span><span>{a.mime.split("/")[1]}</span></span>
-                <span className={`am-use ${used.length ? "used" : ""}`}>{used.length ? `Used by ${used.join("; ")}` : "Not in use"}</span>
+                {use && <span className={`am-use ${mine || used.length ? "used" : ""}`}>{use}</span>}
               </div>
-              <div className="am-buttons">
-                <button className="tt-btn ghost" onClick={async () => {
-                  const n = await askText("Name", a.name);
-                  if (n) await renameAsset(a.id, n).then(() => refresh(), toastError);
-                }}>Rename</button>
-                <button className="tt-btn ghost" onClick={() => { setReplacing(a.id); replaceInput.current?.click(); }}>Replace</button>
-                <button className="tt-btn ghost" onClick={() => void duplicateAsset(a.id).then(() => refresh(), toastError)}>Duplicate</button>
-                <button className="tt-btn ghost am-delete" onClick={() => void remove(a)}>Delete</button>
-              </div>
+              {(host !== false || pick) && <div className="am-buttons">
+                {/* (your own choice, kept in this browser: a guest may make it too) */}
+                {pick && <button className="tt-btn ghost" disabled={!!mine} onClick={() => prefs.set({ [pick.key]: a.id })}>{pick.use}</button>}
+                {host !== false && <>
+                  <button className="tt-btn ghost" onClick={async () => {
+                    const n = await askText("Name", a.name);
+                    if (n) await renameAsset(a.id, n).then(() => refresh(), toastError);
+                  }}>Rename</button>
+                  <button className="tt-btn ghost" onClick={() => { setReplacing(a.id); replaceInput.current?.click(); }}>Replace</button>
+                  <button className="tt-btn ghost" onClick={() => void duplicateAsset(a.id).then(() => refresh(), toastError)}>Duplicate</button>
+                  <button className="tt-btn ghost am-delete" onClick={() => void remove(a)}>Delete</button>
+                </>}
+              </div>}
             </article>
           );
         })}
         {/* the empty slot at the end of the shelf: click to choose images, or drop them on it */}
-        <button type="button" className={`am-add ${shown.length === 0 ? "alone" : ""} ${dropping ? "dropping" : ""}`}
+        {host !== false && <button type="button" className={`am-add ${shown.length === 0 ? "alone" : ""} ${dropping ? "dropping" : ""}`}
           aria-labelledby={`${addId}-name`} aria-describedby={`${addId}-hint`} onClick={() => add.current?.click()}
           onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true); } }}
           onDragLeave={() => setDropping(false)}
@@ -133,7 +160,7 @@ export function AssetManager() {
           <span className="am-add-hint" id={`${addId}-hint`}>
             {loaded && shown.length === 0 ? `No ${label.toLowerCase()} yet. Choose images, or drop them here.` : "Or drop them here"}
           </span>
-        </button>
+        </button>}
       </div>
     </div>
   );

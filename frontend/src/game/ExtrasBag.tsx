@@ -11,6 +11,7 @@ import { BAG_DICE, CARD_COUNTERS, deckTokenIds, PLAYER_COUNTERS } from "./bags";
 import { bagNote } from "./cedh";
 import { keyLabel } from "./hotkeys";
 import { isOut } from "./outOfGame";
+import { useDismiss } from "../components/dismiss";
 import "./dice.css";
 import "./tabletoys.css";
 
@@ -113,6 +114,14 @@ function CounterChip({ kind, label, disabled, title, onPull }: { kind: CounterKi
  * has no bag (the server refuses their objects). It stays open to pull several; Esc, its close button or a click
  * elsewhere closes it. Dark and neutral, with the player's seat colour as its one accent.
  */
+// the Bag's ×N, handed to Create tokens when the Bag's Find any token opens it (once: any other way in gets null)
+let bagCount: number | null = null;
+export const takeBagCount = (): number | null => {
+  const n = bagCount;
+  bagCount = null;
+  return n;
+};
+
 export function ExtrasBag({ me, anchor, onClose }: { me: string; anchor: string | null; onClose: () => void }) {
   const view = useGame((s) => s.view);
   const selection = useGame((s) => s.selection);
@@ -124,23 +133,7 @@ export function ExtrasBag({ me, anchor, onClose }: { me: string; anchor: string 
   const related = (id: string) => cache[id]?.related_tokens?.map((t) => t.id);
   const deck = useMemo(() => (view ? deckTokenIds(view, me, related, (id) => cache[id]) : []), [view, me, cache]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => requestCards(deck), [deck]);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopPropagation();
-      onClose();
-    };
-    const onDown = (e: PointerEvent) => {
-      if (panel.current?.contains(e.target as Node)) return;
-      onClose();
-    };
-    window.addEventListener("keydown", onKey, true);
-    window.addEventListener("pointerdown", onDown, true);
-    return () => {
-      window.removeEventListener("keydown", onKey, true);
-      window.removeEventListener("pointerdown", onDown, true);
-    };
-  }, [onClose]);
+  useDismiss(true, onClose, panel);
   // opened where it was clicked, its bottom clear of the button's top (the click is the button's middle), always whole on
   // screen, below the top bar and (on the 2D table) the opponents' strips, and beside my rail rather than over my plate
   useLayoutEffect(() => {
@@ -200,7 +193,7 @@ export function ExtrasBag({ me, anchor, onClose }: { me: string; anchor: string 
                   count={count} testId={testIds[i]} title={card ? `${card.name} — ${card.type_line ?? ""}${card.oracle_text ? `: ${card.oracle_text}` : ""}` : "Token"}
                   onPull={() => make({ card_id: id })} />;
               })}
-              <button type="button" className="bag-tile bag-find" onClick={() => useGame.getState().openDialog("tokens")} data-testid="extras-find-token"
+              <button type="button" className="bag-tile bag-find" onClick={() => { bagCount = count; useGame.getState().openDialog("tokens"); }} data-testid="extras-find-token"
                 title="Search every token in the card database, or make a custom one">
                 <span className="bag-tile-card bag-find-slot"><SearchGlyph /><span>Find any token</span></span>
               </button>

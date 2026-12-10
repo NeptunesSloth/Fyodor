@@ -73,7 +73,7 @@ export const PLANES: PlaneTheme[] = [
     tagline: "Gothic horror under a pale moon. A chapel crypt of candles, tombs and mist.",
     swatches: ["#c9d3e0", "#2c3442", "#8e1c24", "#5a6b82"],
     ui: { bg: "#07090c", bg2: "#0d1015", panelRgb: [17, 20, 26], line: "#232833", line2: "#3a4250", frame: "#5d6878", frameHi: "#cfd8e6",
-      text: "#e7ebf1", textDim: "#a2abb9", textFaint: "#66707e", accent: "#c3ccda", accent2: "#eef2f8", accentDeep: "#6e7a8c", accentInk: "#0a0c10", select: "#e05a5a" },
+      text: "#e7ebf1", textDim: "#a2abb9", textFaint: "#66707e", accent: "#c3ccda", accent2: "#eef2f8", accentDeep: "#6e7a8c", accentInk: "#0a0c10", select: "#8fb4ff" },
     env: { skyTop: "#1a2230", skyBottom: "#05070a", fog: "#1a212c", fogDensity: 0.05, ambient: "#9fb3d6", ambientIntensity: 0.28,
       key: "#c9d8ff", keyIntensity: 1.1, rim: "#a8c0ff", rimIntensity: 0.55, glow: "#ffb060", glowIntensity: 0.9, flicker: 0.35,
       surface: "weathered", surfaceBase: "#2f2a26", surfaceGrain: "#1a1714", inlay: "#b8c2d0", rail: "#15120f", felt: "#2a1619", feltNap: "#3d2226" },
@@ -95,7 +95,7 @@ export const PLANES: PlaneTheme[] = [
     tagline: "A wild, restless world. Broken rock and roots among drifting hedrons.",
     swatches: ["#6fcf97", "#5a5040", "#e0873a", "#2a4a3a"],
     ui: { bg: "#070d0a", bg2: "#0d1611", panelRgb: [15, 26, 20], line: "#1f3328", line2: "#35533f", frame: "#5d7a5a", frameHi: "#9fe3b8",
-      text: "#ecf3ea", textDim: "#a9bba8", textFaint: "#6c7f6a", accent: "#6fcf97", accent2: "#aef0c6", accentDeep: "#3d8e61", accentInk: "#06130b", select: "#ffb055" },
+      text: "#ecf3ea", textDim: "#a9bba8", textFaint: "#6c7f6a", accent: "#6fcf97", accent2: "#aef0c6", accentDeep: "#3d8e61", accentInk: "#06130b", select: "#6cc4ff" },
     env: { skyTop: "#1d3a36", skyBottom: "#060c0a", fog: "#12211c", fogDensity: 0.03, ambient: "#cdeedd", ambientIntensity: 0.34,
       key: "#fff0d8", keyIntensity: 1.4, rim: "#5fe0a8", rimIntensity: 0.4, glow: "#7dffc0", glowIntensity: 0.9, flicker: 0.05,
       surface: "stone", surfaceBase: "#5a5446", surfaceGrain: "#3a352b", inlay: "#7fe0ac", rail: "#2e2a22", felt: "#1c2d22", feltNap: "#2a4231" },
@@ -139,7 +139,7 @@ export const PLANES: PlaneTheme[] = [
     tagline: "All will be one. A cathedral of bone-white ribs over glowing oil.",
     swatches: ["#c8d8c0", "#1a1c1a", "#6a8a5a", "#8a1a2a"],
     ui: { bg: "#070807", bg2: "#0d0f0d", panelRgb: [18, 21, 18], line: "#242a24", line2: "#3a443a", frame: "#5a6a58", frameHi: "#d8e8d0",
-      text: "#eaf0e6", textDim: "#a4ae9e", textFaint: "#687264", accent: "#c8d8c0", accent2: "#eef6ea", accentDeep: "#6e8068", accentInk: "#0a0c0a", select: "#ff4a6a" },
+      text: "#eaf0e6", textDim: "#a4ae9e", textFaint: "#687264", accent: "#c8d8c0", accent2: "#eef6ea", accentDeep: "#6e8068", accentInk: "#0a0c0a", select: "#5ad1e6" },
     env: { skyTop: "#1a221a", skyBottom: "#050605", fog: "#0e130e", fogDensity: 0.04, ambient: "#c8e0c0", ambientIntensity: 0.26,
       key: "#e8f4e0", keyIntensity: 1.2, rim: "#7aff8a", rimIntensity: 0.4, glow: "#9aff6a", glowIntensity: 0.8, flicker: 0.2,
       surface: "oilmetal", surfaceBase: "#1c201e", surfaceGrain: "#0c0e0d", inlay: "#c8d8c0", rail: "#0a0b0a", felt: "#161a17", feltNap: "#232924" },
@@ -199,7 +199,7 @@ export function accentLow(p: PlaneTheme): string {
 export function textFaint(p: PlaneTheme): string {
   const f = hexRgb(p.ui.textFaint);
   const d = hexRgb(p.ui.textDim);
-  const panel = hex(p.ui.panelRgb);
+  const panel = hex([p.ui.panelRgb[0] + 5, p.ui.panelRgb[1] + 5, p.ui.panelRgb[2] + 5]); // --steel-hi, the lightest stop of every panel
   for (let t = 0; t <= 1; t += 0.05) {
     const c = hex([f[0] + (d[0] - f[0]) * t, f[1] + (d[1] - f[1]) * t, f[2] + (d[2] - f[2]) * t]);
     if (contrast(c, panel) >= 4.5 && contrast(c, p.ui.bg) >= 4.5) return c;
@@ -234,7 +234,7 @@ export function cssTokens(p: PlaneTheme): Record<string, string> {
   return {
     "--bg": u.bg, "--bg-2": u.bg2,
     "--panel": rgba(panel, 0.94), "--panel-2": rgba(panelHi, 0.96),
-    "--panel-grad": `linear-gradient(180deg, ${rgba(panelHi, 0.95)}, ${rgba(panel, 0.97)})`,
+    "--panel-grad": `linear-gradient(180deg, ${hex(steelHi)}, ${hex(steelLo)})`, // the same steel as --hud-surface
     "--line": u.line, "--line-2": u.line2, "--frame": u.frame, "--frame-hi": u.frameHi,
     "--frame-inner": rgba(hexRgb(u.frameHi), 0.14),
     "--text": u.text, "--text-dim": u.textDim, "--text-faint": textFaint(p),

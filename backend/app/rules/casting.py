@@ -2014,9 +2014,11 @@ def _note_cast(plan: Plan, record: PaymentRecord, zone: str, *, zone_player: str
     (addendum: "if you cast this spell during your main phase" — 505.1: a main phase of the caster's turn)."""
     record.cast_from = zone
     record.cast_from_player = zone_player
-    record.cast_controlled_subtypes = sorted({subtype for c in plan.state.cards.values()
-        if c.controller == record.controller and c.zone.endswith(":battlefield") and plan.in_game(c)
-        for subtype in plan.ch(c).subtypes})
+    with plan.reading():  # (big boards: one read pass for the scan, not the statics table's key once per permanent)
+        controlled_subtypes = sorted({subtype for c in plan.state.cards.values()
+            if c.controller == record.controller and c.zone.endswith(":battlefield") and plan.in_game(c)
+            for subtype in plan.ch(c).subtypes})
+    record.cast_controlled_subtypes = controlled_subtypes
     from app.rules import (
         selectors,  # -- xdamage (wave 100E) -- "if you controlled a modified creature as you cast this spell" (601.2i)
     )

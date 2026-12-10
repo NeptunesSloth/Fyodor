@@ -71,18 +71,18 @@ body.reduced-motion .cannon2d { display: none; }
    type, the player's seat colour (--seat) as its one accent; the tokens as their printed cards, the counters as coloured
    chips, the dice as clean outlines (game/bagIcons.tsx) */
 .extras-panel {
-  --x-bg: #16171a;
-  --x-lift: #1e1f23;
+  --x-bg: var(--steel-lo);
+  --x-lift: var(--steel-hi);
   --x-well: #0f1012;
-  --x-edge: rgba(255, 255, 255, 0.09);
-  --x-edge-hi: rgba(255, 255, 255, 0.16);
-  --x-text: #eceef1;
-  --x-dim: #a0a4ab;
-  --x-faint: #6c7078;
+  --x-edge: var(--hud-edge);
+  --x-edge-hi: var(--hud-edge);
+  --x-text: var(--text);
+  --x-dim: var(--text-dim);
+  --x-faint: var(--text-faint);
   --x-accent: var(--seat, #d4a852);
   position: fixed; z-index: 60; width: min(840px, calc(100vw - 16px)); display: flex; flex-direction: column;
-  max-height: calc(100vh - 62px); border-radius: 12px; color: var(--x-text); font-family: var(--font-ui);
-  background: linear-gradient(180deg, var(--x-lift) 0, var(--x-bg) 120px);
+  max-height: calc(100vh - 62px); border-radius: var(--radius); color: var(--x-text); font-family: var(--font-ui);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), transparent 60px), var(--hud-surface); /* the table dialogs' steel (game.css .game-screen .modal) */
   border: 1px solid var(--x-edge-hi);
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6), 0 24px 60px rgba(0, 0, 0, 0.6), 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   animation: dice-panel-in var(--dur-popover) var(--ease-out);
@@ -92,7 +92,7 @@ body.reduced-motion .extras-panel { animation: none; }
 
 .extras-head { display: flex; align-items: center; gap: 10px; padding: 12px 12px 12px 16px; border-bottom: 1px solid var(--x-edge); }
 .extras-mark { width: 24px; height: 24px; flex: none; color: var(--x-accent); }
-.extras-panel .extras-title { margin: 0; flex: 1; font: 650 16px/1.2 var(--font-ui); letter-spacing: -0.005em; color: var(--x-text); white-space: nowrap; }
+.extras-panel .extras-title { margin: 0; flex: 1; font: 600 16px/1.2 var(--font-display); letter-spacing: 0.01em; color: var(--accent-2); white-space: nowrap; } /* an engraved title, as .modal-title */
 /* how many each pull makes: a segmented toggle, the choice lit in the seat colour */
 .extras-count { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: var(--x-well); border: 1px solid var(--x-edge); }
 .extras-count button {
@@ -101,10 +101,7 @@ body.reduced-motion .extras-panel { animation: none; }
   transition: color var(--dur-hover) var(--ease-out), background var(--dur-hover) var(--ease-out);
 }
 .extras-count button:hover { color: var(--x-text); background: rgba(255, 255, 255, 0.06); }
-.extras-count button.on {
-  color: #101114; background: var(--x-accent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 3px rgba(0, 0, 0, 0.5);
-}
+.extras-count button.on { background: linear-gradient(180deg, var(--steel-hi), var(--steel-lo)); box-shadow: inset 0 0 0 1px var(--frame-hi); color: var(--accent-2); } /* = .tt-btn.on */
 .extras-count button:active { transform: translateY(1px); }
 .extras-close {
   display: grid; place-items: center; width: 32px; height: 32px; padding: 0; flex: none; cursor: pointer; border-radius: 8px;

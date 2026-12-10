@@ -8,16 +8,14 @@
 .page.dk-page, .page.de-page {
   --dk-plinth: linear-gradient(180deg, #1b1c1e 0%, #111214 60%, #0c0d0f 100%);
   --dk-placard: linear-gradient(180deg, #17191b, #0b0c0e);
-  --dk-gutter: clamp(16px, 2.4vw, 40px);
   --art-ratio: 1.385;
-  max-width: 1800px; padding: 22px var(--dk-gutter) 48px; color: var(--room-bone);
+  color: var(--room-bone);
 }
 :is(.dk-page, .de-page) :is(button, a, select, input, textarea, [tabindex]):focus-visible,
 .dmenu-list button:focus-visible, :is(.imp, .bulk, .pdi) :is(button, a, input, textarea, [tabindex]):focus-visible,
 .bulk-drop:has(.bulk-file:focus-visible) { outline: 2px solid var(--room-brass-hi, #e2c27a); outline-offset: 2px; } /* brass, the room's metal */
 :is(.dk-page, .de-page, .imp, .bulk) ::placeholder { color: var(--text-faint); opacity: 1; }
 :is(.dk-page, .de-page) ::selection { background: color-mix(in srgb, var(--frame-hi) 40%, transparent); color: var(--room-bone); }
-.app-main:has(> :is(.dk-page, .de-page)) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--frame) 55%, transparent) transparent; }
 
 /* ---------------------------------------------------------------- a commander's art window (the lobby's crop) */
 .dk-art {
@@ -64,13 +62,12 @@
 /* ---------------------------------------------------------------- the library's head */
 .dk-head { display: flex; align-items: center; flex-wrap: wrap; gap: 14px 22px; margin: 0 0 24px; }
 .dk-title { display: flex; align-items: baseline; gap: 14px; }
-.dk-page .dk-title h1 { margin: 0; font: 600 30px/1.1 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
 .dk-count { margin: 0; font-size: 14px; color: var(--text-dim); font-variant-numeric: tabular-nums; }
 .dk-page .dk-search { flex: 0 1 340px; min-width: 0; height: 36px; margin-left: 10px; }
 .dk-head-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .dk-head-acts .tt-btn { height: 36px; padding: 0 14px; font-size: 13.5px; }
 .dk-head-acts .tt-btn .icon { color: color-mix(in srgb, var(--frame-hi) 75%, var(--room-bone-dim)); }
-.dk-head-acts .dk-import { margin-left: 8px; padding: 0 18px; font: 600 15px/1 var(--font-display); letter-spacing: 0.03em; }
+.dk-head-acts .dk-import { margin-left: 8px; }
 .dk-head-acts .dk-import.brass .icon { color: var(--accent-ink); }
 .dk-none { margin: 30px 0; font-size: 14px; color: var(--text-dim); }
 
@@ -103,7 +100,6 @@
   margin-right: -4px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--text-dim); cursor: pointer;
 }
 .dk-group-toggle:hover { color: var(--room-bone); border-color: var(--line); }
-.dk-group-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
 .dk-group.shut { margin-bottom: 10px; }
 .dk-grid[hidden] { display: none; }
 .dk-group.shut .dk-group-head { margin-bottom: 0; }
@@ -202,14 +198,15 @@ body.perf-low .dk-empty::before { display: none; }
 }
 .dk-empty-card .card-face { box-shadow: 4px 9px 14px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.5); }
 .dk-empty-text { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-.dk-empty-text h2 { margin: 0; font: 600 26px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
+.dk-empty-text h2 { margin: 0; font: 600 24px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
 .dk-empty-text p { margin: 0; max-width: 56ch; font-size: 14.5px; line-height: 1.55; color: var(--room-bone); }
-.dk-empty-text .tt-btn.brass { height: 46px; padding: 0 22px; margin-top: 4px; font: 700 16px/1 var(--font-display); letter-spacing: 0.03em; }
+.dk-empty-text .tt-btn.brass { margin-top: 4px; }
 .dk-empty-text .dk-empty-more { font-size: 13px; color: color-mix(in srgb, var(--room-bone) 78%, var(--felt-2)); }
 .dk-empty-text b { font-weight: 600; color: var(--room-bone); }
 
 /* ---------------------------------------------------------------- the editor's head: the deck's own plinth */
 .de-loading { color: var(--text-dim); }
+.dk-page .notice .tt-btn { margin-top: 12px; }
 .de-head {
   display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; grid-template-areas: "art id acts"; align-items: center; gap: 10px 26px;
   padding: 12px 20px 12px 12px; margin: 0 0 20px;
@@ -241,6 +238,7 @@ body.perf-low .dk-empty::before { display: none; }
 .de-check.ok { color: var(--ok); }
 .de-check.warning { color: var(--warn); }
 .de-check.error { color: #f08a82; }
+.de-check.stale { color: var(--text-dim); }
 .de-check-mark {
   width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%;
   font: 800 11px/1 var(--font-ui); color: #14100a; background: var(--text-dim);
@@ -250,7 +248,7 @@ body.perf-low .dk-empty::before { display: none; }
 .de-check.info .de-check-mark { background: var(--line-2); color: var(--room-bone); }
 .de-acts { grid-area: acts; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .de-acts .tt-btn { height: 38px; padding: 0 15px; font-size: 13.5px; }
-.de-acts .de-play, .de-acts .de-save { min-width: 108px; font: 600 15px/1 var(--font-display); letter-spacing: 0.03em; }
+.de-acts .de-play, .de-acts .de-save { min-width: 108px; }
 .de-acts .de-play:not(.brass) .icon { color: var(--frame-hi); }
 .de-acts .de-save:disabled:not(.brass) { opacity: 1; background: transparent; box-shadow: none; border-color: transparent; color: var(--text-dim); cursor: default; }
 .de-acts .de-save .icon { color: var(--ok); }
@@ -288,6 +286,7 @@ body.perf-low .dk-empty::before { display: none; }
 /* the main deck's type groups flow into columns, as a deck laid out in stacks */
 .de-groups { columns: 3 340px; column-gap: 34px; }
 .de-group { break-inside: avoid; padding-bottom: 14px; }
+.de-groups > .de-group:only-child { break-inside: auto; }
 .de-page .de-group-head {
   display: flex; align-items: center; gap: 8px; margin: 0 0 3px; padding: 4px 4px 4px 2px;
   font: 600 14.5px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--room-bone);
@@ -319,17 +318,19 @@ body.perf-low .dk-empty::before { display: none; }
 .de-q { min-width: 24px; text-align: center; font-size: 13px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .de-q.many { color: var(--accent-2); font-weight: 650; }
 .de-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--room-bone); }
+button.de-name { padding: 0; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; }
+button.de-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .de-row.unresolved .de-name { color: var(--warn); text-decoration: underline wavy #8a6a2a; text-underline-offset: 3px; }
 .de-cats { display: inline-flex; gap: 3px; flex: none; max-width: 40%; overflow: hidden; cursor: pointer; }
-.de-cat { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--text-dim); font-size: 10.5px; white-space: nowrap; }
+.de-cat { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--text-dim); font-size: 11px; white-space: nowrap; }
 .de-fallback {
-  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; cursor: help;
-  font: 800 10.5px/1 var(--font-ui); color: #1a1208; background: var(--warn);
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 3px; margin-right: 6px; cursor: help;
+  font: 800 11px/1 var(--font-ui); color: #1a1208; background: var(--warn);
 }
 /* a card's own deck check on its row (the Checks panel's marks, smaller): off-colour, extra copies, banned */
 .de-cardcheck {
-  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; cursor: help;
-  font: 800 10.5px/1 var(--font-ui); color: #1a1208; background: var(--warn);
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 3px; margin-right: 6px; cursor: help;
+  font: 800 11px/1 var(--font-ui); color: #1a1208; background: var(--warn);
 }
 .de-cardcheck.info { background: var(--line-2); color: var(--room-bone); font: italic 700 11px/1 Georgia, serif; }
 .de-cost { --pip: 18px; flex: none; gap: 2px; font-size: 14px; }
@@ -408,6 +409,9 @@ body.perf-low .dk-empty::before { display: none; }
 .de-warnings .error .de-wmark { background: var(--danger); color: #fff; }
 .de-warnings .info .de-wmark { background: var(--line-2); color: var(--room-bone); font: italic 700 11.5px/1 Georgia, serif; }
 .de-warnings .info { color: var(--room-bone-dim); }
+.de-warnings .tt-link { font: inherit; color: inherit; text-align: left; text-decoration: underline; text-decoration-color: var(--line-2); text-underline-offset: 3px; }
+.de-fix { min-height: 320px; display: flex; flex-direction: column; gap: 12px; }
+.de-fix p { margin: 0; }
 
 .de-progress { position: relative; height: 22px; margin-bottom: 8px; border-radius: 3px; overflow: hidden; background: #08090a; border: 1px solid var(--line-2); }
 .de-progress > div { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #e2b96b, #b2843e); transition: width 0.3s var(--ease-out); }
@@ -418,7 +422,7 @@ body.perf-low .dk-empty::before { display: none; }
 .de-printings-note { margin-bottom: 10px; }
 .de-printings-filter { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13.5px; }
 .de-printings-filter .de-n { margin-left: 4px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
-.de-printings .de-art-tag { margin-top: 1px; font-size: 10.5px; letter-spacing: 0.02em; }
+.de-printings .de-art-tag { margin-top: 1px; letter-spacing: 0.02em; }
 .de-printings .de-art-here .de-art-tag { color: var(--ok); }
 .de-printings .de-art-elsewhere .card-face { opacity: 0.55; filter: saturate(0.6); transition: opacity 0.12s, filter 0.12s; }
 .de-printings .de-art-elsewhere:hover .card-face,
@@ -517,7 +521,6 @@ body.perf-low .dk-empty::before { display: none; }
 .bulk-review { align-self: center; color: var(--accent-2); text-decoration: none; }
 
 /* ---------------------------------------------------------------- My decks (the lobby's "Bring a deck") */
-.pdi-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .pdi .tt-btn .icon { color: var(--frame-hi); }
 .pdi-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .pdi-results li { padding-left: 14px; position: relative; }
@@ -631,3 +634,9 @@ body.perf-low .dk-empty::before { display: none; }
 .dk-friend-name span { font-size: 12.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-friend-n { flex: none; font-size: 12.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .dk-shared { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-2); }
+
+/* a laptop's short screen: a smaller head so the list starts higher (after the width queries, which own narrower layouts) */
+@media (max-height: 820px) and (min-width: 1100px) {
+  .de-head { grid-template-columns: 130px minmax(0, 1fr) auto; padding-block: 8px; }
+  .de-preview { max-width: 240px; }
+}

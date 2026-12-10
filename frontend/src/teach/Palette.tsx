@@ -1,6 +1,7 @@
 /**
- * -- Teach Fyodor -- the COMMANDS column: each category a coloured pill bar (icon, name, ▾ to fold), its pieces as smaller
- * pills under it. Drag one onto the workspace, or click / press Enter to snap it into the first place it fits.
+ * -- Teach Fyodor -- the Commands column: each category a coloured pill bar (icon, name, ▾ to open), the open one's pieces as
+ * smaller pills under it (one category open at a time, so the column fits the window). Drag one onto the workspace, or click /
+ * press Enter to snap it into the first place it fits.
  */
 
 import { useState } from "react";
@@ -20,26 +21,26 @@ interface Props {
 const GLYPH: Record<string, string> = { when: "⚡", if: "?", cost: "◆", do: "▶", always: "∞", then: "⤵", target: "◎", value: "#" };
 
 export function Palette({ voc, param, kind, usable, onAdd, onChip, onStartDrag }: Props) {
-  const [folded, setFolded] = useState<Record<string, boolean>>({});
-  const toggle = (id: string) => setFolded((f) => ({ ...f, [id]: !f[id] }));
+  const [open, setOpen] = useState<string | null>(null); // null: the first one shown; "": all closed
+  const shown = voc.categories.filter((cat) => kind !== "action" || !["when", "if", "always"].includes(cat.id));
+  const current = open === "" || shown.some((c) => c.id === open) ? open : shown[0]?.id; // (an action has no When: its first is Cost)
   const targets = Object.entries(voc.options).filter(([, o]) => o.cat === "target");
   const section = (cat: Category, body: React.ReactNode, count: number) => (
     <section key={cat.id} className={`t-cat cat-${cat.id}`} aria-labelledby={`t-cat-${cat.id}`}>
-      <button type="button" id={`t-cat-${cat.id}`} className="t-cathead" aria-expanded={!folded[cat.id]} onClick={() => toggle(cat.id)} title={cat.hint}>
+      <button type="button" id={`t-cat-${cat.id}`} className="t-cathead" aria-expanded={cat.id === current} onClick={() => setOpen(cat.id === current ? "" : cat.id)} title={cat.hint}>
         <span className="t-sq" aria-hidden>{GLYPH[cat.id] ?? ""}</span>
         <span className="t-catname">{cat.label}</span>
         <span className="t-catcount">{count}</span>
-        <span className={`t-caret ${folded[cat.id] ? "closed" : ""}`} aria-hidden>▾</span>
+        <span className={`t-caret ${cat.id === current ? "" : "closed"}`} aria-hidden>▾</span>
       </button>
-      {!folded[cat.id] && <div className="t-pills">{body}</div>}
-      {!folded[cat.id] && <p className="t-cathint">{cat.hint}</p>}
+      {cat.id === current && <div className="t-pills">{body}</div>}
+      {cat.id === current && <p className="t-cathint">{cat.hint}</p>}
     </section>
   );
   return (
     <aside className="t-palette" aria-label="Commands">
       <h2>Commands</h2>
-      {voc.categories.map((cat) => {
-        if (kind === "action" && (cat.id === "when" || cat.id === "if" || cat.id === "always")) return null;
+      {shown.map((cat) => {
         if (cat.id === "target") {
           return section(cat, targets.map(([id, o]) => (
             <button key={id} type="button" className="t-pill cat-target" onClick={() => onChip(id)}
