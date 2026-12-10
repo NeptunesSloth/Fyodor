@@ -28,8 +28,8 @@ const KIND_NOTE: Partial<Record<AssetKind, ReactNode>> = {
 const OTHER_NOTE = "Kept on this computer. Nothing at the table uses these yet: only playmats and sleeves can be chosen.";
 /** The profile preference each kind can fill, and how the tile and the delete question name it. */
 const PREFERRED = {
-  card_back: { key: "preferredSleeve", what: "preferred sleeve", after: "the default" },
-  playmat: { key: "preferredPlaymat", what: "preferred playmat", after: "no playmat" },
+  card_back: { key: "preferredSleeve", what: "preferred sleeve", after: "the default", use: "Use as my sleeves" },
+  playmat: { key: "preferredPlaymat", what: "preferred playmat", after: "no playmat", use: "Use as my playmat" },
 } as const;
 const ACCEPT = "image/png,image/jpeg,image/webp";
 
@@ -47,7 +47,8 @@ export function AssetManager() {
   /** null until the host answers: the host's buttons stay until then, rather than flashing away. */
   const [host, setHost] = useState<boolean | null>(null);
   useEffect(() => void lanInfo().then(() => setHost(true), () => setHost(false)), []);
-  const preferred = (a: Asset) => (a.kind === "card_back" || a.kind === "playmat") && prefs[PREFERRED[a.kind].key] === a.id ? PREFERRED[a.kind] : null;
+  const choosable = (a: Asset) => (a.kind === "card_back" || a.kind === "playmat" ? PREFERRED[a.kind] : null);
+  const preferred = (a: Asset) => { const c = choosable(a); return c && prefs[c.key] === a.id ? c : null; };
   const refresh = useCallback(() => listAssets().then((a) => { setAssets(a); setLoaded(true); }, toastError), []);
   useEffect(() => {
     void refresh();
@@ -117,6 +118,7 @@ export function AssetManager() {
         {shown.map((a) => {
           const used = a.used_by ?? [];
           const mine = preferred(a);
+          const pick = choosable(a);
           // (a guest is not told which tables use an image, so a guest's tile says nothing rather than "Not in use")
           const use = [mine ? `Your ${mine.what}` : "", used.length ? `Used by ${used.join("; ")}` : ""].filter(Boolean).join("; ") || (host === false ? "" : "Not in use");
           return (
@@ -127,14 +129,18 @@ export function AssetManager() {
                 <span className="am-facts"><span>{a.width}×{a.height}</span><span>{fmtSize(a.size)}</span><span>{a.mime.split("/")[1]}</span></span>
                 {use && <span className={`am-use ${mine || used.length ? "used" : ""}`}>{use}</span>}
               </div>
-              {host !== false && <div className="am-buttons">
-                <button className="tt-btn ghost" onClick={async () => {
-                  const n = await askText("Name", a.name);
-                  if (n) await renameAsset(a.id, n).then(() => refresh(), toastError);
-                }}>Rename</button>
-                <button className="tt-btn ghost" onClick={() => { setReplacing(a.id); replaceInput.current?.click(); }}>Replace</button>
-                <button className="tt-btn ghost" onClick={() => void duplicateAsset(a.id).then(() => refresh(), toastError)}>Duplicate</button>
-                <button className="tt-btn ghost am-delete" onClick={() => void remove(a)}>Delete</button>
+              {(host !== false || pick) && <div className="am-buttons">
+                {/* (your own choice, kept in this browser: a guest may make it too) */}
+                {pick && <button className="tt-btn ghost" disabled={!!mine} onClick={() => prefs.set({ [pick.key]: a.id })}>{pick.use}</button>}
+                {host !== false && <>
+                  <button className="tt-btn ghost" onClick={async () => {
+                    const n = await askText("Name", a.name);
+                    if (n) await renameAsset(a.id, n).then(() => refresh(), toastError);
+                  }}>Rename</button>
+                  <button className="tt-btn ghost" onClick={() => { setReplacing(a.id); replaceInput.current?.click(); }}>Replace</button>
+                  <button className="tt-btn ghost" onClick={() => void duplicateAsset(a.id).then(() => refresh(), toastError)}>Duplicate</button>
+                  <button className="tt-btn ghost am-delete" onClick={() => void remove(a)}>Delete</button>
+                </>}
               </div>}
             </article>
           );

@@ -70,3 +70,14 @@ test("Assets on a guest's browser: told up front that only the host changes them
   await expect(page.getByText("Not in use")).toHaveCount(0);
   await context.close();
 });
+
+test("Assets: an uploaded playmat is put to use from its own tile", async ({ page }) => {
+  await page.goto("/#/assets");
+  await page.getByTestId("asset-upload").setInputFiles({ name: "Use me mat.png", mimeType: "image/png", buffer: pngBuffer(32, 18, [30, 70, 50]) });
+  const tile = page.getByTestId("asset-item").filter({ hasText: "Use me mat" });
+  await tile.getByRole("button", { name: "Use as my playmat" }).click();
+  await expect(tile.getByRole("button", { name: "Use as my playmat" })).toBeDisabled();
+  await expect(tile).toContainText("Your preferred playmat");
+  await page.goto("/#/settings/profile");
+  await expect(page.getByLabel("Preferred playmat").locator("option:checked")).toHaveText("Use me mat");
+});
