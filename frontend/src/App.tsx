@@ -75,7 +75,7 @@ export function App() {
       page = <AssetManager />;
       break;
     case "settings":
-      page = <div className="page settings-page"><h1>Settings</h1><SettingsPanel /></div>;
+      page = <div className="page settings-page"><h1>Settings</h1><SettingsPanel at={sub} /></div>;
       break;
     default:
       page = <Home />;

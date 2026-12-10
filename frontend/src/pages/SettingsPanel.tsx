@@ -1,9 +1,9 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import { askConfirm } from "../components/Prompt";
 import { toast, toastError } from "../components/Toasts";
 import { api, ApiError } from "../services/api";
 import { HOST_ONLY_NOTE } from "../services/hostSession";
-import { effectiveHotkeys, collisions, comboOf, KEY_PRESETS, type HotkeyId } from "../game/hotkeys";
+import { effectiveHotkeys, collisions, comboOf, HOTKEY_GROUPS, KEY_PRESETS, type HotkeyId } from "../game/hotkeys";
 import { play } from "../game/sound";
 import { DICE_LOOKS } from "../game/dice";
 import { listAssets, type Asset } from "../services/assets";
@@ -17,63 +17,28 @@ import { GRAPHICS_NOTES } from "../state/applyPrefs";
 import { usePrefs, type Prefs } from "../state/prefs";
 import { PLANES, type PlaneTheme } from "../theme/planes";
 import { activeSection, keyCaps, keyWords, settingsSections } from "./settingsBits";
-import { SettingsSection } from "./SettingsSection";
+import { Row, SettingsSection, ToggleRow } from "./SettingsSection";
 import { UpdateSection } from "./UpdateSection";
 import "./settings.css";
 
-/** A tiny painting of a plane for its tile: sky, glow and table surface. */
+/** A tiny painting of a plane's table for its tile: the sky above, the table top, and a mat in its felt with an inlay edge. */
 function planePreview(pl: PlaneTheme): string {
   const e = pl.env;
+  const mat = (c: string, inset: number) => `linear-gradient(${c}, ${c}) 50% calc(100% - ${8 + inset}px) / calc(56% - ${2 * inset}px) calc(36% - ${2 * inset}px) no-repeat`;
   return [
-    `radial-gradient(ellipse 30% 40% at 18% 35%, ${e.glow}66, transparent 70%)`,
-    `radial-gradient(ellipse 25% 35% at 82% 30%, ${e.rim}55, transparent 70%)`,
-    `linear-gradient(180deg, ${e.skyTop} 0%, ${e.skyBottom} 52%, ${e.surfaceBase} 53%, ${e.surfaceGrain} 100%)`,
+    mat(e.felt, 1),
+    mat(e.inlay, 0),
+    `linear-gradient(180deg, ${e.skyTop} 0%, ${e.skyBottom} 45%, ${e.surfaceBase} 45%, ${e.surfaceGrain} 100%)`,
   ].join(", ");
 }
 
 const AVATARS = ["♠", "♥", "♦", "♣", "★", "☾", "☀", "⚔", "♛", "✦"];
 
-/**
- * One setting: its name and a short line on what it does, the control on the right (under it on a phone).
- * The control gets the row's id (its label) and the hint's id (its description).
- */
 /** Links to other pages open in a new tab from the table's Settings dialog, so nobody is pulled off the table. */
 const offTable = () => (document.body.classList.contains("in-game") ? { target: "_blank", rel: "noreferrer" } : {});
 
-function Row({ title, hint, control, className }: {
-  title: ReactNode; hint?: ReactNode; className?: string;
-  control: (id: string, hintId: string | undefined) => ReactNode;
-}) {
-  const id = useId();
-  const hintId = hint ? `${id}-hint` : undefined;
-  return (
-    <div className={`st-row ${className ?? ""}`}>
-      <div className="st-text">
-        <label htmlFor={id}>{title}</label>
-        {hint && <p id={hintId}>{hint}</p>}
-      </div>
-      <div className="st-ctl">{control(id, hintId)}</div>
-    </div>
-  );
-}
-
-/** An on/off setting: a checkbox drawn as a brass switch (screen readers hear a switch). */
-function Switch({ id, hintId, checked, onChange, testId }: { id: string; hintId?: string | undefined; checked: boolean; onChange: (on: boolean) => void; testId?: string | undefined }) {
-  return (
-    <span className="st-switch">
-      <input id={id} type="checkbox" role="switch" checked={checked} aria-describedby={hintId} data-testid={testId}
-        onChange={(e) => onChange(e.target.checked)} />
-      <i aria-hidden />
-    </span>
-  );
-}
-
-function ToggleRow({ title, hint, checked, onChange, testId }: { title: ReactNode; hint?: ReactNode; checked: boolean; onChange: (on: boolean) => void; testId?: string }) {
-  return <Row className="st-toggle" title={title} hint={hint} control={(id, hintId) => <Switch id={id} hintId={hintId} checked={checked} onChange={onChange} testId={testId} />} />;
-}
-
 /** The side index on wide screens: every section, the one being read marked. */
-function SectionIndex({ ids, titles }: { ids: string[]; titles: Record<string, string> }) {
+function SectionIndex({ ids, titles, hostFrom }: { ids: string[]; titles: Record<string, string>; hostFrom: string | undefined }) {
   const [active, setActive] = useState(ids[0] ?? "");
   /** A section picked in the index stays marked while the page glides to it (it may stop short of the line). */
   const picked = useRef<string | null>(null);
@@ -128,14 +93,21 @@ function SectionIndex({ ids, titles }: { ids: string[]; titles: Record<string, s
     <nav className="st-index" aria-label="Settings sections">
       <ul>
         {ids.map((id) => (
-          <li key={id}>
-            <button type="button" className={active === id ? "on" : ""} aria-current={active === id ? "true" : undefined} onClick={() => go(id)}>
-              {titles[id]}
-            </button>
-          </li>
+          <Fragment key={id}>
+            {id === hostFrom && (
+              <>
+                <li className="st-index-note">Your settings above are saved in this browser as you change them.</li>
+                <li className="st-index-group" aria-hidden>On the host computer</li>
+              </>
+            )}
+            <li>
+              <button type="button" className={active === id ? "on" : ""} aria-current={active === id ? "true" : undefined} onClick={() => go(id)}>
+                {titles[id]}
+              </button>
+            </li>
+          </Fragment>
         ))}
       </ul>
-      <p className="st-index-note">Your settings are saved in this browser as you change them.</p>
     </nav>
   );
 }
@@ -144,7 +116,7 @@ function SectionIndex({ ids, titles }: { ids: string[]; titles: Record<string, s
  * Settings: the table theme, the table and sound, alerts, the local profile (no account), display & accessibility, keys,
  * and the host's card database, backups and diagnostics. Player settings are stored in this browser only.
  */
-export function SettingsPanel() {
+export function SettingsPanel({ at }: { at?: string | undefined } = {}) {
   const p = usePrefs();
   const profile = p.profiles.find((x) => x.id === p.active)!;
   const [stats, setStats] = useState<PodPlayerDetail | null>(null);
@@ -175,6 +147,10 @@ export function SettingsPanel() {
       </>
     )} />
   );
+  // #/settings/profile, #/settings/backups: open at that section (host-only sections appear once the host answers)
+  useEffect(() => {
+    if (at) (document.getElementById(`st-${at}`) ?? document.getElementById(at))?.scrollIntoView({ block: "start" });
+  }, [at, host]);
   const sections = settingsSections(host === true);
   const sleeve = backs.find((a) => a.id === p.preferredSleeve);
   const mat = mats.find((a) => a.id === p.preferredPlaymat);
@@ -182,7 +158,7 @@ export function SettingsPanel() {
   return (
     <div className="settings" data-testid="settings">
       <div className="st-layout">
-        <SectionIndex ids={sections.map((s) => s.id)} titles={Object.fromEntries(sections.map((s) => [s.id, s.title]))} />
+        <SectionIndex ids={sections.map((s) => s.id)} titles={Object.fromEntries(sections.map((s) => [s.id, s.title]))} hostFrom={sections.find((s) => s.host)?.id} />
         <div className="st-sections">
           <SettingsSection id="st-theme" className="st-theme">
             {[1, 2].map((wave) => (
@@ -422,6 +398,7 @@ export function SettingsPanel() {
           </SettingsSection>
 
           <KeysSection />
+          <h2 className="st-group">On the host computer</h2>
           <CardDataSection />
           <BackupSection />
           {host && <ShareDecksSection />}
@@ -448,7 +425,7 @@ function ShareDecksSection() {
         <ToggleRow title="Share my decks on the network" testId="share-decks-toggle" checked={s.enabled} onChange={(on) => void save({ ...s, enabled: on })}
           hint="Friends running Fyodor on this network can see your shared decks' names, commanders and card lists, and copy them. Never your notes." />
         {s.enabled && (
-          <Row title="Which decks" hint="Mark a deck on the Decks page: its ··· menu → Share with friends." control={(id, hintId) => (
+          <Row title="Which decks" hint={<>Mark a deck on the <a href="#/decks" {...offTable()}>Decks page</a>: its ··· menu → Share with friends.</>} control={(id, hintId) => (
             <select id={id} aria-describedby={hintId} value={s.all ? "all" : "marked"} data-testid="share-which" onChange={(e) => void save({ ...s, all: e.target.value === "all" })}>
               <option value="marked">Only the decks I mark Shared</option><option value="all">All my decks</option>
             </select>
@@ -508,32 +485,39 @@ function KeysSection() {
         })}
       </div>
       {clashes.length > 0 && <p className="warn st-clash">Two actions share a key: {clashes.join("; ")}</p>}
-      <ul className="st-keys">
-        {table.map((h) => (
-          <li key={h.id} className={capturing === h.id ? "capturing" : ""}>
-            <span className="st-key-label">{h.label}</span>
-            <span className="st-key-ctl">
-              <button type="button" className="st-keycaps" onClick={() => setCapturing(h.id)}
-                aria-label={capturing === h.id ? `${h.label}: press a key` : `${h.label}: ${h.keys.map(keyWords).join(" or ")}. Change`}>
-                {capturing === h.id ? "Press a key…" : h.keys.map((k, i) => (
-                  <span key={i} className="st-combo">{keyCaps(k).map((c, j) => <kbd key={j}>{c}</kbd>)}</span>
-                ))}
-              </button>
-              {keymap[h.id] && <button type="button" className="tt-icon" title="Back to default" aria-label={`${h.label}: back to the default key`} onClick={() => {
-                const { [h.id]: _gone, ...rest } = usePrefs.getState().keymap;
-                usePrefs.getState().set({ keymap: rest });
-              }}>↺</button>}
-            </span>
-          </li>
-        ))}
-        <li>
-          <span className="st-key-label">Recall / save a view</span>
-          <span className="st-key-ctl st-key-static">
-            <span className="st-combo"><kbd>Ctrl</kbd><kbd>1…9</kbd></span>
-            <span className="st-combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>1…9</kbd></span>
-          </span>
-        </li>
-      </ul>
+      {HOTKEY_GROUPS.map((g) => (
+        <Fragment key={g}>
+          <h3 className="st-keys-head">{g}</h3>
+          <ul className="st-keys">
+            {table.filter((h) => h.group === g).map((h) => (
+              <li key={h.id} className={capturing === h.id ? "capturing" : ""}>
+                <span className="st-key-label">{h.label}</span>
+                <span className="st-key-ctl">
+                  <button type="button" className="st-keycaps" onClick={() => setCapturing(h.id)}
+                    aria-label={capturing === h.id ? `${h.label}: press a key` : `${h.label}: ${h.keys.map(keyWords).join(" or ")}. Change`}>
+                    {capturing === h.id ? "Press a key…" : h.keys.map((k, i) => (
+                      <span key={i} className="st-combo">{keyCaps(k).map((c, j) => <kbd key={j}>{c}</kbd>)}</span>
+                    ))}
+                  </button>
+                  {keymap[h.id] && <button type="button" className="tt-icon" title="Back to default" aria-label={`${h.label}: back to the default key`} onClick={() => {
+                    const { [h.id]: _gone, ...rest } = usePrefs.getState().keymap;
+                    usePrefs.getState().set({ keymap: rest });
+                  }}>↺</button>}
+                </span>
+              </li>
+            ))}
+            {g === "View" && (
+              <li>
+                <span className="st-key-label">Recall / save a view</span>
+                <span className="st-key-ctl st-key-static">
+                  <span className="st-combo"><kbd>Ctrl</kbd><kbd>1…9</kbd></span>
+                  <span className="st-combo"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>1…9</kbd></span>
+                </span>
+              </li>
+            )}
+          </ul>
+        </Fragment>
+      ))}
     </SettingsSection>
   );
 }
