@@ -5,7 +5,8 @@ import { ColorPips } from "../components/ColorPips";
 import { Icon } from "../components/Icon";
 import { toast, toastError } from "../components/Toasts";
 import { navigate } from "../hooks/useHashRoute";
-import { askText } from "../components/Prompt";
+import { askConfirm, askText } from "../components/Prompt";
+import { ApiError } from "../services/api";
 import { createDeck, deleteDeck, duplicateDeck, listDecks, moveDeckToFolder, renameDeckFolder, setDeckShared } from "../services/decks";
 import { podResults } from "../services/pod";
 import type { DeckSummary } from "../types/decks";
@@ -49,7 +50,9 @@ export function DeckLibrary() {
   const [bulkImporting, setBulkImporting] = useState(false);
   const [precons, setPrecons] = useState(false);
   const [q, setQ] = useState("");
-  const refresh = useCallback(() => listDecks().then(setDecks, toastError), []);
+  const [guest, setGuest] = useState(false);
+  // a guest's browser is refused the host's library: it gets an answer, not an error
+  const refresh = useCallback(() => listDecks().then(setDecks, (e) => (e instanceof ApiError && e.status === 403 ? setGuest(true) : toastError(e))), []);
   useEffect(() => void refresh(), [refresh]);
   // the pod's recorded games, for each deck's record (public: Pod stats shows the same); a device that can't read them shows none
   useEffect(() => {
@@ -59,7 +62,7 @@ export function DeckLibrary() {
   }, []);
 
   const onDelete = async (d: DeckSummary) => {
-    if (!window.confirm(`Delete "${d.name}"? This cannot be undone.`)) return;
+    if (!(await askConfirm(`Delete “${d.name}”?`, { body: "This cannot be undone.", confirm: "Delete deck", danger: true }))) return;
     await deleteDeck(d.id).catch(toastError);
     refresh();
   };
@@ -110,7 +113,7 @@ export function DeckLibrary() {
   };
   const removeFolder = async (name: string) => {
     const n = decks?.filter((d) => d.folder === name).length ?? 0;
-    if (n && !window.confirm(`Remove the folder “${name}”? Its ${n === 1 ? "deck stays" : `${n} decks stay`} on the shelf; nothing is deleted.`)) return;
+    if (n && !(await askConfirm(`Remove the folder “${name}”?`, { body: `Its ${n === 1 ? "deck stays" : `${n} decks stay`} on the shelf; nothing is deleted.`, confirm: "Remove folder" }))) return;
     if (n) await renameDeckFolder(name, "").catch(toastError);
     setMade(made.filter((f) => f !== name));
     setOpen(null);
@@ -146,6 +149,16 @@ export function DeckLibrary() {
   );
   const unfiled = decks?.filter((d) => !d.folder).length ?? 0;
 
+  if (guest) return (
+    <div className="page dk-page">
+      <h1>Decks</h1>
+      <section className="notice">
+        <h2>Decks live on the host's computer</h2>
+        <p className="page-sub">You choose or paste your deck when you take your seat in the lobby.</p>
+        <a className="tt-btn brass" href="#/play">Join a game</a>
+      </section>
+    </div>
+  );
   return (
     <div className="page dk-page">
       <header className="dk-head">

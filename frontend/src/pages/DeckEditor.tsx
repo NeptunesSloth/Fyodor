@@ -38,6 +38,7 @@ import "./decks.css";
  */
 export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null }) {
   const [deck, setDeck] = useState<Deck | null>(null);
+  const [missing, setMissing] = useState(false);
   const [entries, setEntries] = useState<DeckEntry[]>([]);
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DeckFormat>("commander");
@@ -73,7 +74,7 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
   }, []);
 
   useEffect(() => {
-    getDeck(id).then(load, toastError);
+    getDeck(id).then(load, () => setMissing(true));
   }, [id, load]);
 
   const refreshArt = useCallback(() => artStatus(id).then(setArt, () => setArt(null)), [id]);
@@ -189,6 +190,14 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
 
   const curve = useMemo(() => curveStats(entries, cards), [entries, cards]);
 
+  if (missing) return (
+    <div className="page de-page">
+      <section className="notice">
+        <a className="back-link" href="#/decks">← Decks</a>
+        <h1>Deck not found</h1>
+      </section>
+    </div>
+  );
   if (!deck) return <div className="page de-page de-loading">Loading…</div>;
   const commanderIds = entries.filter((e) => e.section === "commander" && e.printing_id).map((e) => e.printing_id!);
   const commanderNames = entries.filter((e) => e.section === "commander").map((e) => e.name);
@@ -207,6 +216,8 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
 
   return (
     <div className="page de-page deck-editor">
+      <a className="back-link" href="#/decks">← Decks</a>
+      <h1 className="sr-only">{name.trim() || "Untitled deck"}</h1>
       <header className="de-head">
         <DeckArt ids={commanderIds} className="de-art" />
         <div className="de-id">

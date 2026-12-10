@@ -206,6 +206,7 @@ body.perf-low .dk-empty::before { display: none; }
 
 /* ---------------------------------------------------------------- the editor's head: the deck's own plinth */
 .de-loading { color: var(--text-dim); }
+.dk-page .notice .tt-btn { margin-top: 12px; }
 .de-head {
   display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; grid-template-areas: "art id acts"; align-items: center; gap: 10px 26px;
   padding: 12px 20px 12px 12px; margin: 0 0 20px;
