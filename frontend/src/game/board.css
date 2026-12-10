@@ -122,7 +122,7 @@ body.perf-low .table-card[data-tile] .tile-field { background: linear-gradient(1
 /* ---------- my hand: below my mat, overlapping it a little, sunk at the screen's edge; a card lifts as you reach for it ---------- */
 body.board-2d .game-screen { --hand-h: 112px; } /* the dial and the prompts sit just above it (Battlefield.tsx sets the class) */
 main.table:not(.is-3d) > .hand:not(.compact) {
-  height: 124px; padding: 0 12px; margin-top: -22px; z-index: 2;
+  height: 124px; padding: 0 12px; margin-top: -22px; margin-left: 206px; z-index: 2; /* starts at my rail's right edge (10px + 196px) */
   background: linear-gradient(to top, rgba(0, 0, 0, 0.5), rgba(0, 0, 0, 0.18) 70%, transparent);
 }
 main.table:not(.is-3d) > .hand:not(.compact) .hand-card { transform: translateY(30px); }

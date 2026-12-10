@@ -24,6 +24,7 @@ import { Inspector, LogPanel, StackPanel } from "./SidePanels";
 import { clearHover, hoverElement, placePreview, previewKey, type Box } from "./hoverCard";
 import { toyIconUrl } from "./seatIcons";
 import { groupText } from "./logGroups";
+import { TrayButtons } from "./Signals";
 
 /** The hovered card's rectangle on screen: its picture on the page, or where the 3D table draws it. */
 function cardBox(id: string): Box | null {
@@ -235,9 +236,10 @@ export function ToolTray() {
   ], "Your hand (S sorts)");
   return (
     <div className="tool-tray" data-testid="tool-tray">
-      <button className="tt-btn" onClick={sortMenu} title="Sort your hand: as drawn, mana value, colour, type or name (S)" data-testid="hand-sort">
+      <button className="tt-btn hand-sort" onClick={sortMenu} title="Sort your hand: as drawn, mana value, colour, type or name (S)" data-testid="hand-sort">
         Hand: {sort === "drawn" ? "as drawn" : HAND_SORT_LABEL[sort].replace("by ", "")}
       </button>
+      <TrayButtons />
     </div>
   );
 }

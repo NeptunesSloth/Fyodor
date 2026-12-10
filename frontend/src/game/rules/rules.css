@@ -163,8 +163,8 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 
 /* The stack as a chain (shared with the manual stack panel; styles in game.css) */
-/* top right, under the last seat's strip on the 2D table (its plaque and life stay in sight), clear of the turn dial below */
-.rules-stack-wrap { position: fixed; z-index: 54; right: 14px; top: 150px; width: 320px; }
+/* top right, clear of the turn dial below; on the 2D table the opponents give up this column while it shows (game.css) */
+.rules-stack-wrap { position: fixed; z-index: 54; right: 14px; top: 54px; width: 320px; }
 .rules-stack { --cut: 10px; max-height: min(40vh, calc(100vh - 150px - var(--hand-h, 150px) - 250px)); min-height: 0; overflow: auto; padding: 12px 12px 10px; font-size: 12.5px; }
 .game-screen:has(main.table.is-3d) .rules-stack-wrap { top: 58px; }
 .game-screen:has(main.table.is-3d) .rules-stack { max-height: 52vh; }

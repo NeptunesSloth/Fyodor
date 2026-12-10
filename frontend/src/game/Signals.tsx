@@ -100,10 +100,26 @@ export function SignalLayer() {
         </ul>
       )}
       {out && view.game.mode === "lan" && !tableOff && <ReactionBar gameId={view.game.id} />}
-      {!out && view.game.mode === "lan" && !tableOff && <EmoteButton gameId={view.game.id} />}
-      {/* -- flip the table -- (any table: a Sandbox test too), and everyone's view of a flip */}
-      <FlipButton />
+      {/* everyone's view of a flip (the Flip and Emote buttons sit in the tool tray: TrayButtons) */}
       <FlipLayer />
+    </>
+  );
+}
+
+/** Emote and Flip, in the tool tray at the bottom left (never over my rail or the hand tools). */
+export function TrayButtons() {
+  const view = useGame((s) => s.view);
+  const actingAs = useGame((s) => s.actingAs);
+  const tableOff = useGame((s) => s.view?.game.night?.reactions === false);
+  if (!view) return null;
+  const me = perspective(view, actingAs);
+  const r = view.rules;
+  const out = view.viewer === SPECTATOR || (!!r && (r.conceded.includes(me) || me in r.lost));
+  return (
+    <>
+      {!out && view.game.mode === "lan" && !tableOff && <EmoteButton gameId={view.game.id} />}
+      {/* -- flip the table -- (any table: a Sandbox test too) */}
+      <FlipButton />
     </>
   );
 }
@@ -112,7 +128,7 @@ export function SignalLayer() {
 function EmoteButton({ gameId }: { gameId: string }) {
   const send = (text: string) => void sendSignal(gameId, "react", text).catch(toastError);
   return (
-    <button className="signal-bar signal-emote tt-btn ghost" data-testid="emote" title="Say something to the table"
+    <button className="signal-emote tt-btn ghost" data-testid="emote" title="Say something to the table"
       onClick={(e) => openMenu(e, [...EMOTES.map((t) => ({ label: t, onClick: () => send(t) })),
         { label: `${TABLE_GLYPH} Flip the table…`, onClick: () => window.dispatchEvent(new Event("fyodor:flip-open")) }], "Say to the table")}>
       Emote

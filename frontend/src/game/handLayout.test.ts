@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { handCardWidth, handLayout, handRoom, minSliver, rowWidth, STRIP_AT, stripRange } from "./handLayout";
+import { handCardWidth, handLayout, handMargins, handRoom, minSliver, rowWidth, STRIP_AT, stripRange } from "./handLayout";
 
 const SCREENS = [1920, 1366, 1024] as const;
 const COUNTS = [1, 7, 20, 21, 30, 77, 200] as const;
+
+describe("my hand's margins", () => {
+  it("2D keeps the rail's side narrow and the log's side wide on a wide window; 3D keeps both equal", () => {
+    expect(handMargins(1160, false, 1366)).toEqual({ left: 190, right: 150 });
+    expect(handMargins(1714, false, 1920)).toEqual({ left: 190, right: 360 });
+    expect(handMargins(1234, false, 1440).right).toBe(360); // the box is under 1400 but the window is not
+    expect(handMargins(1366, true)).toEqual({ left: 340, right: 340 });
+    expect(handRoom(1160, false, 1366)).toBe(820);
+  });
+});
 
 describe("my hand's layout", () => {
   for (const three of [true, false]) {

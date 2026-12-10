@@ -83,6 +83,8 @@ body.board-arranged main.table:not(.is-3d) .opponents.n1:not(.focused):not(.shru
 .player-area { display: flex; flex-direction: column; min-height: 0; padding: 6px; gap: 4px; }
 .area-row { flex: 1; min-height: 0; display: flex; gap: 6px; }
 .area-side { flex: none; width: 196px; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; padding-top: 14px; }
+/* my rail runs down beside the hand band to the tool tray's row, so its seat buttons fit on a laptop */
+main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
 
 /* ---------- 2D seats: the plaque and zones at the mat's edge (as on the 3D table and a real playmat) ---------- */
 /* an opponent's strip runs along their edge, so their mat gets the seat's full width (cards stay readable) */
@@ -107,6 +109,17 @@ body.board-arranged main.table:not(.is-3d) .opponents.n1:not(.focused):not(.shru
 }
 /* the stack pill is pinned at the table's top-right: the last seat's strip leaves it room */
 .opponents > .player-area:last-child .seat-strip { padding-right: 84px; }
+/* an open stack takes the right column: the opponents' row gives it up rather than lie under it */
+.game-screen:has(.rules-stack-wrap, .stack-widget.open) main.table:not(.is-3d) .opponents { padding-right: 340px; }
+.game-screen:has(.rules-stack-wrap, .stack-widget.open) main.table:not(.is-3d) .opponents > .player-area:last-child .seat-strip { padding-right: 2px; }
+@container (max-width: 400px) {
+  .seat-look, .seat-steps { display: none; } /* Look stays on keys 2-6 and More > Views; life on the heart and the seat panel */
+  .seat-strip { gap: 2px; flex-wrap: wrap; row-gap: 2px; }
+  .seat-strip .zone-rail { gap: 2px; }
+  .seat-strip .seat-trackers { max-width: 76px; }
+  .seat-strip .pile { width: 28px; }
+  .seat-strip .command-slot .command-card { width: 34px; }
+}
 /* looking at one opponent: the others keep just their plaque (and their Look button) */
 .opponents.focused > .player-area:not(.focused) .seat-strip > :not(.t3d-seat):not(.seat-look),
 .opponents.focused > .player-area:not(.focused) .seat-trackers,
@@ -841,7 +854,7 @@ main.table > .zone-browser { position: absolute; z-index: 60; }
 .log-pill:hover { color: var(--room-bone); border-color: var(--frame); }
 .log-pill-label { font: 600 12.5px/1 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
 .log-pill-last { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tool-tray { position: fixed; z-index: 33; left: 12px; bottom: 12px; display: flex; gap: 4px; }
+.tool-tray { position: fixed; z-index: 36; left: 12px; bottom: 12px; display: flex; gap: 4px; }
 /* your seat's buttons, in the rail by your mat as on the Oops tables: bevelled brass medallions, one stamped symbol each
    (game/seatIcons.ts, the same pictures as the 3D table's buttons) */
 .seat-buttons { display: flex; justify-content: space-between; gap: 2px; padding: 2px 0 0; }
@@ -901,7 +914,7 @@ body.dragging .selection-bar.anchored { display: none; }
 
 /* minimal HUD: the plate shows name and life; everything else steps back */
 body.hud-minimal .pp-foot, body.hud-minimal .pp-cmds, body.hud-minimal .mana-toggle, body.hud-minimal .resources,
-body.hud-minimal .cmd-damage, body.hud-minimal .tool-tray, body.hud-minimal .life-step { display: none; }
+body.hud-minimal .cmd-damage, body.hud-minimal .tool-tray .hand-sort, body.hud-minimal .life-step { display: none; }
 body.hud-minimal .log-drawer:not(.open) { opacity: 0.55; }
 body.hud-minimal .player-panel { padding: 3px 8px; }
 .snapshots { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }

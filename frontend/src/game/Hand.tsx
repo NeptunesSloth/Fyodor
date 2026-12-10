@@ -18,7 +18,7 @@ import { customOrder, moveInOrder, saveCustomOrder, sortHand, type HandFacts } f
 import { isOut } from "./outOfGame";
 import type { CardData } from "../types/cards";
 import { useHoverCard } from "./hoverCard";
-import { handCardWidth, handLayout, handRoom, stripRange } from "./handLayout";
+import { handCardWidth, handLayout, handMargins, handRoom, stripRange } from "./handLayout";
 import { keyLabel } from "./hotkeys";
 import { useFreshDraws } from "./drawNotices";
 
@@ -98,14 +98,15 @@ export function Hand({ player, me, compact = false }: { player: string; me: stri
   const layout = useMemo(() => {
     if (compact || !room.width) return null;
     const cardW = handCardWidth(room.vw, room.three);
-    return handLayout(shown.length, handRoom(room.width, room.three), cardW, room.three ? "arc" : "row");
+    return handLayout(shown.length, handRoom(room.width, room.three, room.vw), cardW, room.three ? "arc" : "row");
   }, [compact, room, shown.length]);
   const [scrollLeft, setScrollLeft] = useState(0);
   const isStrip = layout?.mode === "strip";
   useEffect(() => { if (!isStrip) setScrollLeft(0); }, [isStrip]);
   // an opponent's hand: a few backs and the count (never 77 backs across their seat)
   const drawn = compact && shown.length > COMPACT_MAX ? shown.slice(0, COMPACT_MAX) : shown;
-  const x0 = layout ? Math.round((room.width - layout.boxW) / 2) : 0;
+  const margin = handMargins(room.width, room.three, room.vw);
+  const x0 = layout ? margin.left + Math.round((room.width - margin.left - margin.right - layout.boxW) / 2) : 0;
   const style: Record<string, string | number> = { ["--n"]: ids.length };
   if (layout) {
     style["--w"] = `${layout.cardW}px`;
