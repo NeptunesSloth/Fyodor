@@ -373,17 +373,21 @@ export function rulesMenu(card: GameCard, view: GameView, me: string): MenuItem[
   if (card.zone === "stack") {
     items.push({ label: "Hold after this resolves", onClick: () => void setPrefs({ stop_after: card.id }) });
   }
-  if (card.controller === me || card.owner === me) {
-    const mode = rules.card_modes[card.id] ?? "auto";
-    items.push({
-      label: `Automation: ${mode.toUpperCase()}`,
-      submenu: (["auto", "manual"] as const).map((m) => ({
-        label: m === "manual" ? "MANUAL (resolve this card by hand)" : "AUTO", disabled: m === mode,
-        onClick: () => void send({ type: "set_card_automation", card_id: card.id, mode: m }),
-      })),
-    });
-  }
   return items.length ? [...items, "separator" as const] : [];
+}
+
+/** The card's own automation (the last row of its menu, cardMenu.ts): whether the engine or I resolve it. */
+export function cardAutomationRow(card: GameCard, view: GameView, me: string): MenuItem[] {
+  const rules = view.rules;
+  if (!rules || !automationOn(view) || !isVisible(card) || (card.controller !== me && card.owner !== me)) return [];
+  const mode = rules.card_modes[card.id] ?? "auto";
+  return [{
+    label: `Rules for this card: ${mode === "manual" ? "by hand" : "automatic"}`,
+    submenu: (["auto", "manual"] as const).map((m) => ({
+      label: m === "manual" ? "By hand (I resolve this card myself)" : "Automatic", disabled: m === mode,
+      onClick: () => void send({ type: "set_card_automation", card_id: card.id, mode: m }),
+    })),
+  }];
 }
 
 /** -- gaps G1 (review 4 M2) -- the Cast row of a card only whose kicked cast has its targets now, when that "kicker" isn't a Kicker line:

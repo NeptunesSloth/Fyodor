@@ -10,13 +10,14 @@ test("a player brings custom sleeves and a playmat from their own device; everyo
   await bob.getByTestId("table-menu").click();
   await bob.locator(".ctx-menu .ctx-item", { hasText: "Appearance" }).click();
   await expect(bob.getByTestId("appearance")).toBeVisible();
-  // Card back → Local image
+  await expect(bob.getByTestId("mat-save")).toBeDisabled(); // no playmat chosen and none set: nothing to remove
+  // Card back → Image…
   await bob.getByTestId("sleeve-file").setInputFiles({ name: "red-sleeves.png", mimeType: "image/png", buffer: pngBuffer(5, 7, [160, 20, 20]) });
   await expect(bob.getByTestId("sleeve-pick")).toHaveCount(1);
   // A disguised file is refused by content
   await bob.getByTestId("mat-file").setInputFiles({ name: "evil.png", mimeType: "image/png", buffer: Buffer.from("<svg onload=alert(1)>") });
   await expect(bob.locator(".toast.error")).toContainText("Only PNG, JPEG and WEBP");
-  // Playmat → Local image → use it
+  // Playmat → Image… → use it
   await bob.getByTestId("mat-file").setInputFiles({ name: "felt.png", mimeType: "image/png", buffer: pngBuffer(32, 18, [20, 60, 90]) });
   await bob.getByTestId("mat-save").click();
   await bob.keyboard.press("Escape");

@@ -165,11 +165,11 @@ Under **⋯ → Host tools…** (host only; hidden from everyone else):
 | Force reconnect | Drops that player's connection; their browser reconnects immediately. |
 | Reclaim / assign seat | Issues a new seat token and a link. Whoever opens it sits in that seat (same hand); the old token stops working at once. Use it when someone switches devices or a laptop dies. |
 | Remove player | For someone who has left for good (only when not connected). Cards they own leave the game; permanents they controlled but didn't own go back to their owners. |
-| Resync all clients | Everyone gets a fresh authoritative snapshot. |
-| Force pass response | Closes an open response check. |
+| Send everyone a fresh table | Everyone gets a fresh authoritative snapshot. |
+| Close the response window | Closes an open response check. |
 | Return selected to owner | Stolen permanents go back to their owner's battlefield; owned cards in someone else's zone go to the owner's zone. |
 | Unlock selected | Clears the lock on selected objects. |
-| Restore lost objects | Brings battlefield objects dragged far off the table back into view. |
+| Bring back off-table cards | Brings battlefield objects dragged far off the table back into view. |
 
 Anything deleted by mistake comes back with **Undo**.
 

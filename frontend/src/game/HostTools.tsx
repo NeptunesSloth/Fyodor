@@ -107,8 +107,8 @@ export function HostToolsDialog({ onClose }: { onClose: () => void }) {
           <h3>Table</h3>
           <div className="host-grid">
             <button className="tt-btn" data-testid="resync-all" disabled={!lan}
-              onClick={() => run(() => post("resync"), "Everyone received a fresh copy of the table")}>Resync all clients</button>
-            <button className="tt-btn" disabled={!view.response} onClick={() => void send({ type: "response_close", as_host: true })}>Force pass response</button>
+              onClick={() => run(() => post("resync"), "Everyone received a fresh copy of the table")}>Send everyone a fresh table</button>
+            <button className="tt-btn" disabled={!view.response} onClick={() => void send({ type: "response_close", as_host: true })}>Close the response window</button>
             <button className="tt-btn" disabled={!stolen.length} title="Selected cards go back to their owners"
               onClick={() => void send({ type: "return_to_owner", card_ids: stolen.map((c) => c.id) })}>Return selected to owner</button>
             <button className="tt-btn" disabled={!selected.length} onClick={() => void send({ type: "set_lock", card_ids: selected.map((c) => c.id), value: false })}>
@@ -116,7 +116,7 @@ export function HostToolsDialog({ onClose }: { onClose: () => void }) {
             </button>
             <button className="tt-btn" disabled={!lost.length} title="Bring cards dragged off the edge of the table back into view"
               onClick={() => void send({ type: "set_position", moves: lost.map((c, i) => [c.id, 60 + (i % 10) * 24, 60 + Math.floor(i / 10) * 24]) })}>
-              Restore lost objects{lost.length ? ` (${lost.length})` : ""}
+              Bring back off-table cards{lost.length ? ` (${lost.length})` : ""}
             </button>
           </div>
           <p className="hint">{deletedHint(!!view.game.settings.cedh)}</p>

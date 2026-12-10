@@ -37,9 +37,10 @@ export function FirstGameGuide({ me }: { me: string }) {
   const seated = useGame((s) => s.view?.viewer !== SPECTATOR && !!s.view?.players.some((p) => p.id === me)); // (a watcher's "me" is the seat they watch)
   const deciding = useGame((s) => !!s.view?.pregame && !s.view.pregame.finished); // the offer comes after the opening hand is kept
   const [step, setStep] = useState(() => (seen() ? -2 : -1)); // -2: off, -1: the offer, 0..: a step
+  const [asked, setAsked] = useState(false); // Help's button: the guide on any table (the automatic offer stays Sandbox-only)
   const [box, setBox] = useState<Box | null>(null);
   useEffect(() => {
-    const open = () => setStep(-1);
+    const open = () => { setAsked(true); setStep(-1); };
     window.addEventListener(OPEN, open);
     return () => window.removeEventListener(OPEN, open);
   }, []);
@@ -65,12 +66,12 @@ export function FirstGameGuide({ me }: { me: string }) {
     return () => { window.clearInterval(t); window.removeEventListener("resize", measure); };
   }, [target]);
   useEffect(() => {
-    if (step < -1 || !sandbox || !seated || deciding) return; // (not offered yet: Escape is someone else's)
+    if (step < -1 || !seated || (!sandbox && !asked) || deciding) return; // (not offered yet: Escape is someone else's)
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { markSeen(); setStep(-2); } };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [step, sandbox, seated, deciding]);
-  if (step < -1 || !sandbox || !seated || deciding) return null;
+  }, [step, sandbox, seated, deciding, asked]);
+  if (step < -1 || !seated || (!sandbox && !asked) || deciding) return null;
   const close = () => { markSeen(); setStep(-2); };
   if (step === -1) {
     return (

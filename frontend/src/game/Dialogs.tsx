@@ -1,5 +1,6 @@
 import { showFirstGameGuide } from "./FirstGameGuide";
 import { usePrefs } from "../state/prefs";
+import { resolveRenderer } from "../table3d/renderer";
 import { AppearanceDialog } from "./AppearanceDialog";
 import { DicePanel } from "./DicePanel";
 import { DrawBagPanel } from "./DrawBagPanel";
@@ -329,14 +330,22 @@ const TABLE_LEGEND: [string, string][] = [
   ["Turn / Priority tabs", "On a player's plaque: whose turn it is and who may act now"],
 ];
 
+/** Help's rows for the table on screen: the 2D table drops the 3D table's marks and its camera rows. */
+export function helpRows(three: boolean, automated: boolean): { keys: [string, string][]; legend: [string, string][] } {
+  const keys = [...SHORTCUTS, ...HOTKEYS.map((h): [string, string] => [h.keys.map(keyLabel).join("  /  "), hotkeyLabel(h, automated)])];
+  return three ? { keys, legend: TABLE_LEGEND } : { keys: keys.filter(([, v]) => !v.startsWith("3D table:")), legend: [] };
+}
+
 /** Help, task first: how to do things, what the table's marks mean, then every shortcut — all searchable. */
 function HelpDialog({ onClose, initial }: { onClose: () => void; initial: string }) {
   const [q, setQ] = useState(initial);
   const match = ([k, v]: [string, string]) => !q.trim() || `${k} ${v}`.toLowerCase().includes(q.trim().toLowerCase());
   const automated = useGame((s) => !!s.view?.rules);
-  const keys = [...SHORTCUTS, ...HOTKEYS.map((h): [string, string] => [h.keys.map(keyLabel).join("  /  "), hotkeyLabel(h, automated)])].filter(match);
+  const three = resolveRenderer(usePrefs((s) => s.renderer)) === "3d";
+  const rows = helpRows(three, automated);
+  const keys = rows.keys.filter(match);
   const how = HOW_TO.filter(match);
-  const legend = TABLE_LEGEND.filter(match);
+  const legend = rows.legend.filter(match);
   return (
     <Modal title="Help" onClose={onClose}>
       <input type="search" className="help-search" placeholder="Search help: attack, undo, stack, camera…" aria-label="Search help"
@@ -362,7 +371,7 @@ function HelpDialog({ onClose, initial }: { onClose: () => void; initial: string
       {!how.length && !legend.length && !keys.length && <p className="hint">Nothing matches “{q}”. Try a game word like attack, mana, stack or undo.</p>}
       <p className="hint">With automation on, the rules engine decides what's legal; with it off, you decide, as at a real table. Everything is logged and can be undone.</p>
       {/* -- first-game guide -- offered once on a first Sandbox game; this brings it back */}
-      <button className="tt-btn ghost" data-testid="help-first-game-guide" onClick={() => { showFirstGameGuide(); onClose(); }}>Show the first-game guide (Sandbox)</button>
+      <button className="tt-btn ghost" data-testid="help-first-game-guide" onClick={() => { showFirstGameGuide(); onClose(); }}>Show the first-game guide</button>
     </Modal>
   );
 }

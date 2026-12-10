@@ -23,7 +23,7 @@ export function graveyardConfirm(count: number, cedh: boolean): string {
 
 /** The hint under the host tools' Table section. */
 export function deletedHint(cedh: boolean): string {
-  const dice = "Dice objects arrive with the tabletop toys.";
+  const dice = "Dice are in the Bag of Extras.";
   return cedh ? `${NO_TAKE_BACKS} What is deleted stays deleted. ${dice}` : `Undo (Ctrl+Z) restores anything deleted by mistake. ${dice}`;
 }
 

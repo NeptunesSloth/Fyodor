@@ -97,3 +97,15 @@ def test_api_undo_back_to_here(client, lan):  # noqa: F811
     assert [it["undone"] for it in items][-3:] == [False, True, True]
     assert all("turn" in it and "phase" in it for it in items)
     assert post(client, lan, f"history/{first}/undo", lan["bob"], **REMOTE).status_code == 409  # nothing after it any more
+
+
+def test_a_settings_change_is_named_in_words():
+    from types import SimpleNamespace
+
+    from app.game.session import describe
+    from app.game.undo_requests import label
+
+    for kind in ("set_prefs", "set_stops", "set_card_automation"):
+        action = SimpleNamespace(type=kind)
+        assert label(None, action) == "settings change"  # type: ignore[arg-type]
+        assert describe(action) == "a settings change"  # type: ignore[arg-type]

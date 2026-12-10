@@ -51,7 +51,9 @@ export async function fetchHistory(view: GameView): Promise<HistoryItem[]> {
   return [...h.items].reverse();
 }
 
-export const historyText = (it: HistoryItem): string => it.log.map((line) => line.map(partText).join("")).join(" ") || it.type.replace(/_/g, " ");
+const SETTINGS = new Set(["set_prefs", "set_stops", "set_card_automation"]);
+export const historyText = (it: HistoryItem): string =>
+  it.log.map((line) => line.map(partText).join("")).join(" ") || (SETTINGS.has(it.type) ? "changed a setting" : it.type.replace(/_/g, " "));
 
 /**
  * Snapshots (“Before board wipe”) and the event history — for testing lines, replaying a turn,

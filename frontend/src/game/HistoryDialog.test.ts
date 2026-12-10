@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { stepHeads, type HistoryItem } from "./HistoryDialog";
+import { historyText, stepHeads, type HistoryItem } from "./HistoryDialog";
 
 const item = (position: number, turn: number | null, phase: string | null): HistoryItem =>
   ({ position, seq: position, type: "pass_priority", actor: null, log: [], undone: false, turn, phase });
@@ -17,5 +17,12 @@ describe("stepHeads (undo back to here)", () => {
 
   it("is empty for an empty history", () => {
     expect(stepHeads([]).size).toBe(0);
+  });
+});
+
+describe("historyText", () => {
+  it("names a settings change in words", () => {
+    expect(historyText({ ...item(1, 1, "main1"), type: "set_prefs" })).toBe("changed a setting");
+    expect(historyText({ ...item(1, 1, "main1"), type: "set_stops" })).toBe("changed a setting");
   });
 });

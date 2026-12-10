@@ -5,7 +5,7 @@ import type { CardData } from "../../types/cards";
 import type { GameView } from "../../types/game";
 import { abilityLines, automationOn, canConcede, castOrCount, choose, concede, countRows, divide, dropAsIntent, submitCounts, useCountPrompt, isLand, manaAbilityIndex, next, RESPONSE_CYCLE, send, tapForMana, useXPrompt, submitNumericPrompt } from "./intents";
 import { canSubmitChoice, clickAnswer, dialState, doneLabel, justAnswered, legalClass, paidSymbol } from "./RulesHud";
-import { rulesMenu } from "./rulesMenu";
+import { cardAutomationRow, rulesMenu } from "./rulesMenu";
 import { libraryTopActions } from "../ZonePile";
 import type { MenuItem } from "../../components/ContextMenu";
 
@@ -279,7 +279,8 @@ describe("rules card menu", () => {
 
   it("offers play, cast, activate and the per-card automation", () => {
     const v = view(RULES);
-    expect(labels(rulesMenu(v.cards.c1!, v, "p1"))).toEqual(["Play land", "Automation: AUTO", "—"]);
+    expect(labels(rulesMenu(v.cards.c1!, v, "p1"))).toEqual(["Play land", "—"]);
+    expect(labels(cardAutomationRow(v.cards.c1!, v, "p1"))).toEqual(["Rules for this card: automatic"]); // (cardMenu's last row)
     expect(labels(rulesMenu(v.cards.c2!, v, "p1"))[0]).toBe("Cast");
     const looter = rulesMenu(v.cards.c3!, v, "p1");
     expect(labels(looter)[0]).toBe("Activate: {T}: Draw a card, then discard a card.");

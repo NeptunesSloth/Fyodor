@@ -9,7 +9,7 @@ import { useCardCache } from "../state/cardCache";
 import { FACE_DOWN_LABEL, isVisible, splitZone, type FaceDownKind, type GameCard, type GameView, type ZoneName } from "../types/game";
 import { addCounter, COMMON_COUNTERS, moveCards, send, tapCards, targetsFor } from "./actions";
 import { choicesMenu, damageMenu, effectsMenu, exileGroupMenu, stackMenu, startArrow, startCopyTarget } from "./marksMenu";
-import { rulesMenu } from "./rules/rulesMenu";
+import { cardAutomationRow, rulesMenu } from "./rules/rulesMenu";
 import { attackSomeItem, stackSize, tokenStackItems } from "./tokenStacks";
 import { cardEditRefusal } from "./cardPermissions";
 import { zonePiles } from "./piles";
@@ -51,7 +51,8 @@ export function cardMenu(card: GameCard, view: GameView, me: string): { title: s
   const items: MenuItem[] = multi ? [] : rulesMenu(card, view, me);
   // -- table permissions -- another player's cards under the host's setting: their rules actions, copies and looking only
   const kept = cardEditRefusal(view, ids);
-  if (kept) return { title, items: [...items, ...keptMenu(card, me, ids, kept)] };
+  const automation = multi ? [] : cardAutomationRow(card, view, me);
+  if (kept) return { title, items: [...items, ...keptMenu(card, me, ids, kept), ...automation] };
   const opponents = view.seat_order.filter((p) => p !== me);
   const players = view.players;
 
@@ -307,6 +308,7 @@ export function cardMenu(card: GameCard, view: GameView, me: string): { title: s
     const label = card.ability ? "Remove ability" : card.copy_of && !card.is_token ? "Remove copy" : stackSize(card) > 1 ? `Remove all ${stackSize(card)} tokens` : "Remove token";
     items.push({ label, danger: true, onClick: () => void send({ type: "delete_card", card_ids: ids }) });
   }
+  items.push(...automation);
   return { title, items: zone === "battlefield" ? tucked(items) : items };
 }
 
