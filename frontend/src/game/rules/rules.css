@@ -56,13 +56,15 @@ details.auto-pill { height: auto; min-height: 30px; }
   display: grid; grid-template-columns: 56px repeat(9, 1fr); gap: 4px; align-items: center;
   font-size: 10px; color: var(--text-dim);
 }
-.stop-step { writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; height: 64px; font-size: 10.5px; letter-spacing: 0.04em; }
+.stop-step { writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; height: 64px; font-size: 11px; letter-spacing: 0.04em; }
 .stop-row { font-size: 11.5px; color: var(--text); }
 .stop-cell {
-  height: 18px; border-radius: 3px; cursor: pointer; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line-2);
+  height: 24px; border-radius: 3px; cursor: pointer; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line-2);
+  display: flex; align-items: center; justify-content: center; padding: 0;
 }
 .stop-cell:hover { border-color: var(--frame); }
-.stop-cell.on { background: linear-gradient(180deg, #4a7ee8, #2c56b8); border-color: #8fb3ff; box-shadow: 0 0 8px rgba(80, 140, 255, 0.45); }
+.stop-cell.on { background: var(--steel-hi); border-color: var(--accent); box-shadow: none; }
+.stop-cell.on::after { content: "\2713"; font-size: 11px; line-height: 1; color: var(--text); } /* a tick, not colour alone */
 .auto-switches { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text); cursor: pointer; }
 
@@ -155,11 +157,11 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-more { display: flex; gap: 4px; flex-wrap: wrap; }
 .td-more .tt-btn, .td-cancel { min-height: 26px; padding: 2px 10px; font-size: 12px; }
 .td-toggles { display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid rgba(255, 236, 200, 0.08); padding-top: 7px; }
-.td-toggle { all: unset; cursor: pointer; font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+.td-toggle { all: unset; cursor: pointer; font-size: 12px; color: var(--text-dim); white-space: nowrap; min-height: 24px; display: inline-flex; align-items: center; gap: 4px; }
 .td-toggle:hover { color: var(--text); }
-.td-toggle::before { content: "○ "; }
+.td-toggle::before { content: "○"; }
 .td-toggle.on { color: var(--text); }
-.td-toggle.on::before { content: "● "; color: var(--frame-hi); }
+.td-toggle.on::before { content: "●"; color: var(--frame-hi); }
 .td-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 
 /* The stack as a chain (shared with the manual stack panel; styles in game.css) */

@@ -51,7 +51,7 @@ export function PlayerPanel({ player, me, compact }: { player: string; me: strin
             {monarch && <span className="marker" title="The Monarch">♚</span>}
             {initiative && <span className="marker" title="Has the initiative">⚑</span>}
             {p.city_blessing && <span className="marker" title="City's blessing">✦</span>}
-            <button className="icon-btn small" onClick={(e) => openMenu(e, playerMenu(p), p.name)} aria-label="Player menu">⋯</button>
+            <button className="icon-btn small pp-menu" onClick={(e) => openMenu(e, playerMenu(p), p.name)} aria-label="Player menu">⋯</button>
           </div>
           <div className="life-line">
             <button

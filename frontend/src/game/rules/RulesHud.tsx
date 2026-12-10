@@ -11,7 +11,7 @@ import { NudgeButton } from "../Signals";
 import { perspective, playerName, useGame } from "../../state/gameStore";
 import { isVisible, PHASE_LABEL, PHASES, SPECTATOR, type PhaseName, type DecisionOptionView, type DecisionView, type GameView } from "../../types/game";
 import { autocomplete, imageUrl } from "../../services/cards";
-import { isLand, choose, chooseName, delveCard, next, passOrResolve, passPriority, payWith, RESPONSE_CYCLE, send, setPrefs, submitCounts, tapForMana, useCountPrompt, useXPrompt, submitNumericPrompt } from "./intents";
+import { isLand, choose, chooseName, delveCard, passOrResolve, passPriority, payWith, RESPONSE_CYCLE, send, setPrefs, submitCounts, tapForMana, useCountPrompt, useXPrompt, submitNumericPrompt } from "./intents";
 import { GameCardFace } from "../GameCardFace";
 import { ChainRow, chainEntries, useChainRows } from "../StackChain";
 import { ManaText } from "../../cards/ManaText";
@@ -92,8 +92,11 @@ export function AutomationHud() {
       )}
       {rules && prefs && seated && (
         <>
-          <button className="auto-pill" data-testid="resp-mode" title="When the engine stops to let you respond (click to change)"
-            onClick={() => void setPrefs({ response: next(RESPONSE_CYCLE, prefs.response) })}>
+          <button className="auto-pill" data-testid="resp-mode" title="When the engine stops to let you respond"
+            aria-haspopup="menu"
+            onClick={(e) => openMenu({ below: e.currentTarget, detail: e.detail }, RESPONSE_CYCLE.map((m) => ({
+              label: `${m === prefs.response ? "✓ " : ""}${cap(m)}`, onClick: () => void setPrefs({ response: m }),
+            })), "Stop for responses")}>
             Stop for responses: {cap(prefs.response)}
           </button>
         </>
@@ -163,7 +166,7 @@ export function AutomationSettings({ onClose }: { onClose: () => void }) {
       )}
       {rules && prefs && seated && (
         <>
-          <span className="frame-title">Responses</span>
+          <span className="frame-title">Stop for responses</span>
           <div className="segmented">
             {RESPONSE_CYCLE.map((m) => (
               <button key={m} className={prefs.response === m ? "on" : ""} onClick={() => void setPrefs({ response: m })}>{m[0]!.toUpperCase() + m.slice(1)}</button>
@@ -177,18 +180,18 @@ export function AutomationSettings({ onClose }: { onClose: () => void }) {
             {STOP_STEPS.map((st) => <span key={st} className="stop-step">{PHASE_LABEL[st]}</span>)}
             <span className="stop-row">My turn</span>
             {STOP_STEPS.map((st) => (
-              <button key={st} className={`stop-cell ${prefs.stops_my_turn.includes(st) ? "on" : ""}`} aria-label={`Stop in my ${PHASE_LABEL[st]}`}
+              <button key={st} className={`stop-cell ${prefs.stops_my_turn.includes(st) ? "on" : ""}`} aria-pressed={prefs.stops_my_turn.includes(st)} aria-label={`Stop in my ${PHASE_LABEL[st]}`}
                 onClick={() => toggleStop("stops_my_turn", st)} />
             ))}
             <span className="stop-row">Others</span>
             {STOP_STEPS.map((st) => (
-              <button key={st} className={`stop-cell ${prefs.stops_their_turn.includes(st) ? "on" : ""}`} aria-label={`Stop in opponents' ${PHASE_LABEL[st]}`}
+              <button key={st} className={`stop-cell ${prefs.stops_their_turn.includes(st) ? "on" : ""}`} aria-pressed={prefs.stops_their_turn.includes(st)} aria-label={`Stop in opponents' ${PHASE_LABEL[st]}`}
                 onClick={() => toggleStop("stops_their_turn", st)} />
             ))}
           </div>
           <div className="auto-switches">
-            <Switch label="Hold priority after I cast" on={prefs.hold_priority} set={(v) => void setPrefs({ hold_priority: v })} />
-            <Switch label="Full control (never pass for me)" on={prefs.full_control} set={(v) => void setPrefs({ full_control: v })} />
+            <Switch label="Hold priority" title="Keep priority after you cast" on={prefs.hold_priority} set={(v) => void setPrefs({ hold_priority: v })} />
+            <Switch label="Stop at every step" title="Full control: the engine never passes priority for you" on={prefs.full_control} set={(v) => void setPrefs({ full_control: v })} />
             <Switch label="Bluff stops" on={prefs.bluff_stops} set={(v) => void setPrefs({ bluff_stops: v })} />
             <Switch label="Auto-order identical triggers" on={prefs.auto_order_identical_triggers} set={(v) => void setPrefs({ auto_order_identical_triggers: v })} />
             <Switch label="Pick the only legal target" on={prefs.auto_target ?? true} set={(v) => void setPrefs({ auto_target: v })} />
@@ -218,9 +221,9 @@ export function AutomationSettings({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Switch({ label, on, set }: { label: string; on: boolean; set: (v: boolean) => void }) {
+function Switch({ label, title, on, set }: { label: string; title?: string; on: boolean; set: (v: boolean) => void }) {
   return (
-    <label className="switch-row">
+    <label className="switch-row" title={title}>
       <span>{label}</span>
       <span className="switch"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span /></span>
     </label>
@@ -363,7 +366,7 @@ export function TurnDial() {
                 title={folded ? "Unfold the turn dial" : "Fold the turn dial (it covers less of the table)"}
                 aria-label={folded ? "Unfold the turn dial" : "Fold the turn dial"}
                 onClick={() => { usePrefs.getState().set({ turnDial: folded ? "full" : "folded" }); window.dispatchEvent(new Event("fyodor:dial-fold")); }}>
-                <Icon name={folded ? "plus" : "down"} size={14} />
+                <Icon name={folded ? "plus" : "minus"} size={14} />
               </button>
             </header>
             <button className="td-phase" data-testid="current-phase" title="Jump to a step" disabled={auto || watching || out}

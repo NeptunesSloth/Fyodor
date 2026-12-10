@@ -23,6 +23,7 @@ const PATHS = {
   gem: "M12 3l7 9-7 9-7-9zM5 12h14",
   close: "M6 6l12 12M18 6L6 18",
   plus: "M12 5v14M5 12h14",
+  minus: "M5 12h14",
   check: "M5 12.5l4.5 4.5L19 7.5",
   // chevrons and a grip: arranging seats in the lobby
   left: "M14.5 5.5L8 12l6.5 6.5",

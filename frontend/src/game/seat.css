@@ -139,6 +139,7 @@ body.hud-minimal .seat-add { display: none; }
   box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.75), inset 0 -1px 0 rgba(60, 38, 12, 0.6), 0 -1px 3px rgba(0, 0, 0, 0.45);
   text-shadow: 0 1px 0 rgba(255, 240, 200, 0.45);
 }
+.seat-2d .t3d-flag { font-size: 11px; }
 /* priority: deep blue enamel set in a brass rim, the turn tab's family (blue still says "priority", as everywhere) */
 .t3d-flag.prio {
   color: #eef6fb; background: linear-gradient(180deg, #3b7aa3, #23557a 55%, #173e5c);
@@ -178,7 +179,7 @@ body.hud-minimal .seat-add { display: none; }
 /* life steppers wait until you reach for the plaque (the space stays, so nothing jumps) */
 .seat-steps { display: flex; flex-direction: column; gap: 2px; }
 .seat-steps button {
-  width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; font-size: 14px;
+  width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; font-size: 14px;
   background: var(--hud-surface); color: var(--text-dim); border: 1px solid var(--line); border-radius: 3px;
 }
 .seat-steps button:hover { color: var(--text); border-color: var(--frame); }
