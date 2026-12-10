@@ -64,6 +64,7 @@ import "./lobby.css";
 import { Icon } from "../components/Icon";
 import { BOT_LEVELS, DEFAULT_BOT_LEVEL, botLevelName } from "../game/botSeat";
 import { BotDeckSources } from "./BotDeckSources";
+import { DeckTile } from "./DeckPicker";
 import type { BotLevel } from "../types/game";
 
 export const DECK_PRIVACY_LABEL: Record<LobbySettings["deck_privacy"], string> = {
@@ -657,7 +658,7 @@ function SeatPlinth({ seat, mine, lobby, busy, onChoose, onRun, arranging, own, 
             <span>Seat {number}</span>
             {seat.host && <span>Host</span>}
             {mine && <span className="you">You</span>}
-            {seat.bot && <span className="bot" data-testid={`seat-bot-${seat.id}`}>Bot · {botLevelName(seat.bot)}</span>}
+            {seat.bot && <span className="bot" data-testid={`seat-bot-${seat.id}`}>{lobby.is_host ? "Bot" : `Bot · ${botLevelName(seat.bot)}`}</span>}
             {!seat.connected && !seat.bot && <span className="away">Not connected</span>}
           </span>
         </div>
@@ -691,15 +692,6 @@ function SeatPlinth({ seat, mine, lobby, busy, onChoose, onRun, arranging, own, 
         )}
       </header>
 
-      {seat.bot && lobby.is_host && ( // -- LAN bots -- how well it plays (the host's)
-        <span className="lobby-bot-levels" role="radiogroup" aria-label={`${seat.name}: level`}>
-          {BOT_LEVELS.map((l) => (
-            <button key={l.id} className={seat.bot === l.id ? "on" : ""} aria-pressed={seat.bot === l.id} title={l.hint} disabled={busy}
-              data-testid={`seat-bot-level-${seat.id}-${l.id}`}
-              onClick={() => seat.bot !== l.id && void onRun(() => addLobbyBot(gameId, { seat: seat.id, level: l.id }))}>{l.label}</button>
-          ))}
-        </span>
-      )}
       <div className={`pl-art ${deck ? "" : "empty"}`}>
         {cmdId ? <CommanderArt id={cmdId} /> : deck ? <CommanderArt back /> : (
           <span className={`pl-slot ${mine ? "pl-slot-mine" : ""}`}>
@@ -780,6 +772,15 @@ function SeatPlinth({ seat, mine, lobby, busy, onChoose, onRun, arranging, own, 
             <button className={`tt-btn ${deck ? "" : "brass"}`} disabled={busy} onClick={onBotDeck} data-testid={`bot-deck-${seat.id}`}>
               <Icon name="cards" size={14} />{deck ? "Change bot deck" : "Choose bot deck"}
             </button>
+          )}
+          {hostsBot && ( // -- LAN bots -- how well it plays (the host's), with the seat's buttons so its art lines up
+            <span className="nx-segs lobby-bot-levels" role="radiogroup" aria-label={`${seat.name}: level`}>
+              {BOT_LEVELS.map((l) => (
+                <button key={l.id} className={seat.bot === l.id ? "on" : ""} aria-pressed={seat.bot === l.id} title={l.hint} disabled={busy}
+                  data-testid={`seat-bot-level-${seat.id}-${l.id}`}
+                  onClick={() => seat.bot !== l.id && void onRun(() => addLobbyBot(gameId, { seat: seat.id, level: l.id }))}>{l.label}</button>
+              ))}
+            </span>
           )}
           {mine && deck && (
             <>
@@ -893,7 +894,7 @@ function AddBotDialog({ lobby, seat, bot, onClose, onDone }: {
       {/* how well it plays, named and explained here (the hint was only a tooltip) */}
       <div className="lobby-bot-level-row">
         <span className="bds-head" id="add-bot-level">Plays</span>
-        <div className="lobby-bot-levels" role="radiogroup" aria-labelledby="add-bot-level">
+        <div className="nx-segs lobby-bot-levels" role="radiogroup" aria-labelledby="add-bot-level">
           {BOT_LEVELS.map((l) => (
             <button key={l.id} className={level === l.id ? "on" : ""} aria-pressed={level === l.id} title={l.hint} onClick={() => setLevel(l.id)}
               data-testid={`add-bot-level-${l.id}`}>{l.label}</button>
@@ -903,17 +904,11 @@ function AddBotDialog({ lobby, seat, bot, onClose, onDone }: {
       <p className="hint lobby-bot-level-hint">{BOT_LEVELS.find((l) => l.id === level)?.hint}.</p>
       <BotDeckSources value={null} hasLibrary={!!decks?.length} busy={busy} onPick={(id) => void add(id)} />
       <p className="bds-head lobby-bot-mine">Or one of your decks</p>
-      <div className="deck-pick-list" data-testid="add-bot-decks">
-        {decks === null && <p className="hint">Loading the decks…</p>}
-        {decks?.length === 0 && <p className="hint">No decks in this computer's library: import one on the Decks page (on the host computer), or choose one above.</p>}
-        {decks?.map((d) => (
-          <button key={d.id} className="deck-pick" disabled={busy} onClick={() => void add(d.id)}>
-            <b>{d.name}</b>
-            <span className="hint">{d.commanders.join(" & ") || d.format}</span>
-            <ColorPips colors={d.color_identity} />
-          </button>
-        ))}
-      </div>
+      {decks === null && <p className="hint">Loading the decks…</p>}
+      {decks?.length === 0 && <p className="hint">No decks in this computer's library: import one on the Decks page (on the host computer), or choose one above.</p>}
+      <ul className="dp-grid lobby-deck-tiles" data-testid="add-bot-decks">
+        {decks?.map((d) => <DeckTile key={d.id} deck={d} disabled={busy} onPick={() => void add(d.id)} />)}
+      </ul>
     </Modal>
   );
 }
@@ -1095,16 +1090,12 @@ function ChooseDeck({ gameId, brought, onClose, onDone }: {
           </div>
         )}
         {source === "table" && hostDecks && (
-          <div className="deck-pick-list">
+          <>
             {hostDecks.length === 0 && <p className="hint">No decks in this computer's library.</p>}
-            {hostDecks.map((d) => (
-              <button key={d.id} className="deck-pick" disabled={busy} onClick={() => void submit({ deck_id: d.id }, false)}>
-                <b>{d.name}</b>
-                <span className="hint">{d.commanders.join(" & ") || d.format}</span>
-                <ColorPips colors={d.color_identity} />
-              </button>
-            ))}
-          </div>
+            <ul className="dp-grid lobby-deck-tiles">
+              {hostDecks.map((d) => <DeckTile key={d.id} deck={d} disabled={busy} onPick={() => void submit({ deck_id: d.id }, false)} />)}
+            </ul>
+          </>
         )}
         {source === "mine" && (
           <div className="deck-pick-list">
@@ -1125,7 +1116,8 @@ function ChooseDeck({ gameId, brought, onClose, onDone }: {
               <div key={d.id} className="deck-pick-row">
                 <button className="deck-pick" disabled={busy} onClick={() => void submit(d.body, true)}>
                   <b>{d.name}</b>
-                  <span className="hint">{d.commanders.join(" & ") || (d.body.archidekt ? "Archidekt" : "Deck list")}</span>
+                  {d.commanders.join(" & ").toLowerCase() !== d.name.trim().toLowerCase()
+                    && <span className="hint">{d.commanders.join(" & ") || (d.body.archidekt ? "Archidekt" : "Deck list")}</span>}
                 </button>
                 <button className="tt-icon" title="Forget this deck" aria-label={`Forget ${d.name}`} onClick={() => { forgetMyDeck(d.id); void savedChanged(); }}>✕</button>
               </div>
