@@ -90,3 +90,28 @@ test("a new empty deck starts in the card search", async ({ page }) => {
   await expect(page.locator(".de-play")).toBeDisabled();
   await expect(page.locator(".de-cmdr")).toContainText("add cards, then crown one");
 });
+
+test("on a laptop the head is short; at full HD it is not", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await openDeck(page, KARADOR);
+  const head = page.locator(".de-head");
+  expect((await head.boundingBox())!.height).toBeLessThanOrEqual(125);
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await expect.poll(async () => (await head.boundingBox())!.height).toBeGreaterThanOrEqual(160);
+});
+
+test("a row's warning mark is a square mark of readable size", async ({ page }) => {
+  await openDeck(page, KARADOR);
+  const mark = row(page, "Lightning Bolt").locator(".de-cardcheck");
+  await expect(mark).toHaveCSS("border-radius", "3px");
+  expect(parseFloat(await mark.evaluate((e) => getComputedStyle(e).fontSize))).toBeGreaterThanOrEqual(11);
+});
+
+test("a deck without categories spreads its one group across columns", async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  const found = (await (await page.request.get("/api/cards/search?q=t%3Acreature&limit=40")).json()) as { results: { name: string }[] };
+  await openDeck(page, `Deck\n${found.results.map((c) => `1 ${c.name}`).join("\n")}\n`);
+  await page.getByRole("button", { name: "By category" }).click();
+  const xs = await page.locator(".de-sec-main .de-row").evaluateAll((rows) => new Set(rows.map((r) => Math.round(r.getBoundingClientRect().left))).size);
+  expect(xs).toBeGreaterThanOrEqual(2);
+});

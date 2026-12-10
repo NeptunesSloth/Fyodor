@@ -286,6 +286,7 @@ body.perf-low .dk-empty::before { display: none; }
 /* the main deck's type groups flow into columns, as a deck laid out in stacks */
 .de-groups { columns: 3 340px; column-gap: 34px; }
 .de-group { break-inside: avoid; padding-bottom: 14px; }
+.de-groups > .de-group:only-child { break-inside: auto; }
 .de-page .de-group-head {
   display: flex; align-items: center; gap: 8px; margin: 0 0 3px; padding: 4px 4px 4px 2px;
   font: 600 14.5px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--room-bone);
@@ -321,15 +322,15 @@ button.de-name { padding: 0; border: 0; background: none; font: inherit; text-al
 button.de-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .de-row.unresolved .de-name { color: var(--warn); text-decoration: underline wavy #8a6a2a; text-underline-offset: 3px; }
 .de-cats { display: inline-flex; gap: 3px; flex: none; max-width: 40%; overflow: hidden; cursor: pointer; }
-.de-cat { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--text-dim); font-size: 10.5px; white-space: nowrap; }
+.de-cat { padding: 1px 6px; border-radius: 999px; background: rgba(255, 255, 255, 0.06); border: 1px solid var(--line); color: var(--text-dim); font-size: 11px; white-space: nowrap; }
 .de-fallback {
-  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; cursor: help;
-  font: 800 10.5px/1 var(--font-ui); color: #1a1208; background: var(--warn);
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 3px; margin-right: 6px; cursor: help;
+  font: 800 11px/1 var(--font-ui); color: #1a1208; background: var(--warn);
 }
 /* a card's own deck check on its row (the Checks panel's marks, smaller): off-colour, extra copies, banned */
 .de-cardcheck {
-  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 50%; cursor: help;
-  font: 800 10.5px/1 var(--font-ui); color: #1a1208; background: var(--warn);
+  width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 3px; margin-right: 6px; cursor: help;
+  font: 800 11px/1 var(--font-ui); color: #1a1208; background: var(--warn);
 }
 .de-cardcheck.info { background: var(--line-2); color: var(--room-bone); font: italic 700 11px/1 Georgia, serif; }
 .de-cost { --pip: 18px; flex: none; gap: 2px; font-size: 14px; }
@@ -421,7 +422,7 @@ button.de-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .de-printings-note { margin-bottom: 10px; }
 .de-printings-filter { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 13.5px; }
 .de-printings-filter .de-n { margin-left: 4px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
-.de-printings .de-art-tag { margin-top: 1px; font-size: 10.5px; letter-spacing: 0.02em; }
+.de-printings .de-art-tag { margin-top: 1px; letter-spacing: 0.02em; }
 .de-printings .de-art-here .de-art-tag { color: var(--ok); }
 .de-printings .de-art-elsewhere .card-face { opacity: 0.55; filter: saturate(0.6); transition: opacity 0.12s, filter 0.12s; }
 .de-printings .de-art-elsewhere:hover .card-face,
@@ -633,3 +634,9 @@ button.de-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 .dk-friend-name span { font-size: 12.5px; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dk-friend-n { flex: none; font-size: 12.5px; color: var(--text-faint); font-variant-numeric: tabular-nums; }
 .dk-shared { display: inline-flex; align-items: center; gap: 4px; color: var(--accent-2); }
+
+/* a laptop's short screen: a smaller head so the list starts higher (after the width queries, which own narrower layouts) */
+@media (max-height: 820px) and (min-width: 1100px) {
+  .de-head { grid-template-columns: 130px minmax(0, 1fr) auto; padding-block: 8px; }
+  .de-preview { max-width: 240px; }
+}
