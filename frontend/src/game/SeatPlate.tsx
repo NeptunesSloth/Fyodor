@@ -280,11 +280,8 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
           <TurnClockChip player={player} />
           {counters && <span className="seat-side">{trackers}</span>}
         </div>
-        {open && (
-          <div className={`t3d-seat-panel frame ${drop === "down" ? "down" : ""}`}>
-            <PlayerPanel player={player} me={me} />
-          </div>
-        )}
+        {/* (portalled out of the scaled anchor: the panel opens at full size) */}
+        {open && <FloatingPanel anchor={plate} panel={panel} drop="auto" color={p.color}><PlayerPanel player={player} me={me} /></FloatingPanel>}
       </div>
     );
   }
@@ -308,40 +305,51 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
         <button aria-label={`${p.name}: gain 1 life`} title="Gain 1 life" data-testid={`life-plus-${player}`} disabled={out} onClick={() => void changeLife(player, 1)}>+</button>
         <button aria-label={`${p.name}: lose 1 life`} title="Lose 1 life" data-testid={`life-minus-${player}`} disabled={out} onClick={() => void changeLife(player, -1)}>−</button>
       </span>}
-      {open && !flat && (
-        <div className={`t3d-seat-panel frame ${drop === "down" ? "down" : ""}`}>
-          <PlayerPanel player={player} me={me} />
-        </div>
-      )}
       {open && flat && <FloatingPanel anchor={plate} panel={panel} drop={drop} color={p.color}><PlayerPanel player={player} me={me} /></FloatingPanel>}
     </div>
   );
 }
 
 /**
- * The 2D table's player panel: drawn over the whole page next to its plaque. The plaque sits in a strip or rail that
- * clips (overflow) and a drop-shadow filter (which also traps position: fixed), so a panel inside it was cut off.
+ * A seat's player panel, drawn over the whole page next to its plaque. The 2D plaque sits in a strip or rail that clips
+ * (overflow) and a drop-shadow filter (which also traps position: fixed); the 3D chip sits in an anchor scaled to the
+ * table. "auto" opens upward when the panel fits above the plaque, else downward (measured hidden first).
  */
-function FloatingPanel({ anchor, panel, drop, color, children }: { anchor: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; drop: "up" | "down"; color: string; children: React.ReactNode }) {
-  const [box, setBox] = useState<{ left: number; top?: number; bottom?: number } | null>(null);
+function FloatingPanel({ anchor, panel, drop, color, children }: { anchor: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; drop: "up" | "down" | "auto"; color: string; children: React.ReactNode }) {
+  const [box, setBox] = useState<{ left: number; top?: number; bottom?: number; down: boolean } | null>(null);
   useLayoutEffect(() => {
     const place = () => {
       const r = anchor.current?.getBoundingClientRect();
       if (!r) return;
       const left = Math.max(8, Math.min(r.left, window.innerWidth - 268));
-      setBox(drop === "down" ? { left, top: r.bottom + 8 } : { left, bottom: window.innerHeight - r.top + 8 });
+      let down = drop === "down";
+      if (drop === "auto") {
+        // upward if it fits and keeps off the other seats' chips, else downward if that does, else whichever fits
+        const h = panel.current?.offsetHeight ?? 0, w = panel.current?.offsetWidth ?? 260;
+        const fits = (top: number) => top >= 52 && top + h <= window.innerHeight - 8;
+        const clear = (top: number) => ![...document.querySelectorAll(".t3d-chip")].some((c) => {
+          const o = c.getBoundingClientRect();
+          return c !== anchor.current && o.left < left + w && left < o.right && o.top < top + h && top < o.bottom;
+        });
+        const up = r.top - 8 - h, dn = r.bottom + 8;
+        down = !(fits(up) && clear(up)) && ((fits(dn) && clear(dn)) || !fits(up));
+      }
+      setBox(down ? { left, top: r.bottom + 8, down } : { left, bottom: window.innerHeight - r.top + 8, down });
     };
     place();
+    const sized = new ResizeObserver(place); // (its content can grow after it opens: measured again)
+    if (panel.current) sized.observe(panel.current);
     window.addEventListener("resize", place);
     window.addEventListener("scroll", place, true);
     return () => {
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", place, true);
+      sized.disconnect();
     };
-  }, [anchor, drop]);
-  if (!box) return null;
+  }, [anchor, panel, drop]);
+  const { down, ...at } = box ?? { down: false, left: 0, top: 0 };
   return createPortal(
-    <div ref={panel} className={`t3d-seat-panel frame floating ${drop === "down" ? "down" : ""}`} style={{ ...box, ["--player-color" as string]: color }} data-testid="seat-panel">{children}</div>,
+    <div ref={panel} className={`t3d-seat-panel frame floating ${down ? "down" : ""}`} style={{ ...at, ...(box ? {} : { visibility: "hidden" }), ["--player-color" as string]: color }} data-testid="seat-panel">{children}</div>,
     document.body,
   );
 }

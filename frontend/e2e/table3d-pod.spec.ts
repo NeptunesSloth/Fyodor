@@ -306,3 +306,30 @@ for (const [vw, vh] of [[1920, 1080], [1366, 768]] as const) {
     for (const pr of await page.evaluate(() => window.__fyodor3d!.pairs!())) expect(pr).toMatchObject({ overMat: false, overButton: false });
   });
 }
+
+for (const [n, vw, vh] of [[4, 1920, 1080], [4, 1366, 768], [2, 1366, 768]] as const) {
+  test(`${n} players at ${vw}x${vh}: a seat's player panel opens at full size, inside the window`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: vw, height: vh });
+    await podTable(page, n, 2);
+    for (const seat of n === 4 ? ["p1", "p3"] : ["p1", "p2"]) {
+      await page.getByTestId(`seat-${seat}`).click();
+      const panel = page.getByTestId("seat-panel");
+      await expect(panel).toBeVisible();
+      const m = await panel.evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        const ratio = r.width / (el as HTMLElement).offsetWidth;
+        return { ratio, name: parseFloat(getComputedStyle(el.querySelector(".pp-name")!).fontSize) * ratio, top: r.top, bottom: r.bottom, left: r.left, right: r.right };
+      });
+      expect(m.ratio, seat).toBeGreaterThanOrEqual(0.99);
+      expect(m.ratio, seat).toBeLessThanOrEqual(1.01);
+      expect(m.name, seat).toBeGreaterThanOrEqual(14);
+      expect(m.top, seat).toBeGreaterThanOrEqual(52);
+      expect(m.bottom, seat).toBeLessThanOrEqual(vh - 8);
+      expect(m.left, seat).toBeGreaterThanOrEqual(8);
+      expect(m.right, seat).toBeLessThanOrEqual(vw - 8);
+      await page.keyboard.press("Escape");
+      await expect(panel).toHaveCount(0);
+    }
+  });
+}
