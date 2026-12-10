@@ -409,6 +409,7 @@ img.mana.mana-sym {
 .tt-btn.on { background: linear-gradient(180deg, var(--steel-hi), var(--steel-lo)); border-color: var(--frame-hi); color: var(--accent-2); }
 .tt-btn.ghost { background: transparent; box-shadow: none; border-color: transparent; color: var(--room-bone-dim); }
 .tt-btn.ghost:hover:not(:disabled) { background: rgba(255, 255, 255, 0.04); border-color: var(--room-edge); }
+.tt-btn.ghost:disabled { color: var(--text-faint); } /* (ghost sets its own ink, so it fades here too) */
 .tt-icon {
   width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
   background: transparent; border: 1px solid transparent; border-radius: var(--room-radius);

@@ -169,10 +169,11 @@ test("Deck editor: Import text and Export wait for unsaved edits to be saved", a
   await expect(imp).toBeDisabled();
   await expect(exp).toBeDisabled();
   await expect(imp).toHaveAttribute("title", "Save the deck first");
-  expect(await exp.evaluate((b) => getComputedStyle(b).opacity)).toBe("0.4"); // visibly dimmed, like Play beside it
+  const dimInk = await exp.evaluate((b) => getComputedStyle(b).color); // disabled buttons keep their plate and fade their text
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await expect(imp).toBeEnabled();
   await expect(exp).toBeEnabled();
+  expect(await exp.evaluate((b) => getComputedStyle(b).color)).not.toBe(dimInk);
 });
 
 test("Settings: UI scale is a select that zooms the page once", async ({ page }) => {
