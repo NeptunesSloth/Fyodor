@@ -244,11 +244,11 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
           <button className="tt-btn ghost" onClick={() => setStatsOpen(true)} data-testid="deck-stats-open">Stats</button>
           <button className="tt-btn ghost" onClick={() => setImportOpen(true)} disabled={dirty} title={dirty ? "Save the deck first" : undefined}>Import text</button>
           <button className="tt-btn ghost" onClick={() => exportDeck(id, exportFormat).then(setExportText, toastError)} disabled={dirty} title={dirty ? "Save the deck first" : "Archidekt-compatible text"}>Export</button>
-          <button className={`tt-btn de-play ${dirty || !total ? "" : "brass"}`} onClick={() => navigate(`/play?deck=${id}`)} disabled={dirty || !total}
+          <button className={`tt-btn lead de-play ${dirty || !total ? "" : "brass"}`} onClick={() => navigate(`/play?deck=${id}`)} disabled={dirty || !total}
             title={dirty ? "Save the deck to play it" : total ? undefined : "Add cards first"}>
             <Icon name="swords" size={15} />Play
           </button>
-          <button className={`tt-btn de-save ${dirty ? "brass" : ""}`} onClick={save} disabled={!dirty || saving}>
+          <button className={`tt-btn lead de-save ${dirty ? "brass" : ""}`} onClick={save} disabled={!dirty || saving}>
             {!dirty && !saving && <Icon name="check" size={15} />}
             {saving ? "Saving…" : dirty ? "Save" : "Saved"}
           </button>

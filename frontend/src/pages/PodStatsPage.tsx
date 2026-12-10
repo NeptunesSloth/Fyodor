@@ -114,7 +114,7 @@ export function PodStatsPage() {
           <span className="ps-empty-seats" aria-hidden><i /><i /><i /><i /></span>
           <h2 id="ps-empty-title">No games recorded yet</h2>
           <p>At the end of a game the host chooses <b>End game</b> and records who won. Each game then shows up here: who played which commander, who won, who went out when, and the final board.</p>
-          {host && <a className="tt-btn brass ps-empty-go" href="#/play">Start a game</a>}
+          {host && <a className="tt-btn brass lead ps-empty-go" href="#/play">Start a game</a>}
         </section>
       ) : (
         <>

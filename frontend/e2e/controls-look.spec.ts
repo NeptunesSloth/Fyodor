@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { saveDecks } from "./helpers";
+import { hostLobby, saveDecks } from "./helpers";
 
 /**
  * One look for the shared controls on every page: the lead button, the plain button, the selected segment, the select with its
@@ -98,4 +98,63 @@ test("deck editor: the section select is themed and the card suggestions are opa
   await expect(list).toBeVisible();
   const bg = await list.evaluate((e) => getComputedStyle(e).backgroundColor);
   expect(bg).toMatch(/^rgb\(/); // rgba(...) would let the deck show through
+});
+
+/** The computed look that decides "the same button": face, size, height; and the selected look of a segment. */
+const lookOf = (page: Page, sel: string) => page.locator(sel).first().evaluate((e) => {
+  const s = getComputedStyle(e);
+  return { font: s.fontFamily, size: s.fontSize, height: e.getBoundingClientRect().height, image: s.backgroundImage, color: s.color };
+});
+const expectLead = async (page: Page, sel: string) => {
+  await expect(page.locator(sel).first()).toBeVisible();
+  const l = await lookOf(page, sel);
+  expect(l.font, sel).toContain("Cinzel");
+  expect(l.size, sel).toBe("15px");
+  expect(l.height, sel).toBe(38);
+};
+
+test("page skins: one lead button, one empty-state title, one selected look on every page", async ({ page }) => {
+  // the empty shelves, whatever other specs left on this server
+  await page.route("**/api/decks", (r) => r.request().method() === "GET" ? r.fulfill({ json: [] }) : r.continue());
+  await page.route("**/api/pod/players", (r) => r.fulfill({ json: [] }));
+  await page.route("**/api/pod/results**", (r) => r.fulfill({ json: [] }));
+  await page.goto("/#/decks");
+  await expectLead(page, ".dk-empty-text .tt-btn.brass");
+  const decksTitle = (await lookOf(page, ".dk-empty-text h2")).size;
+  await page.goto("/#/stats");
+  await expectLead(page, ".ps-empty-go");
+  expect((await lookOf(page, ".ps-empty h2")).size).toBe(decksTitle);
+  await page.unrouteAll();
+
+  const [deck] = await saveDecks(page);
+  await page.goto("/#/decks");
+  await expectLead(page, ".dk-import");
+  await page.goto(`/#/decks/${deck!.id}`);
+  await expectLead(page, ".de-play");
+
+  await page.goto("/#/settings");
+  const backup = page.getByRole("button", { name: "Back up Fyodor now" });
+  await expect(backup).toBeVisible();
+  expect(await backup.evaluate((e) => getComputedStyle(e).fontFamily)).not.toContain("Cinzel"); // the page's lead is not a backup
+
+  // the selected segment is the .tt-btn.on steel on Cards, Play and the lobby
+  const [on] = await probe(page, `<button class="tt-btn on">On</button>`);
+  const sameAsOn = async (sel: string) => {
+    await expect(page.locator(sel).first()).toBeVisible();
+    const l = await lookOf(page, sel);
+    expect(l.image, sel).toBe(on!.image);
+    expect(l.color, sel).toBe(on!.color);
+  };
+  await page.goto("/#/cards");
+  await sameAsOn(".cb-seg button.on");
+  await page.goto("/#/play");
+  await sameAsOn(".pg-segs label.on");
+  await hostLobby(page, { name: "Look" });
+  await sameAsOn(".nx-segs button.on");
+
+  // Table settings sit on the same steel as every dialog: no walnut rim
+  await page.getByRole("button", { name: "Table settings" }).click();
+  const modal = page.locator(".modal:has(.lobby-settings)");
+  await expect(modal).toBeVisible();
+  expect(await modal.evaluate((e) => getComputedStyle(e).boxShadow)).not.toContain("0px 0px 0px 6px");
 });

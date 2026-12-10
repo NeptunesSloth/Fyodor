@@ -29,7 +29,7 @@
 .card-browser .cb-seg button { min-width: 82px; padding: 0 16px; background: rgba(0, 0, 0, 0.35); color: var(--text-dim); font-size: 14px; letter-spacing: 0.02em; }
 .card-browser .cb-seg button + button { border-left: 1px solid var(--line-2); }
 .card-browser .cb-seg button:hover { color: var(--room-bone); }
-.card-browser .cb-seg button.on { background: var(--accent-grad); color: var(--accent-ink); font-weight: 650; }
+.card-browser .cb-seg button.on { background: linear-gradient(180deg, var(--steel-hi), var(--steel-lo)); box-shadow: inset 0 0 0 1px var(--frame-hi); color: var(--accent-2); font-weight: 600; } /* = .tt-btn.on */
 
 .card-browser .cb-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 18px; font-size: 13px; color: var(--text-dim); }
 .cb-eg {

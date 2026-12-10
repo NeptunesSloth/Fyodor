@@ -283,8 +283,10 @@ export function SettingsPanel({ at }: { at?: string | undefined } = {}) {
                 <div className="st-player-main">
                   <label className="st-name">
                     <span>Display name</span>
-                    <input value={profile.name} maxLength={40} data-testid="profile-name" onChange={(e) => p.updateProfile(profile.id, { name: e.target.value })} />
+                    <input value={profile.name} maxLength={40} data-testid="profile-name" aria-describedby="st-name-hint"
+                      onChange={(e) => p.updateProfile(profile.id, { name: e.target.value })} />
                   </label>
+                  <p className="st-name-hint" id="st-name-hint">Saved in this browser only</p>
                   {stats && (
                     <p className="st-record">
                       <span>Pod record as {stats.name}</span>

@@ -54,6 +54,9 @@ test("snapshot → change → restore; history view; saved views; profile settin
 
   // profile settings persist in this browser
   await alice.goto("/#/settings");
+  // the name reads as a field at rest (an underline, not a heading) and says where it is kept
+  expect(await alice.getByTestId("profile-name").evaluate((e) => getComputedStyle(e).borderBottomColor)).not.toBe("rgba(0, 0, 0, 0)");
+  await expect(alice.getByText("Saved in this browser only")).toBeVisible();
   await alice.getByTestId("profile-name").fill("Jonathan");
   await alice.getByTestId("graphics").selectOption("low");
   await alice.reload();

@@ -216,7 +216,7 @@ body.perf-low .ps-empty::before { display: none; }
 }
 .ps-empty h2 { font: 600 24px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
 .ps-empty p { max-width: 58ch; font-size: 14px; line-height: 1.55; color: var(--room-bone); }
-.ps-empty-go { margin-top: 6px; min-height: 40px; padding: 0 22px; font-family: var(--font-display); font-size: 15px; letter-spacing: 0.03em; }
+.ps-empty-go { margin-top: 6px; }
 
 /* ---------------------------------------------------------------- the score sheet's result form (End game, Edit result) */
 .result-form { display: flex; flex-direction: column; gap: 10px; }

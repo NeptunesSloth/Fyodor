@@ -67,7 +67,7 @@
 .dk-head-acts { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
 .dk-head-acts .tt-btn { height: 36px; padding: 0 14px; font-size: 13.5px; }
 .dk-head-acts .tt-btn .icon { color: color-mix(in srgb, var(--frame-hi) 75%, var(--room-bone-dim)); }
-.dk-head-acts .dk-import { margin-left: 8px; padding: 0 18px; font: 600 15px/1 var(--font-display); letter-spacing: 0.03em; }
+.dk-head-acts .dk-import { margin-left: 8px; }
 .dk-head-acts .dk-import.brass .icon { color: var(--accent-ink); }
 .dk-none { margin: 30px 0; font-size: 14px; color: var(--text-dim); }
 
@@ -198,9 +198,9 @@ body.perf-low .dk-empty::before { display: none; }
 }
 .dk-empty-card .card-face { box-shadow: 4px 9px 14px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(0, 0, 0, 0.5); }
 .dk-empty-text { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
-.dk-empty-text h2 { margin: 0; font: 600 26px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
+.dk-empty-text h2 { margin: 0; font: 600 24px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
 .dk-empty-text p { margin: 0; max-width: 56ch; font-size: 14.5px; line-height: 1.55; color: var(--room-bone); }
-.dk-empty-text .tt-btn.brass { height: 46px; padding: 0 22px; margin-top: 4px; font: 700 16px/1 var(--font-display); letter-spacing: 0.03em; }
+.dk-empty-text .tt-btn.brass { margin-top: 4px; }
 .dk-empty-text .dk-empty-more { font-size: 13px; color: color-mix(in srgb, var(--room-bone) 78%, var(--felt-2)); }
 .dk-empty-text b { font-weight: 600; color: var(--room-bone); }
 
@@ -248,7 +248,7 @@ body.perf-low .dk-empty::before { display: none; }
 .de-check.info .de-check-mark { background: var(--line-2); color: var(--room-bone); }
 .de-acts { grid-area: acts; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; }
 .de-acts .tt-btn { height: 38px; padding: 0 15px; font-size: 13.5px; }
-.de-acts .de-play, .de-acts .de-save { min-width: 108px; font: 600 15px/1 var(--font-display); letter-spacing: 0.03em; }
+.de-acts .de-play, .de-acts .de-save { min-width: 108px; }
 .de-acts .de-play:not(.brass) .icon { color: var(--frame-hi); }
 .de-acts .de-save:disabled:not(.brass) { opacity: 1; background: transparent; box-shadow: none; border-color: transparent; color: var(--text-dim); cursor: default; }
 .de-acts .de-save .icon { color: var(--ok); }

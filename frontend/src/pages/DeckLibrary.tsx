@@ -175,7 +175,7 @@ export function DeckLibrary() {
           <button className="tt-btn ghost" onClick={() => setBulkImporting(true)}><Icon name="cards" size={15} />Import multiple decks</button>
           <button className="tt-btn ghost" data-testid="open-precons" onClick={() => setPrecons(true)}><Icon name="folder" size={15} />Add precons</button>
           {/* with no decks yet the empty shelf carries this button */}
-          {!empty && <button className="tt-btn brass dk-import" onClick={() => setImporting(true)}><Icon name="download" size={16} />Import a deck</button>}
+          {!empty && <button className="tt-btn brass lead dk-import" onClick={() => setImporting(true)}><Icon name="download" size={16} />Import a deck</button>}
         </div>
       </header>
 
@@ -315,7 +315,7 @@ function EmptyShelf({ onImport }: { onImport: () => void }) {
       <div className="dk-empty-text">
         <h2 id="dk-empty-title">No decks on the shelf yet</h2>
         <p>Paste an Archidekt link or a list from Moxfield, MTGGoldfish, Arena or plain text. The deck is kept on this computer, so the pod can play it without the Internet.</p>
-        <button className="tt-btn brass" onClick={onImport}><Icon name="download" size={16} />Import your first deck</button>
+        <button className="tt-btn brass lead" onClick={onImport}><Icon name="download" size={16} />Import your first deck</button>
         <p className="dk-empty-more">Bringing a whole collection? Use <b>Import multiple decks</b> above.</p>
       </div>
     </section>
