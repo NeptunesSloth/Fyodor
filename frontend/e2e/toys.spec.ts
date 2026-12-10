@@ -184,6 +184,14 @@ test("2D table: the dice cannon, the draw bag and the Bag of Extras", async ({ p
   await shot(page, "2d-extras");
   await extras.getByTestId("extras-treasure").click();
   await expect.poll(async () => Object.values((await view()).cards).filter((c) => c.name === "Treasure" && c.zone === "p1:battlefield").length).toBe(1);
+  // Find any token keeps the Bag's count, and opens where tokens are to be found
+  await extras.getByRole("button", { name: "×3" }).click();
+  await extras.getByTestId("extras-find-token").click();
+  const dialog = page.getByRole("dialog", { name: "Create tokens" });
+  await expect(dialog.getByRole("spinbutton")).toHaveValue("3");
+  await expect(dialog.getByRole("button", { name: "Search tokens" })).toHaveClass(/\bon\b/);
+  await expect(dialog.getByPlaceholder(/Treasure, Food/)).toBeFocused();
+  await expect(dialog).toContainText("Click a token to create 3");
 });
 
 test("3D table: the dice cannon rolls in, fires who goes first and a volley, and rolls off", async ({ page }) => {

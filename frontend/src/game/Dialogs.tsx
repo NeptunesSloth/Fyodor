@@ -3,7 +3,7 @@ import { usePrefs } from "../state/prefs";
 import { AppearanceDialog } from "./AppearanceDialog";
 import { DicePanel } from "./DicePanel";
 import { DrawBagPanel } from "./DrawBagPanel";
-import { ExtrasBag } from "./ExtrasBag";
+import { ExtrasBag, takeBagCount } from "./ExtrasBag";
 import { EndGameDialog } from "./EndGameDialog";
 import { HistoryDialog } from "./HistoryDialog";
 import { MacroDialog } from "./MacroDialog";
@@ -79,8 +79,6 @@ function ConcedeDialog({ onClose }: { onClose: () => void }) {
 function TokenDialog({ me, sourceId, onClose }: { me: string; sourceId: string | null; onClose: () => void }) {
   const view = useGame((s) => s.view);
   const cache = useCardCache((s) => s.cards);
-  const [tab, setTab] = useState<"suggested" | "search" | "custom">("suggested");
-  const [count, setCount] = useState(1);
   const [controller, setController] = useState(me);
   const [q, setQ] = useState("");
   const [results, setResults] = useState<CardData[]>([]);
@@ -98,6 +96,9 @@ function TokenDialog({ me, sourceId, onClose }: { me: string; sourceId: string |
     }
     return uniqueTokens([...ids], (id) => cache[id]); // each token once, whichever printings the cards list
   }, [view, cache, me]);
+  const [fromBag] = useState(takeBagCount); // the Bag's count; the Bag already shows the deck's tokens, so its Find opens the search
+  const [tab, setTab] = useState<"suggested" | "search" | "custom">(fromBag != null || !suggested.length ? "search" : "suggested");
+  const [count, setCount] = useState(fromBag ?? 1);
 
   useEffect(() => requestCards(suggested), [suggested]);
   useEffect(() => {
@@ -151,6 +152,7 @@ function TokenDialog({ me, sourceId, onClose }: { me: string; sourceId: string |
         <button className={tab === "search" ? "on" : ""} onClick={() => setTab("search")}>Search tokens</button>
         <button className={tab === "custom" ? "on" : ""} onClick={() => setTab("custom")}>Custom</button>
       </div>
+      {tab !== "custom" && <p className="hint">Click a token to create {count.toLocaleString("en-US")}</p>}
       {tab === "suggested" && (
         <>
           {suggested.length === 0 && <p className="hint">None of your cards list tokens they create. Search instead, or make a custom token.</p>}

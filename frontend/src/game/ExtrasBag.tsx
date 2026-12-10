@@ -114,6 +114,14 @@ function CounterChip({ kind, label, disabled, title, onPull }: { kind: CounterKi
  * has no bag (the server refuses their objects). It stays open to pull several; Esc, its close button or a click
  * elsewhere closes it. Dark and neutral, with the player's seat colour as its one accent.
  */
+// the Bag's ×N, handed to Create tokens when the Bag's Find any token opens it (once: any other way in gets null)
+let bagCount: number | null = null;
+export const takeBagCount = (): number | null => {
+  const n = bagCount;
+  bagCount = null;
+  return n;
+};
+
 export function ExtrasBag({ me, anchor, onClose }: { me: string; anchor: string | null; onClose: () => void }) {
   const view = useGame((s) => s.view);
   const selection = useGame((s) => s.selection);
@@ -185,7 +193,7 @@ export function ExtrasBag({ me, anchor, onClose }: { me: string; anchor: string 
                   count={count} testId={testIds[i]} title={card ? `${card.name} — ${card.type_line ?? ""}${card.oracle_text ? `: ${card.oracle_text}` : ""}` : "Token"}
                   onPull={() => make({ card_id: id })} />;
               })}
-              <button type="button" className="bag-tile bag-find" onClick={() => useGame.getState().openDialog("tokens")} data-testid="extras-find-token"
+              <button type="button" className="bag-tile bag-find" onClick={() => { bagCount = count; useGame.getState().openDialog("tokens"); }} data-testid="extras-find-token"
                 title="Search every token in the card database, or make a custom one">
                 <span className="bag-tile-card bag-find-slot"><SearchGlyph /><span>Find any token</span></span>
               </button>
