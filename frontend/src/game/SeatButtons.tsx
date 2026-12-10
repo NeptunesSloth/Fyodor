@@ -35,7 +35,7 @@ export function SeatButtons() {
   return (
     <div className="seat-buttons" role="toolbar" aria-label="Your seat's buttons" data-testid="seat-buttons">
       {SEAT_ACTIONS.map((b) => (
-        <button key={b.id} className={`seat-btn seat-${b.id}`} title={b.title} aria-label={b.title} data-testid={`seat-btn-${b.id}`}
+        <button key={b.id} className={`seat-btn seat-${b.id}`} data-sym-tip={b.title} aria-label={b.title} data-testid={`seat-btn-${b.id}`}
           onPointerEnter={() => { hovered.current = b.id; }}
           onPointerLeave={() => { if (hovered.current === b.id) hovered.current = null; }}
           onClick={(e) => runSeatAction(b.id, 1, me, { x: e.clientX, y: e.clientY })}
