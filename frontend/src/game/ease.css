@@ -1,10 +1,10 @@
 /* -- player ease -- the turn recap by the dial, the mana readout by the hand and the lands it would tap, the opening hand's check */
 
-/* turn recap: a small steel plaque left of the turn dial (TurnRecap.tsx places it from the dial's box) */
+/* turn recap: a small steel plaque left of the turn dial, or above it on the 3D table (TurnRecap.tsx places it from the dial's box) */
 .turn-recap { position: fixed; z-index: 54; right: 348px; bottom: 180px; width: min(360px, calc(100vw - 32px)); pointer-events: auto;
   animation: tr-in calc(180ms * var(--anim-scale, 1)) var(--ease-out) both; }
 @keyframes tr-in { from { opacity: 0; transform: translateY(6px); } }
-.tr-plaque { --cut: 8px; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; font-size: 12.5px; max-height: 42vh; overflow: auto; }
+.tr-plaque { --cut: 8px; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; font-size: 12.5px; max-height: min(42vh, var(--tr-max, 42vh)); overflow: auto; }
 .tr-head { display: flex; align-items: center; gap: 6px; }
 .tr-fold, .tr-close, .tr-more { border: 0; background: transparent; color: var(--text); font: inherit; cursor: pointer; border-radius: 3px; }
 .tr-fold { flex: 1; min-width: 0; text-align: left; padding: 2px 4px; font: 600 12px var(--font-display, inherit); letter-spacing: 0.04em; color: var(--accent-2, #e0b860);

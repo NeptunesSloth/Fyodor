@@ -63,7 +63,7 @@ export function TopBar() {
       <BoardPressure />
       <AutomationHud />
       <BotSpeed />
-      <TurnRecap />{/* (fixed beside the turn dial: mounted here, where it is always on the game screen) */}
+      <TurnRecap />{/* (fixed by the turn dial, beside it or above it on the 3D table: mounted here, where it is always on the game screen) */}
       {dayNight && (
         // -- day and night -- a sun or a moon and the word, never colour alone; a click cycles day → night → neither
         <button className={`tt-btn ghost daynight ${dayNight}`} data-testid="day-night"
