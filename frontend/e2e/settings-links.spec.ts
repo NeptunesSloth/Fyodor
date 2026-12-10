@@ -12,6 +12,13 @@ test("Settings links to Assets: in place on the page, in a new tab from a table"
   await expect(page.locator(".modal .st-row").getByRole("link", { name: "Assets" })).toHaveAttribute("target", "_blank");
 });
 
+test("Assets' note links to Settings → Profile and lands on that section", async ({ page }) => {
+  await page.goto("/#/assets");
+  await page.locator(".am-note").getByRole("link", { name: "Settings → Profile" }).click();
+  await expect(page).toHaveURL(/#\/settings\/profile$/);
+  await expect(page.locator("#st-profile-title")).toBeInViewport();
+});
+
 test("deleting a profile asks in the app's own dialog, and Cancel keeps it", async ({ page }) => {
   await page.goto("/#/settings");
   await page.getByRole("button", { name: "New profile" }).click();

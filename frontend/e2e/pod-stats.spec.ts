@@ -48,4 +48,12 @@ test("four-player game: end game, record the winner, pod stats, correct the winn
   await row("Alex").click();
   await expect(page.getByTestId("pod-player")).toContainText("Games played: 1");
   await expect(page.getByTestId("pod-player")).toContainText("Won");
+
+  // the page's own spacing wins over its reset; a wrapped line of facts starts without a separator
+  const css = (sel: string, prop: string) => page.locator(sel).first().evaluate((e, p) => getComputedStyle(e).getPropertyValue(p), prop);
+  expect(await css(".ps-line", "margin-top")).toBe("6px");
+  expect(await css(".ps-line", "clip-path")).toBe("inset(0px 0px 0px 11px)");
+  expect(await css(".ps-line > :first-child", "border-left-width")).toBe("1px");
+  await game.locator(".final-board > summary").click();
+  expect(await css(".pod-stats .fb-zones", "margin-top")).toBe("5px");
 });

@@ -14,8 +14,11 @@
 .pod-stats h3:focus:not(:focus-visible) { outline: none; }
 
 /* separated facts in a line, as on the Play page's shelf */
-:is(.ps-sum, .ps-tally, .ps-meta, .ps-line, .ps-deck-rec) { display: flex; flex-wrap: wrap; gap: 2px 0; font-variant-numeric: tabular-nums; }
-:is(.ps-sum, .ps-tally, .ps-meta, .ps-line, .ps-deck-rec) > * + * { padding-left: 10px; margin-left: 10px; border-left: 1px solid var(--line-2); }
+/* (every fact carries its bar; the line's first 11px are clipped, so a wrapped line does not start with one) */
+.pod-stats :is(.ps-sum, .ps-tally, .ps-meta, .ps-line, .ps-deck-rec) {
+  display: flex; flex-wrap: wrap; gap: 2px 0; margin-left: -11px; clip-path: inset(0 0 0 11px); font-variant-numeric: tabular-nums;
+}
+.pod-stats :is(.ps-sum, .ps-tally, .ps-meta, .ps-line, .ps-deck-rec) > * { padding-left: 10px; margin-left: 0; margin-right: 10px; border-left: 1px solid var(--line-2); }
 
 /* ---------------------------------------------------------------- head */
 .ps-head { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px 28px; margin-bottom: 26px; }
@@ -102,7 +105,7 @@ tr.on .ps-who-text b, .ps-who:hover .ps-who-text b { color: var(--accent-2); }
 .ps-sheet-head { display: flex; align-items: center; gap: 12px; }
 .ps-sheet-head h2 { font: 600 24px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
 .ps-close { margin-left: auto; width: 32px; height: 32px; font-size: 14px; }
-.ps-line { margin-top: 6px; font-size: 14px; color: var(--text-dim); }
+.pod-stats .ps-line { margin-top: 6px; font-size: 14px; color: var(--text-dim); }
 .ps-line b { color: var(--room-bone); font-weight: 650; }
 .ps-sheet h3 { margin: 20px 0 10px; font: 600 15px/1.2 var(--font-display); letter-spacing: 0.04em; color: var(--text-dim); }
 .ps-decks { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }

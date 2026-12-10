@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { keepAll, pngBuffer, startLanGame } from "./helpers";
+import { keepAll, newPlayer, pngBuffer, startLanGame } from "./helpers";
 
 test("a player brings custom sleeves and a playmat from their own device; everyone sees them", async ({ browser }) => {
   const { host, guest } = await startLanGame(browser);
@@ -34,4 +34,39 @@ test("a player brings custom sleeves and a playmat from their own device; everyo
 
   await host.context.close();
   await guest.context.close();
+});
+
+test("Assets: the kinds nothing reads say so; the sleeve you chose says so, and deleting it puts the default back", async ({ page }) => {
+  await page.goto("/#/assets");
+  await page.getByRole("button", { name: /^Token art/ }).click();
+  await expect(page.locator(".am-note")).toContainText("Nothing at the table uses these yet");
+
+  await page.getByRole("button", { name: /^Card backs/ }).click();
+  await page.getByTestId("asset-upload").setInputFiles({ name: "Mine sleeves.png", mimeType: "image/png", buffer: pngBuffer(5, 7, [20, 90, 40]) });
+  const tile = page.getByTestId("asset-item").filter({ hasText: "Mine sleeves" });
+  await expect(tile).toContainText("Not in use");
+  const id = (await tile.locator(".am-img").getAttribute("style"))!.match(/assets\/([^/"]+)/)![1]!;
+
+  await page.goto("/#/settings/profile");
+  await page.getByLabel("Preferred sleeves").selectOption({ label: "Mine sleeves" });
+  await page.goto("/#/assets");
+  await page.getByRole("button", { name: /^Card backs/ }).click();
+  await expect(tile).toContainText("Your preferred sleeve");
+  await tile.getByRole("button", { name: "Delete" }).click();
+  await expect(page.getByTestId("confirm-body")).toContainText("It is your preferred sleeve: new tables will use the default.");
+  await page.getByTestId("confirm-yes").click();
+  await expect(tile).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem("fyodor.profiles"))).not.toContain(id);
+  await page.goto("/#/settings/profile");
+  await expect(page.getByLabel("Preferred sleeves")).toHaveValue("");
+});
+
+test("Assets on a guest's browser: told up front that only the host changes them, no dead buttons", async ({ browser }) => {
+  const { context, page } = await newPlayer(browser, true);
+  await page.goto("/#/assets");
+  await expect(page.locator(".am-note")).toContainText("Open Fyodor from its launcher on the host computer");
+  await expect(page.getByRole("button", { name: "Delete" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Add images/ })).toHaveCount(0);
+  await expect(page.getByText("Not in use")).toHaveCount(0);
+  await context.close();
 });
