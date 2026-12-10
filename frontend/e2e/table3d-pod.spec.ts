@@ -7,7 +7,7 @@ import { ALICE_DECK, BOB_DECK, pixels } from "./helpers";
  * the view it is in.
  */
 
-async function podTable(page: Page, n: number, perSeat: number) {
+async function podTable(page: Page, n: number, perSeat: number, automation = "off") {
   await page.addInitScript(() => {
     localStorage.setItem("fyodor.renderer", "3d");
     localStorage.setItem("fyodor.welcomeDone", "1");
@@ -19,7 +19,7 @@ async function podTable(page: Page, n: number, perSeat: number) {
   const decks = (await (await page.request.get("/api/decks")).json()) as { id: string }[];
   const res = await page.request.post("/api/games", {
     data: {
-      name: "Pod", format: "commander", mode: "local", shuffle: false, first_player: 0, auto_untap: true, mulligan_rule: "none", automation: "off",
+      name: "Pod", format: "commander", mode: "local", shuffle: false, first_player: 0, auto_untap: true, mulligan_rule: "none", automation,
       players: ["Alice", "Bob", "Casey", "Jordan"].slice(0, n).map((name, i) => ({ name, deck_id: decks[i % decks.length]!.id })),
     },
   });
@@ -277,3 +277,32 @@ test("4 players: the recap of the others' turns stands above the turn dial, off 
   expect(r.y).toBeGreaterThanOrEqual(52);
   for (const h of (await boxOf(page, ".hand-cards")).filter((b) => b.shown)) expect(meets({ left: r.x, top: r.y, right: r.x + r.width, bottom: r.y + r.height }, h)).toBe(false);
 });
+
+for (const [vw, vh] of [[1920, 1080], [1366, 768]] as const) {
+  test(`4 players at ${vw}x${vh}: the seat chip says Turn and Priority in words, at a readable size`, async ({ page }) => {
+    test.slow();
+    await page.setViewportSize({ width: vw, height: vh });
+    const { act, view } = await podTable(page, 4, 2, "assisted");
+    type Rules = { turn: { active_player: string }; rules?: { priority?: string } };
+    await act({ type: "next_turn" });
+    await act({ type: "pass_priority" }, "p2"); // (Bob passes his untap step: his main phase, his priority)
+    await expect.poll(async () => { const v = (await view("p2")) as unknown as Rules; return `${v.turn.active_player} ${v.rules?.priority}`; }).toBe("p2 p2");
+    const chip = page.locator(".t3d-chip[data-player-id=p2]");
+    await expect(chip.locator(".t3d-flag.turn")).toHaveText("Turn");
+    await expect(chip.locator(".t3d-flag.prio")).toHaveText("Priority");
+    await expect(page.locator(".t3d-chip:not([data-player-id=p2]) .t3d-flag")).toHaveCount(0);
+    for (const sel of [".t3d-flag.turn", ".t3d-flag.prio"]) {
+      const onScreen = await chip.locator(sel).evaluate((n) => parseFloat(getComputedStyle(n).fontSize) * parseFloat(getComputedStyle(n).getPropertyValue("--plate-k") || "1"));
+      expect(onScreen).toBeGreaterThanOrEqual(10.9);
+    }
+    // the tabs sit inside the chip, which keeps one height with or without them
+    const box = await chip.evaluate((n) => {
+      const m = n.querySelector(".t3d-seat-main")!.getBoundingClientRect(), f = n.querySelector(".t3d-seat-flags")!.getBoundingClientRect();
+      return { in: f.top >= m.top - 0.5 && f.bottom <= m.bottom + 0.5 && f.left >= m.left - 0.5 };
+    });
+    expect(box.in).toBe(true);
+    const hs = await page.locator(".t3d-chip .t3d-seat-main").evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().height));
+    expect(Math.max(...hs) - Math.min(...hs)).toBeLessThanOrEqual(1.5);
+    for (const pr of await page.evaluate(() => window.__fyodor3d!.pairs!())) expect(pr).toMatchObject({ overMat: false, overButton: false });
+  });
+}

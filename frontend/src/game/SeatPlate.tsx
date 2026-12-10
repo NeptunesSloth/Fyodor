@@ -268,6 +268,7 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
     return (
       <div ref={plate} className={`t3d-seat t3d-chip ${active ? "active" : ""} ${priority ? "priority" : ""} ${gone ? "seat-gone" : ""}`} style={{ ["--player-color" as string]: p.color }} data-player-id={player}>
         <div className="t3d-seat-main">
+          {flags}
           <button className="seat-who seat-hand-chip" onClick={onToggle} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); openMenu(e, playerMenu(p), p.name); }} data-testid={`seat-${player}`} aria-expanded={open}
             aria-label={`${p.name}${you ? " (you)" : ""}: ${p.hand_count} cards in hand, ${p.life} life${active ? ", their turn" : ""}. Open player panel`}
             title={`${seatName(p)}${you ? " (you)" : ""}${monarch ? " ♚ (the monarch)" : ""}: ${p.hand_count} cards in hand. Click for commander damage and counters`}>
@@ -276,7 +277,6 @@ export function SeatPlate({ player, me, open, onToggle, variant = "3d", drop = "
           </button>
           {/* -- playtest (nov 17) -- a bot's seat says so on the 3D table too, with its level (as the 2D plaque's badge) */}
           {p.bot && <span className="t3d-bot-tag" data-testid={`bot-badge-${player}`} title={seatName(p)}><b className="seat-bot-badge">Bot</b> {botLevelName(botLevel(p))}</span>}
-          {outTag}
           <TurnClockChip player={player} />
           {counters && <span className="seat-side">{trackers}</span>}
         </div>
