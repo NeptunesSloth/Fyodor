@@ -123,7 +123,10 @@ main.table.is-3d > .hand .hand-cards[data-mode="strip"] > .hand-card:focus-withi
 .t3d-tags { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .t3d-tag {
   position: absolute; left: 0; top: 0; visibility: hidden; /* (max-width: its card's width, Table3D) */
-  padding: 2px 4px; border-radius: 4px; white-space: normal; overflow-wrap: anywhere; text-align: center;
+  padding: 2px 4px; border-radius: 4px; white-space: normal; overflow-wrap: break-word; text-align: center;
+  /* a word longer than its card widens the tag rather than breaking ("Counterspell", not "Counters / pell"; hyphens: auto does
+     nothing in Chromium on Linux). shortcut: no cap, so a freak one-word name makes a wide tag; cap it in Table3D if one shows up */
+  min-width: min-content;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
   font: 600 11px/1.15 var(--font-ui); color: var(--text);
   background: var(--hud-surface); box-shadow: 0 0 0 1px var(--frame-hi), 0 2px 8px rgba(0, 0, 0, 0.5); /* brass, like the selected edge */

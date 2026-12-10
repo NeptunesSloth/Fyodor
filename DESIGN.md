@@ -122,7 +122,10 @@ keyword badges.
 - Buttons: `.tt-btn` (steel), `.tt-btn.brass` (the primary action), `.tt-btn.lead` (the one lead action of a screen: Cinzel 15px,
   38px tall) are the families; `.tt-btn.on` is the one selected look, segmented controls included. A disabled button stays opaque
   (faint text; brass turns steel). The older `.btn` / `.btn.primary` / `.btn.danger` follow the same sizes.
-- Seat plaque (`table3d/Table3D.tsx`): portrait, name, life numeral, Turn/Priority tabs, Cmdr/Poison/Hand.
+- 3D seat chip (`game/SeatPlate.tsx`, placed by `table3d/Table3D.tsx`): no name box; hand glyph and count in the seat's colour
+  beside the life heart, Turn/Priority tabs in words, only the counters that are not zero; it opens the player panel at full size.
+- 2D seat plaque (`game/SeatPlate.tsx` variant "2d"): portrait, name, life heart with steppers, Turn/Priority tabs, Cmdr/Poison/Hand,
+  connection state.
 - Card badges (`table3d/textures.ts cardOverlayCanvas`): P/T plate with ▲/▼, keyword glyph badges, counters.
 - Beam arrows (`table3d/arrows.ts`).
 

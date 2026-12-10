@@ -289,7 +289,8 @@ export function Table3D({ me }: { me: string }) {
         const tw = Math.max(44, Math.round(r.right - r.left));
         node.style.maxWidth = `${tw}px`;
         const cx = (r.left + r.right) / 2;
-        const tag = { left: cx - tw / 2, top: r.bottom + 4, right: cx + tw / 2, bottom: r.bottom + 4 + (node.offsetHeight || 17) };
+        const half = Math.max(tw, node.offsetWidth) / 2; // (table3d.css: its longest word may widen it past its card)
+        const tag = { left: cx - half, top: r.bottom + 4, right: cx + half, bottom: r.bottom + 4 + (node.offsetHeight || 17) };
         node.style.transform = `translate(${Math.round(cx)}px, ${Math.round(r.bottom + 4)}px) translateX(-50%)`;
         const meets = (b: Box) => tag.left < b.right && b.left < tag.right && tag.top < b.bottom && b.top < tag.bottom;
         const hide = seatRects.some(meets) || shownTags.some(meets);
