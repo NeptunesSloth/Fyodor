@@ -486,7 +486,7 @@ body.dragging .zone-browser { opacity: 0.25; } /* the mat shows through while a 
 .ctx-menu {
   position: fixed; z-index: 2500; width: max-content; min-width: 220px; max-width: min(400px, calc(100vw - 8px)); padding: 5px;
   background: var(--hud-surface);
-  border: 1px solid var(--hud-edge); border-radius: 7px;
+  border: 1px solid var(--hud-edge); border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 1px rgba(0, 0, 0, 0.5), 4px 16px 32px rgba(0, 0, 0, 0.72);
   transform-origin: top left; animation: pop calc(90ms * var(--anim-scale, 1)) var(--ease-out);
 }
@@ -517,8 +517,8 @@ body.dragging .zone-browser { opacity: 0.25; } /* the mat shows through while a 
 .ctx-item-wrap.ctx-open > .ctx-item { background: color-mix(in srgb, var(--frame) 14%, rgba(255, 255, 255, 0.04)); } /* the row whose submenu is open */
 .ctx-item:disabled { cursor: default; color: color-mix(in srgb, var(--room-bone) 42%, transparent); }
 .ctx-item.danger { color: #ffb4ad; }
-.ctx-item > span:first-child { flex: 1 1 auto; white-space: nowrap; }
-.ctx-hint { margin-left: auto; font-size: 11px; color: var(--text-dim); text-align: right; white-space: nowrap; }
+.ctx-item > span:first-child { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } /* a long row never pushes its hint out */
+.ctx-hint { flex: none; margin-left: auto; font-size: 11px; color: var(--text-dim); text-align: right; white-space: nowrap; }
 .ctx-arrow { margin-left: auto; font-size: 15px; line-height: 1; color: color-mix(in srgb, var(--frame-hi) 70%, var(--text-faint)); }
 .ctx-hint + .ctx-arrow, .ctx-hint + .ctx-key { margin-left: 0; }
 /* a row's key, level with its label (an ability's sits at the top) */
@@ -845,7 +845,7 @@ main.table > .zone-browser { position: absolute; z-index: 60; }
 .log-drawer { position: fixed; z-index: 34; right: 12px; bottom: 12px; }
 .log-drawer.open {
   width: 340px; height: 46vh; display: flex; flex-direction: column; background: var(--hud-surface);
-  border: 1px solid var(--hud-edge); border-top-color: color-mix(in srgb, var(--frame-hi) 70%, var(--hud-edge)); border-radius: 5px;
+  border: 1px solid var(--hud-edge); border-top-color: color-mix(in srgb, var(--frame-hi) 70%, var(--hud-edge)); border-radius: var(--radius);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 14px 32px rgba(0, 0, 0, 0.6);
 }
 .log-drawer.open .log-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -875,8 +875,8 @@ main.table > .zone-browser { position: absolute; z-index: 60; }
   transition: transform calc(120ms * var(--anim-scale, 1)) var(--ease-out), box-shadow calc(var(--dur-hover) * var(--anim-scale, 1)) var(--ease-out), filter calc(var(--dur-hover) * var(--anim-scale, 1)) var(--ease-out);
 }
 .seat-btn img { width: 100%; height: 100%; display: block; border-radius: 50%; pointer-events: none; }
-/* hovered: the chip rises a hair and catches the candlelight; pressed: pushed into the rail */
-.seat-btn:hover { transform: translateY(-1px); filter: brightness(1.14) saturate(1.08); box-shadow: 0 3px 5px rgba(0, 0, 0, 0.7), 0 0 8px 1px var(--accent-glow); }
+/* hovered: a little brighter (no lift, no glow: DESIGN.md); pressed: pushed into the rail */
+.seat-btn:hover { filter: brightness(1.14) saturate(1.08); }
 .seat-btn:active { transform: translateY(1px) scale(0.94); filter: brightness(0.8) saturate(0.9); box-shadow: 0 0 1px rgba(0, 0, 0, 0.9); }
 /* brass, the room's metal (over the table's blue ring for buttons, theme.css): a ring round the chip */
 .game-screen .seat-btn.seat-btn:focus-visible, .seat-btn:focus-visible { outline: 2px solid var(--room-brass-hi); outline-offset: 2px; }
@@ -890,8 +890,11 @@ main.table > .zone-browser { position: absolute; z-index: 60; }
   display: flex; align-items: center; gap: 4px; padding: 4px 6px 4px 12px; max-width: calc(100vw - 32px); flex-wrap: wrap;
   background: var(--hud-surface); border: 1px solid var(--hud-edge); border-radius: var(--room-radius); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
 }
-.selection-bar.anchored, .selection-bar { border-radius: 5px; padding: 3px 4px 3px 12px; gap: 2px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 26px rgba(0, 0, 0, 0.55); }
+.selection-bar.anchored, .selection-bar { border-radius: var(--radius); padding: 3px 4px 3px 12px; gap: 2px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 26px rgba(0, 0, 0, 0.55); }
 /* the toolbar's buttons are words on the steel, lit on hover (the card's name leads, in Cinzel, as in its menu) */
+/* a wrapped bar keeps its close button in the top right corner, not on a row of its own */
+.selection-bar.anchored { padding-right: 32px; }
+.selection-bar.anchored > .tt-icon:last-child { position: absolute; top: 4px; right: 4px; }
 .selection-bar .sel-ability { gap: 5px; border-color: color-mix(in srgb, var(--frame) 45%, transparent); }
 .selection-bar .sel-ability .mana { width: 14px; height: 14px; }
 .selection-bar .sel-ability:disabled { opacity: 0.45; }
@@ -936,7 +939,7 @@ body.hud-minimal .player-panel { padding: 3px 8px; }
 .history-item.on { border-left-color: var(--room-brass); background: rgba(179, 148, 88, 0.1); }
 .history-item.undone { opacity: 0.5; }
 .history-row { display: flex; flex-direction: column; }
-.history-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 2px; font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--room-brass); border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.history-head { display: flex; align-items: center; gap: 8px; padding: 6px 6px 2px; font-size: 11.5px; color: var(--room-brass); border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .history-head .tt-btn { margin-left: auto; padding: 1px 8px; font-size: 11.5px; text-transform: none; letter-spacing: 0; }
 .history-state { font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
 .history-player .hint { font-size: 12px; }
@@ -1051,7 +1054,7 @@ main.table:not(.is-3d) > .hand:not(.compact) { background: linear-gradient(to to
 .player-area.mine .zone-rail:has(.command-zone.partners) { grid-template-columns: 1fr 1fr 1fr 2.1fr; }
 .player-area.mine .command-zone.partners { gap: 3px; }
 
-.player-area.mine .zone-rail:has(.command-zone.partners) .pile-label { font-size: 8.5px; }
+.player-area.mine .zone-rail:has(.command-zone.partners) .pile-label { font-size: 11px; }
 
 /* focus on the 2D table (game/focus2d.tsx): what C / K / X focused, marked for a moment */
 .focus-flash { outline: 2px solid var(--room-brass-hi); outline-offset: 3px; animation: focus-flash calc(1.4s * var(--anim-scale, 1)) var(--ease-out) forwards; }
