@@ -15,6 +15,12 @@ interface Options {
   archidekt_url_note: string;
 }
 
+/** A pasted lone http(s) link is not a deck list: say where links go (the URL tab, or nowhere while offline). */
+export function pastedLink(text: string, urlTab: boolean): string | null {
+  if (!/^https?:\/\/\S+$/i.test(text.trim())) return null;
+  return urlTab ? "That is a link. Use the Deck URL tab." : "Links need the Internet, which is off on this host. Paste the deck's text export instead.";
+}
+
 /**
  * Deck import with Archidekt first: paste a deck URL, paste Archidekt's text export, or
  * upload an exported file. Every path shows a preview (printings, fallbacks, categories)
@@ -50,7 +56,7 @@ export function ImportDialog({ onClose, onCreated }: { onClose: () => void; onCr
       if (!file) return null;
       return file.content.trimStart().startsWith("{") ? { json: file.content } : { text: file.content };
     }
-    return text.trim() ? { text } : null;
+    return text.trim() && !pastedLink(text, false) ? { text } : null;
   };
 
   const runPreview = async (req: ImportRequest | null) => {
@@ -73,10 +79,15 @@ export function ImportDialog({ onClose, onCreated }: { onClose: () => void; onCr
   // Text previews update as you type; URL previews only on request (they use the network).
   useEffect(() => {
     if (source !== "paste" && source !== "other") return;
-    const t = setTimeout(() => void runPreview(request()), 350);
+    const link = pastedLink(text, !!options?.archidekt_url);
+    const t = setTimeout(() => {
+      if (!link) return void runPreview(request());
+      setPreview(null);
+      setPreviewError(link);
+    }, 350);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [text, source]);
+  }, [text, source, options]);
 
   useEffect(() => {
     if (source === "file") void runPreview(request());
