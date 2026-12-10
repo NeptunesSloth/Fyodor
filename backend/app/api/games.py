@@ -65,7 +65,7 @@ from app.game.handlers import planechase
 from app.game.mulligan import resolve_policy
 from app.game.rules_state import AUTOMATION_PRESETS, AutomationLevel, start_rules
 from app.game.session import GameSession
-from app.game.state import CollectionCard, GameSettings, MulliganPolicy, PlanarCard
+from app.game.state import CollectionCard, GameSettings, GameState, MulliganPolicy, PlanarCard
 from app.game.turn_clock import ClockSettings, TurnClock
 from app.game.views import build_view
 from app.game.visibility import OMNISCIENT, SPECTATOR, publicly_visible
@@ -356,7 +356,10 @@ def _create_room(services: Services, session: GameSession, mode: str, password: 
     follow_rules(room)  # -- rules result -- a loaded game the rules already ended asks for its result
     result: dict[str, Any] = {"game": room.summary(), "host_token": room.host_token}
     if mode == "lan" and host_seat:
-        viewer, token = services.hub.claim_seat(room, name=None, seat=host_seat if host_seat in room.seats else None)
+        try:
+            viewer, token = services.hub.claim_seat(room, name=None, seat=host_seat if host_seat in room.seats else None)
+        except (PermissionError, LookupError) as exc:
+            raise HTTPException(409, str(exc)) from exc
         room.host_seat = viewer
         result["seat"] = {"player_id": viewer, "token": token}
     services.autosave(room)
@@ -570,7 +573,7 @@ async def save_game(game_id: str, body: SaveIn, request: Request, services: Serv
     name = clean_text(body.name, 80) or f"{room.session.state.name} — turn {room.session.state.turn.number}"
     async with room.lock:
         summary = services.saves.save(room.session.state, room.session.history, name=name,
-                                      extras={"table_snapshots": room.session.table_snapshots,
+                                      extras={"table_snapshots": room.session.table_snapshots, "host_seat": room.host_seat,
                                               **turn_clock.save_extras(room.session, turn_clock_driver.now())})
         room.session.notice(f"Game saved as “{name}”.")
     await services.hub.broadcast(room)
@@ -684,6 +687,18 @@ def list_saves(request: Request, services: ServicesDep) -> list[dict[str, Any]]:
     return services.saves.list_all()
 
 
+def _load_seat(state: GameState, existing: Room | None, extras: dict[str, Any]) -> str | None:
+    """The host's seat at a loaded LAN table: the running table's, else the one the save recorded, else (an older save) the only
+    player's seat; with two or more players and no record, none (the host joins like anyone else, never into another's hand)."""
+    people = [pid for pid, p in state.players.items() if not p.dummy and p.bot is None and not p.left]
+    seat = existing.host_seat if existing is not None and existing.host_seat else extras.get("host_seat")
+    if seat is None:
+        return people[0] if len(people) == 1 else None
+    if seat not in people:
+        raise HTTPException(409, "In this save your seat is played by a bot, the target dummy or a player who left, so you can't sit there")
+    return str(seat)
+
+
 @router.post("/saves/{save_id}/load", status_code=201)
 def load_save(save_id: str, body: LoadIn, request: Request, services: ServicesDep) -> dict[str, Any]:
     require_local(request)
@@ -698,19 +713,20 @@ def load_save(save_id: str, body: LoadIn, request: Request, services: ServicesDe
     # running match. Checked before anything is closed.
     if state.settings.cedh or (existing is not None and existing.cedh_running):
         raise HTTPException(409, cedh.NO_TAKE_BACKS)
+    extras = services.saves.extras(save_id)
+    seat = _load_seat(state, existing, extras) if body.mode == "lan" else None  # (before anything is closed: a refusal keeps the table)
     if existing is not None:
         if existing.shared:  # -- invite over the internet -- the table it replaces stops being shared (and the tunnel, if unused)
             from_thread.run(services.stop_sharing, existing, CLOSED_TABLE)  # (a sync route: on a worker thread)
         services.hub.close(state.id)
     session = GameSession(state, cards=services.cards, history=history, history_limit=services.settings.history_limit,
                           rules=services.rules)
-    extras = services.saves.extras(save_id)
     snaps = extras.get("table_snapshots")
     if isinstance(snaps, list):
         session.table_snapshots = [x for x in snaps if isinstance(x, dict) and isinstance(x.get("state"), dict)][-MAX_SNAPSHOTS:]
     turn_clock.load_extras(session, extras)  # -- turn clock (stage 3) --
     session.notice("Game loaded.")
-    return _create_room(services, session, body.mode, body.password, "p1")
+    return _create_room(services, session, body.mode, body.password, seat)
 
 
 @router.delete("/saves/{save_id}", status_code=204)
