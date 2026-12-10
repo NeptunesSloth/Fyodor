@@ -200,6 +200,7 @@ function MatBands({ layout }: { layout: BoardLayout }) {
  */
 function useTurnDialCorner(ref: React.RefObject<HTMLDivElement | null>, mode: "corner" | "reserve" | null): { top: number; left: number } | null {
   const [corner, setCorner] = useState<{ top: number; left: number } | null>(null);
+  const logOpen = useGame((s) => s.logOpen); // (the open log moves the dial: measure again, whoever opened it)
   useEffect(() => {
     if (!mode) {
       setCorner(null);
@@ -237,7 +238,7 @@ function useTurnDialCorner(ref: React.RefObject<HTMLDivElement | null>, mode: "c
     const screen = document.querySelector(".game-screen");
     if (screen) mo.observe(screen, { childList: true });
     return () => { cancelAnimationFrame(raf); ro.disconnect(); dialRo.disconnect(); mo.disconnect(); window.removeEventListener("fyodor:dial-fold", fold); };
-  }, [mode, ref]);
+  }, [mode, ref, logOpen]);
   return corner;
 }
 

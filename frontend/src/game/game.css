@@ -88,11 +88,14 @@ main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
 
 /* ---------- 2D seats: the plaque and zones at the mat's edge (as on the 3D table and a real playmat) ---------- */
 /* an opponent's strip runs along their edge, so their mat gets the seat's full width (cards stay readable) */
-.seat-strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 14px 2px 4px; min-width: 0; }
+.seat-strip { flex: none; display: flex; align-items: center; gap: 8px; padding: 10px 2px 4px; min-width: 0; }
 .seat-strip .zone-rail { flex: none; display: flex; gap: 4px; align-items: center; }
 .seat-strip .pile { width: 34px; padding-bottom: 0; }
-.seat-strip .pile-label { display: none; } /* the piles name themselves on hover */
-.seat-strip .pile-count { top: 50%; transform: translate(-50%, -50%); font-size: 11px; padding: 0 5px; }
+/* an opponent's piles name themselves in short (Lib / Grave / Exile) at the square's foot; the count sits above */
+.seat-strip .pile-label { position: absolute; left: 0; right: 0; bottom: 1px; font-size: 11px; line-height: 1; text-align: center; pointer-events: none; }
+.pile-label .pl-strip, .seat-strip .pile-label .pl-rail { display: none; }
+.seat-strip .pile-label .pl-strip { display: inline; }
+.seat-strip .pile-count { top: calc(50% - 6px); transform: translate(-50%, -50%); font-size: 11px; padding: 0 5px; }
 .seat-strip .command-zone { min-height: 0; padding: 2px; gap: 3px; }
 .seat-strip .command-zone > .pile-label { display: none; }
 .seat-strip .command-card { width: 34px; }
@@ -118,6 +121,8 @@ main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
   .seat-strip .zone-rail { gap: 2px; }
   .seat-strip .seat-trackers { max-width: 76px; }
   .seat-strip .pile { width: 28px; }
+  .seat-strip .pile-label { display: none; } /* "Grave" is wider than a 28px square: the piles name themselves on hover */
+  .seat-strip .pile-count { top: 50%; }
   .seat-strip .command-slot .command-card { width: 34px; }
 }
 /* looking at one opponent: the others keep just their plaque (and their Look button) */
@@ -130,7 +135,7 @@ main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
 .player-area.mine .zone-rail { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; align-items: start; }
 .player-area.mine .zone-rail .pile-card, .player-area.mine .zone-rail .pile-empty { max-width: 74px; margin: 0 auto; }
 .player-area.mine .zone-rail .command-zone { min-height: 0; justify-content: center; }
-.player-area.mine .zone-rail .pile-label { font-size: 9.5px; }
+.player-area.mine .zone-rail .pile-label { font-size: 11px; }
 .player-area.mine .zone-rail .command-card { width: 100%; }
 /* short screens (laptops): the zones share one row under the plaque, so nothing is cut off */
 
@@ -261,9 +266,10 @@ main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
   position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font-weight: 750; font-size: 12px;
   background: rgba(0, 0, 0, 0.78); padding: 0 6px; border-radius: 999px; pointer-events: none;
 }
-.pile-label { position: absolute; bottom: 0; left: 0; right: 0; font-size: 10.5px; color: var(--text-dim); letter-spacing: 0.01em; }
+.pile-label { position: absolute; bottom: 0; left: 0; right: 0; font-size: 11px; color: var(--text-dim); letter-spacing: 0.01em; }
 .pile-flag { position: absolute; top: 40%; left: 0; right: 0; font-size: 10px; background: #8a5a14; border-radius: 4px; }
 .pile:hover .pile-card { filter: brightness(1.12); }
+.pile:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .command-zone {
   min-height: 44px; display: flex; gap: 6px; padding: 4px; border-radius: 8px; flex-wrap: wrap; align-items: flex-start;
   background: rgba(212, 168, 82, 0.06); border: 1px solid rgba(212, 168, 82, 0.25); position: relative;
@@ -302,6 +308,7 @@ main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
 .conn.on { background: var(--ok); }
 .marker { color: var(--accent-2); font-size: 14px; }
 .icon-btn.small { padding: 0 5px; }
+.pp-menu { min-width: 26px; min-height: 26px; }
 .life-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; margin: 0 0 4px; }
 .life-line { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 2px 0 3px; }
 .life {
@@ -446,9 +453,11 @@ main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
 /* ---------- zone browser ---------- */
 .zone-browser {
   position: absolute; left: 8px; right: 8px; bottom: 164px; z-index: 60; max-height: 46%;
-  display: flex; flex-direction: column; background: rgba(21, 24, 29, 0.97); border: 1px solid var(--line-2);
-  border-radius: 12px; box-shadow: var(--shadow); animation: pop 0.14s ease-out;
+  display: flex; flex-direction: column; background: var(--hud-surface); border: 1px solid var(--hud-edge);
+  border-radius: 5px; box-shadow: var(--shadow); animation: pop 0.14s ease-out;
 }
+main.table:not(.is-3d) > .zone-browser { left: 212px; } /* right of my rail: my plaque and piles stay in reach */
+body.dragging .zone-browser { opacity: 0.25; } /* the mat shows through while a card is dragged out of it */
 .zb-head { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .zb-filter { width: 240px; padding: 5px 9px; }
 .zb-hint { padding: 4px 12px 0; }
@@ -829,6 +838,7 @@ main.table > .zone-browser { position: absolute; z-index: 60; }
   padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer;
   background: var(--hud-surface); color: var(--room-bone-dim); border: 1px dashed var(--hud-edge); border-radius: var(--room-radius);
 }
+.stack-widget.idle .stack-pill { cursor: default; }
 .stack-widget.busy .stack-pill { border-style: solid; border-color: var(--room-brass); color: var(--room-brass-hi); }
 .stack-pill.drop-over, .stack-widget [data-drop="stack"].drop-over { border-color: var(--room-brass); color: var(--room-bone); }
 /* the log: a steel drawer at the bottom right; closed, one line of what just happened */
@@ -937,6 +947,11 @@ body.hud-minimal .player-panel { padding: 3px 8px; }
 .me.focused { flex-grow: 3; }
 .opponents.focused > .player-area:not(.focused) { flex-grow: 0.4; }
 .opponents.focused > .player-area.focused { flex-grow: 3; }
+/* looking at an opponent: my plaque and seat buttons stay whole (my piles come back on leaving Look), and the other
+   opponents' narrowed mats keep clear of the dial */
+main.table:not(.is-3d) .me.shrunk { min-height: 136px; }
+main.table:not(.is-3d) .me.shrunk .zone-rail { display: none; }
+main.table:not(.is-3d) .opponents.focused > .player-area:not(.focused) { padding-bottom: 170px; }
 .card-marks .mark.test { background: #5b3d8a; color: #fff; }
 .macro-editor { display: flex; flex-direction: column; gap: 8px; }
 .macro-step { display: flex; flex-wrap: wrap; gap: 6px; align-items: flex-end; padding: 6px; border: 1px solid var(--room-edge); border-radius: var(--room-radius); }
@@ -1028,6 +1043,10 @@ main.table:not(.is-3d) > .hand:not(.compact) { background: linear-gradient(to to
 /* brass, the room's metal (over the table's blue ring for buttons, theme.css) */
 .game-screen .tax-btn.tax-btn:focus-visible, .tax-btn:focus-visible { outline: 2px solid var(--room-brass-hi); outline-offset: 2px; }
 .seat-strip .tax-btn { width: 24px; height: 24px; }
+/* an opponent's tax disc sits on its commander card's corner, not under it: the strip stays one card tall */
+.seat-strip .command-slot { position: relative; flex: none; }
+.seat-strip .command-slot .tax-btn { position: absolute; left: -4px; bottom: -5px; }
+.seat-strip .command-zone { padding-bottom: 6px; }
 /* my rail: a partner pair gets twice a pile's width, and the counters stay readable */
 .player-area.mine .zone-rail:has(.command-zone.partners) { grid-template-columns: 1fr 1fr 1fr 2.1fr; }
 .player-area.mine .command-zone.partners { gap: 3px; }

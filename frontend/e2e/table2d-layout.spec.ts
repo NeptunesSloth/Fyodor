@@ -101,3 +101,101 @@ for (const vp of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) 
     for (const s of strips) { expect(s.over).toBeLessThanOrEqual(0); expect(s.h).toBeLessThanOrEqual(112); }
   });
 }
+
+const mineUnder = async (page: Page, sel: string) => {
+  const b = await page.locator(sel).boundingBox();
+  if (!b) return 0;
+  return (await boxes(page, ".player-area.mine .battlefield [data-card-id]")).filter((c) => c.width > 0 && meets(c, b)).length;
+};
+
+test("2D 1366x768: opening the log moves my cards out from under the dial", async ({ page }) => {
+  await table(page, { width: 1366, height: 768 });
+  await page.locator(".log-pill").click();
+  await expect(page.locator(".log-drawer.open")).toBeVisible();
+  await expect.poll(() => mineUnder(page, ".turn-dial-wrap")).toBe(0);
+  expect(await mineUnder(page, ".log-drawer")).toBe(0);
+  await page.locator(".log-close").click();
+  await expect.poll(() => mineUnder(page, ".turn-dial-wrap")).toBe(0);
+});
+
+for (const vp of [{ width: 1366, height: 768 }, { width: 1920, height: 1080 }]) {
+  test(`2D ${vp.width}x${vp.height}: Look keeps my plaque and seat buttons whole and the dial off the other boards`, async ({ page }) => {
+    await table(page, vp);
+    await page.getByTestId("look-p2").click();
+    await expect(page.getByTestId("look-p2")).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("look-p2")).toHaveText("Whole table");
+    await expect(page.getByTestId("look-p2")).not.toHaveClass(/ghost/);
+    await page.waitForTimeout(400);
+    const plate = (await page.locator(".player-area.mine .t3d-seat").boundingBox())!;
+    expect(plate.y).toBeGreaterThanOrEqual(0);
+    expect(plate.y + plate.height).toBeLessThanOrEqual(vp.height - 100);
+    expect(await hits(page, ".player-area.mine [data-testid^=seat-btn-]")).toBe(7);
+    const dial = (await page.locator(".turn-dial-wrap").boundingBox())!;
+    expect((await boxes(page, ".opponents [data-card-id]")).filter((c) => c.width > 0 && meets(c, dial))).toHaveLength(0);
+  });
+
+  test(`2D ${vp.width}x${vp.height}: the zone browser starts right of my rail and fades while a card is dragged out`, async ({ page }) => {
+    const t = await table(page, vp);
+    await t.act({ type: "move", card_ids: (await t.view()).zones["p1:hand"]!.slice(0, 3), to: { zone: "graveyard", player: "p1" } });
+    await page.locator('[data-drop="p1:graveyard"]').click();
+    const zb = page.locator(".zone-browser");
+    await expect(zb).toBeVisible();
+    const rail = (await page.locator(".player-area.mine .area-side").boundingBox())!;
+    expect((await zb.boundingBox())!.x).toBeGreaterThanOrEqual(rail.x + rail.width);
+    expect(await hits(page, ".player-area.mine .t3d-seat .seat-who, .player-area.mine .pile.library")).toBe(2);
+    const card = (await zb.locator("[data-card-id]").first().boundingBox())!;
+    await page.mouse.move(card.x + card.width / 2, card.y + card.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(card.x + card.width / 2 + 20, card.y + card.height / 2 - 20, { steps: 4 });
+    await expect(zb).toHaveCSS("opacity", "0.25");
+    await page.mouse.up();
+  });
+
+  test(`2D ${vp.width}x${vp.height}: opponents' strips are one card tall with named piles`, async ({ page }) => {
+    await table(page, vp);
+    const strips = await page.locator(".opponents .seat-strip").evaluateAll((els) => els.map((e) => ({ h: e.clientHeight, over: e.scrollWidth - e.clientWidth })));
+    for (const s of strips) { expect(s.h).toBeLessThanOrEqual(84); expect(s.over).toBeLessThanOrEqual(0); }
+    const label = page.locator(".opponents .pile.graveyard .pile-label .pl-strip").first();
+    await expect(label).toBeVisible();
+    await expect(label).toHaveText("Grave");
+    await expect(page.locator(".opponents .pile.graveyard .pile-label .pl-rail").first()).toBeHidden();
+    const small = await page.locator(".pile-label, .command-label").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && parseFloat(getComputedStyle(e).fontSize) < 11).length);
+    expect(small).toBe(0);
+    expect(await hits(page, ".opponents .tax-btn")).toBe(3);
+    expect(await hits(page, ".opponents .seat-look")).toBe(3);
+  });
+}
+
+test("2D 1366x768: piles open from the keyboard; small controls are at least 24px", async ({ page }) => {
+  const t = await table(page, { width: 1366, height: 768 });
+  await expect(page.getByRole("button", { name: /graveyard/i })).toHaveCount(4);
+  await page.getByRole("button", { name: /^Alice's graveyard/ }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".zone-browser")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".zone-browser")).toHaveCount(0);
+  await page.getByRole("button", { name: /^Bob's exile/ }).focus();
+  await page.keyboard.press(" ");
+  await expect(page.locator(".zone-browser")).toBeVisible();
+  await page.keyboard.press("Escape");
+  for (const id of ["hold-priority", "full-control"]) expect((await page.getByTestId(id).boundingBox())!.height).toBeGreaterThanOrEqual(24);
+  await page.locator(".player-area.opponent .t3d-seat").first().hover();
+  const step = (await page.getByTestId("life-plus-p2").boundingBox())!;
+  expect(Math.round(step.width)).toBe(24);
+  expect(await page.locator(".seat-2d .t3d-flag").first().evaluate((e) => getComputedStyle(e).fontSize)).toBe("11px");
+  void t;
+});
+
+test("2D: the empty Stack pill is a drop place, not a button; Help drops the 3D rows and opens the guide", async ({ page }) => {
+  await table(page, { width: 1366, height: 768 }, { automation: "off" });
+  const pill = page.locator(".stack-pill");
+  expect(await pill.evaluate((e) => e.tagName)).toBe("DIV");
+  await expect(pill).toHaveAttribute("data-drop", "stack");
+  await expect(page.getByRole("button", { name: "Stack", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Help" }).click();
+  await expect(page.locator(".modal")).toBeVisible();
+  await expect(page.locator(".modal")).not.toContainText("On the 3D table");
+  await expect(page.locator(".modal")).not.toContainText("3D table:");
+  await page.getByTestId("help-first-game-guide").click();
+  await expect(page.getByTestId("first-game-guide")).toBeVisible();
+});
