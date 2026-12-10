@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { askConfirm } from "../components/Prompt";
 import { toast, toastError } from "../components/Toasts";
 import { api, ApiError } from "../services/api";
 import { HOST_ONLY_NOTE } from "../services/hostSession";
@@ -36,6 +37,9 @@ const AVATARS = ["♠", "♥", "♦", "♣", "★", "☾", "☀", "⚔", "♛", 
  * One setting: its name and a short line on what it does, the control on the right (under it on a phone).
  * The control gets the row's id (its label) and the hint's id (its description).
  */
+/** Links to other pages open in a new tab from the table's Settings dialog, so nobody is pulled off the table. */
+const offTable = () => (document.body.classList.contains("in-game") ? { target: "_blank", rel: "noreferrer" } : {});
+
 function Row({ title, hint, control, className }: {
   title: ReactNode; hint?: ReactNode; className?: string;
   control: (id: string, hintId: string | undefined) => ReactNode;
@@ -311,7 +315,7 @@ export function SettingsPanel() {
                       <span>{stats.games} games</span>
                       <span>{stats.wins} wins</span>
                       <span>{pct(stats.win_pct)}</span>
-                      <a href="#/stats">Pod stats</a>
+                      <a href="#/stats" {...offTable()}>Pod stats</a>
                     </p>
                   )}
                 </div>
@@ -334,7 +338,7 @@ export function SettingsPanel() {
                   ))}
                 </div>
               </div>
-              <Row title="Preferred sleeves" hint="Your card backs at a new table. Add your own in Assets." control={(id, hintId) => (
+              <Row title="Preferred sleeves" hint={<>Your card backs at a new table. Add your own in <a href="#/assets" {...offTable()}>Assets</a>.</>} control={(id, hintId) => (
                 <>
                   {sleeve && <span className="st-thumb back" style={{ backgroundImage: `url("${sleeve.url}")` }} aria-hidden />}
                   <select id={id} aria-describedby={hintId} value={p.preferredSleeve ?? ""} onChange={(e) => set({ preferredSleeve: e.target.value || null })}>
@@ -381,7 +385,7 @@ export function SettingsPanel() {
                 }} />
                 <button type="button" className="tt-btn ghost" onClick={() => file.current?.click()}>Import…</button>
                 {p.profiles.length > 1 && (
-                  <button type="button" className="tt-btn ghost st-danger" onClick={() => window.confirm(`Delete profile “${profile.name}” from this browser?`) && p.removeProfile(profile.id)}>Delete</button>
+                  <button type="button" className="tt-btn ghost st-danger" onClick={async () => (await askConfirm(`Delete profile “${profile.name}” from this browser?`, { confirm: "Delete profile", danger: true })) && p.removeProfile(profile.id)}>Delete</button>
                 )}
               </div>
             </div>
@@ -566,7 +570,7 @@ function BackupSection() {
     }
   };
   const restore = async (fn: () => Promise<unknown>) => {
-    if (!window.confirm("Restore this backup? Decks, saves, pod stats and custom assets are replaced by the backup's when Fyodor restarts. The current data is kept as a copy.")) return;
+    if (!(await askConfirm("Restore this backup?", { body: "Decks, saves, pod stats and custom assets are replaced by the backup's when Fyodor restarts. The current data is kept as a copy.", confirm: "Restore" }))) return;
     await run(async () => {
       await fn();
       setRestartNeeded(true);

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast, toastError } from "../components/Toasts";
-import { askText } from "../components/Prompt";
+import { askConfirm, askText } from "../components/Prompt";
 import { ApiError } from "../services/api";
 import {
   ASSET_KINDS,
@@ -51,10 +51,8 @@ export function AssetManager() {
 
   const remove = async (a: Asset) => {
     const used = a.used_by ?? [];
-    const msg = used.length
-      ? `“${a.name}” is in use:\n${used.join("\n")}\n\nDelete it anyway? Those tables fall back to the default look.`
-      : `Delete “${a.name}”?`;
-    if (!window.confirm(msg)) return;
+    const body = used.length ? `It is in use:\n${used.join("\n")}\n\nThose tables fall back to the default look.` : undefined;
+    if (!(await askConfirm(`Delete “${a.name}”?`, { body, confirm: "Delete", danger: true }))) return;
     try {
       await deleteAsset(a.id, used.length > 0);
       toast("Deleted");
