@@ -250,10 +250,10 @@ for (const [vw, vh] of [[1920, 1080], [1366, 768]] as const) {
     for (const [i, a] of corner.entries()) for (const b of corner.slice(i + 1)) {
       expect(meets({ left: a.x, top: a.y, right: a.x + a.width, bottom: a.y + a.height }, { left: b.x, top: b.y, right: b.x + b.width, bottom: b.y + b.height }), `${ids[i]}`).toBe(false);
     }
-    // the Flip button is a steel chip at the corner's edge
+    // the Flip button is a steel chip in the tool tray
     const flip = page.getByTestId("flip-table");
     expect(await flip.evaluate((n) => getComputedStyle(n).backgroundImage !== "none" || getComputedStyle(n).backgroundColor !== "rgba(0, 0, 0, 0)")).toBe(true);
-    expect((await flip.boundingBox())!.x).toBe(12);
+    expect(await flip.evaluate((n) => !!n.closest(".tool-tray"))).toBe(true); // (Flip lives in the tool tray beside the hand sort)
   });
 }
 
