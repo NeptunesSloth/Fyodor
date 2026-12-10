@@ -161,6 +161,38 @@ test("eliminated: a short scene, then opening-hand practice with your own deck",
   await expect(page).toHaveURL(new RegExp(gameId));
 });
 
+test("the eliminated hub: Keep watching first, rows from the left, Escape keeps watching; quiet sentence-case tags", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.addInitScript(() => {
+    localStorage.setItem("fyodor.welcomeDone", "1");
+    localStorage.setItem("fyodor.renderer", "2d");
+  });
+  const decks = await saveDecks(page);
+  const res = await page.request.post("/api/games", { data: { name: "Out", mode: "local", automation: "full", mulligan_rule: "none",
+    players: ["Alice", "Bob", "Cara"].map((name, i) => ({ name, deck_id: decks[i % 2]!.id })) } });
+  const gameId = ((await res.json()) as { game: { id: string } }).game.id;
+  await page.goto(`/#/game/${gameId}`);
+  await expect(page.locator(".game-screen")).toBeVisible();
+  const conceded = await page.request.post(`/api/games/${gameId}/actions`, { data: { action: { type: "concede" }, as: "p1" } });
+  expect(conceded.ok(), await conceded.text()).toBeTruthy();
+  const hub = page.getByTestId("eliminated-hub");
+  await expect(hub).toBeVisible({ timeout: 15_000 });
+  await expect(hub.locator(".night-actions button").first()).toHaveText("Keep watching");
+  const lefts = await hub.locator(".night-actions, .elim-links").evaluateAll((rows) => rows.map((r) => Math.round(r.firstElementChild!.getBoundingClientRect().left)));
+  expect(new Set(lefts).size).toBe(1);
+  await page.keyboard.press("Escape");
+  await expect(hub).toHaveCount(0);
+  await expect(page.getByTestId("eliminated-pill")).toBeVisible();
+  // the game ends: the final board's tag is quiet sentence case
+  await page.request.post(`/api/games/${gameId}/night/propose`, { data: { result_type: "single", winners: ["p2"], as_player: "p2" } });
+  await page.request.post(`/api/games/${gameId}/night/answer`, { data: { agree: true, as_player: "p3" } });
+  await page.getByTestId("view-final-board").click();
+  const tag = page.locator(".night-board-tag");
+  await expect(tag).toHaveCSS("text-transform", "none");
+  expect(parseFloat(await tag.evaluate((el) => getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(11);
+});
+
 for (const renderer of ["2d", "3d"] as const) {
   test(`out of the game (${renderer}): the dial only watches, the server refuses step changes, the open log sits beside the dial`, async ({ page }) => {
     test.setTimeout(120_000);

@@ -259,6 +259,15 @@ describe("the hubs offer dice & toys", () => {
     expect(html).toMatch(/data-testid="open-toys"[^>]*>\s*Dice &amp; toys/);
   });
 
+  it("leaving is never the brass button: Keep watching leads, Predictions' Close, Sandbox and Next game Done are plain", () => {
+    expect(renderToStaticMarkup(createElement(SpectatorMenu, { onStart: () => {}, onClose: () => {} }))).toMatch(/night-actions"><button class="tt-btn brass">Keep watching/);
+    for (const activity of ["predictions", "sandbox", "next"] as const) {
+      const html = renderToStaticMarkup(createElement(SideActivityDialog, { activity, view: view({ game: { id: "g1", mode: "lan", night: { number: 1, result: null }, settings: {} } }), onClose: () => {} }));
+      expect(html, activity).toMatch(/<button class="tt-btn">(Close|Done)<\/button>/);
+      expect(html, activity).not.toMatch(/tt-btn brass">(Close|Done)</);
+    }
+  });
+
   it("opens the tray: Roll, the dice to pick, nothing from anyone's hand", () => {
     const html = renderToStaticMarkup(createElement(SideActivityDialog, { activity: "toys", view: view(), onClose: () => {} }));
     expect(html).toContain("Dice &amp; toys");
