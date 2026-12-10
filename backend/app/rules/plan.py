@@ -582,6 +582,8 @@ def live_players(state: GameState) -> list[str]:
 
 def require_no_decision(plan: Plan) -> None:
     d = plan.rules.decision
+    if d is not None and d.player == plan.actor:
+        raise ActionError(f"Answer your question first: {d.prompt}")
     if d is not None:
         raise ActionError(f"Waiting for {plan.name(d.player)}: {d.prompt}")
 
