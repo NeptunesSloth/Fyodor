@@ -2,7 +2,7 @@ import { memo, useMemo, useState } from "react";
 import { openMenu } from "../components/ContextMenu";
 import { useCardCache } from "../state/cardCache";
 import { playerName, useCardView, useGame } from "../state/gameStore";
-import { splitZone, type GameCard } from "../types/game";
+import { splitZone, SPECTATOR, type GameCard } from "../types/game";
 import { moveCards, send } from "./actions";
 import { CardFilterBar, filterCardOf } from "./CardFilterBar";
 import { NO_FILTER, filterCards, filtering, type CardFilter } from "./cardFilters";
@@ -63,7 +63,8 @@ export function ZoneBrowser({ me }: { me: string }) {
   const libraryCount = !Array.isArray(view.zones[zoneKey]) ? (view.zones[zoneKey] as { count: number }).count : ids.length;
   const title =
     own?.title ??
-    (searching ? `Searching ${player === me ? "your" : `${playerName(view, player)}'s`} ${zone}` : `${playerName(view, player)}'s ${zone}`);
+    (searching ? `Searching ${player === me ? "your" : `${playerName(view, player)}'s`} ${zone}`
+      : `${player === me && view.viewer !== SPECTATOR ? "Your" : `${playerName(view, player)}'s`} ${zone === "command" ? "command zone" : zone}`);
 
   const close = (shuffle?: boolean) => {
     if (searching) void send({ type: "search_end", shuffle: !!shuffle });

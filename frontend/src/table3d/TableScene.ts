@@ -2896,7 +2896,7 @@ export class TableScene {
       void e;
       return;
     }
-    store.openBrowser({ zone: `${player}:${pile}`, title: PILE_LABEL[pile as ZoneName] ?? pile });
+    store.openBrowser({ zone: `${player}:${pile}` }); // (ZoneBrowser names whose pile it is)
   }
 
   /** -- out of the game -- the hearts are totals, not controls (as on the 2D table). */

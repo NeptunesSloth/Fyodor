@@ -216,7 +216,7 @@ export function LibraryPile({ player, me, name }: { player: string; me: string; 
 /** Right-click menu of a face-up pile (graveyard, exile…). */
 export function pileMenu(player: string, zone: ZoneName, ids: string[]): MenuItem[] {
   const label = LABEL[zone] ?? zone;
-  const open = () => useGame.getState().openBrowser({ zone: `${player}:${zone}`, title: label });
+  const open = () => useGame.getState().openBrowser({ zone: `${player}:${zone}` });
   const items: MenuItem[] = [{ label: `View ${label.toLowerCase()} (${ids.length})`, onClick: open }];
   if (ids.length) {
     items.push({ label: "Shuffle into library", onClick: async () => {
@@ -255,7 +255,7 @@ export function Pile({ player, zone }: { player: string; zone: ZoneName }) {
   const label = LABEL[zone] ?? zone;
   const owner = useGame((s) => playerName(s.view, player));
   const castable = useGame((s) => castableIn(s.view, key)); // (an exile, and -- playtest nov 16 -- a graveyard's flashback or escape cards)
-  const open = () => useGame.getState().openBrowser({ zone: key, title: label });
+  const open = () => useGame.getState().openBrowser({ zone: key });
   return (
     <div
       className={`pile ${zone} ${over ? "drop-over" : ""}`}
@@ -298,7 +298,7 @@ export function CommandZone({ player, me }: { player: string; me: string }) {
   const others = ids.filter((id) => !list.some((c) => c.instance_id === id));
   const label = LABEL.command!;
   // the zone browser, as Library / Graveyard / Exile open theirs (clicking the commander itself still previews it)
-  const open = () => useGame.getState().openBrowser({ zone: key, title: label });
+  const open = () => useGame.getState().openBrowser({ zone: key });
   const onCard = (e: { target: EventTarget }) => (e.target as HTMLElement).closest(".command-card, .tax-btn") != null;
   return (
     <div className={`command-zone ${over ? "drop-over" : ""} ${list.length > 1 ? "partners" : ""}`} data-drop={key}
