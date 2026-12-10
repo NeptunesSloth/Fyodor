@@ -362,7 +362,7 @@ export function TeachPage() {
                 {card && (
                   <div className="t-cardlines">
                     <div className="t-cardname">{card.card.name} <small>{card.card.type_line}</small>
-                      <span className={`t-level lv-${card.level_taught.toLowerCase()}`} title="How much of the card Fyodor plays by itself (with what is taught)">{card.level_taught}</span>
+                      <span className={`t-level lv-${card.level_taught.toLowerCase()}`} title="How much of the card Fyodor plays by itself (with what is taught)">{card.level_taught[0]}{card.level_taught.slice(1).toLowerCase()}</span>
                     </div>
                     <ul>
                       {card.lines.map((l, i) => {

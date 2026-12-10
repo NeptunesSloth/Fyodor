@@ -174,3 +174,28 @@ test("the Commands palette opens one category at a time and fits the window", as
   const height = await page.locator(".t-palette").evaluate((el) => el.getBoundingClientRect().height);
   expect(height).toBeLessThanOrEqual(768 - 52 - 24);
 });
+
+test("Teach's category heads are readable and its headings are sentence case", async ({ page }) => {
+  await page.goto("/#/teach");
+  await expect(page.locator(".t-cathead").first()).toBeVisible();
+  const ratios = await page.locator(".t-cathead").evaluateAll((els) => {
+    const rgb = (s: string) => {
+      const m = s.match(/color\(srgb ([\d.]+) ([\d.]+) ([\d.]+)/);
+      return m ? [m[1], m[2], m[3]].map((v) => Number(v) * 255) : (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    };
+    const lum = (c: number[]) => {
+      const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    return els.map((el) => {
+      const cs = getComputedStyle(el);
+      const stops = cs.backgroundImage.match(/(?:rgba?|color)\([^)]*\)/g)!.map(rgb);
+      const mid = stops[0]!.map((v, i) => (v + stops[stops.length - 1]![i]!) / 2);
+      const [a, b] = [lum(rgb(cs.color)), lum(mid)].sort((x, y) => y - x);
+      return { id: el.id, ratio: (a! + 0.05) / (b! + 0.05) };
+    });
+  });
+  expect(ratios.length).toBeGreaterThan(5);
+  for (const r of ratios) expect(r.ratio, r.id).toBeGreaterThanOrEqual(4.5);
+  await expect(page.locator(".t-read h2")).toHaveCSS("text-transform", "none");
+});
