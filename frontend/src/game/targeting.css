@@ -14,11 +14,9 @@
   border: 1px solid var(--frame); border-top-color: var(--frame-hi); border-radius: 6px;
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 2px var(--frame-inner), 0 14px 34px rgba(0, 0, 0, 0.62);
 }
-/* between my rail's buttons (bottom left) and the log (bottom right), centred in that span */
+/* between my rail's buttons (bottom left) and the turn dial (bottom right, 316px wide), centred in that span */
 @media (min-width: 1000px) {
-  .tgt-bar { left: 288px; right: 156px; width: auto; max-width: 1180px; margin: 0 auto; transform: none; }
-  /* the 3D table's turn dial sits low on the right: the bar stops short of it */
-  .game-screen:has(main.table.is-3d) .tgt-bar { right: 322px; }
+  .tgt-bar { left: 288px; right: 348px; width: auto; max-width: 1180px; margin: 0 auto; transform: none; }
 }
 /* cards in my hand are among the choices: the bar steps up so the hand stays in sight */
 .tgt-bar[data-dock="above-hand"] { bottom: calc(var(--hand-h, 158px) + 8px); }
