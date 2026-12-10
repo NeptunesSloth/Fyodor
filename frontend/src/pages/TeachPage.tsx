@@ -1,7 +1,7 @@
 /**
  * -- Teach Fyodor -- teaching the engine a new mechanic (a keyword like "Plunge N", a keyword action like "dive" — "it dives") or one
  * card's line it still plays by hand, by snapping pieces together like a children's coding app (docs/TEACH_FYODOR.md). Left: the
- * script workspace; right: the COMMANDS palette; top: back, the big ▶ Try it, help, and the taught things as avatars to switch
+ * script workspace; right: the COMMANDS palette; top: the title, the big ▶ Try it, help, and the taught things as avatars to switch
  * between. Under the workspace: what Fyodor reads the pieces as, in plain words, checked live by the engine itself. Everything saved
  * is data, never code.
  */
@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardSearchBox } from "../components/CardSearchBox";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
+import { askConfirm } from "../components/Prompt";
 import { toast, toastError } from "../components/Toasts";
 import { navigate } from "../hooks/useHashRoute";
 import { rememberSeat } from "../services/games";
@@ -223,7 +224,7 @@ export function TeachPage() {
     try {
       const res = await tryIt(entry, card?.card.id);
       if (res.seat) rememberSeat(res.game.id, res.seat.token);
-      navigate(`/game/${res.game.id}`);
+      navigate(`/game/${res.game.id}?from=teach`);
     } catch (e) { toastError(e); setBusy(null); }
   };
   const pickCard = async (c: CardData) => {
@@ -272,8 +273,7 @@ export function TeachPage() {
 
   return (
     <div className="page teach-page" data-testid="teach-page">
-      <header className="t-top">
-        <a className="t-back" href="#/cards" aria-label="Back to Cards"><Icon name="left" size={18} /></a>
+      <header className="page-head t-top">
         <h1>Teach Fyodor</h1>
         {/* (not ready: dimmed flat, still focusable; a click or the tooltip says what's missing) */}
         <button type="button" className="t-play" onClick={ready ? tryNow : () => toast(tryWhy, "info")} disabled={busy !== null} aria-disabled={!ready || undefined}
@@ -434,7 +434,7 @@ export function TeachPage() {
                   </label>
                   <button type="button" className="btn small" onClick={() => load(r)}>Edit</button>
                   <a className="btn small" href={exportUrl([r.id])} download>Export</a>
-                  <button type="button" className="btn small danger" onClick={() => { if (confirm(`Forget ${r.name}? Games in progress keep it.`)) deleteTaught(r.id).then(() => { if (editing === r.id) fresh(); return refresh(); }, toastError); }}>Delete</button>
+                  <button type="button" className="btn small danger" onClick={async () => { if (await askConfirm(`Forget ${r.name}?`, { body: "Games in progress keep it.", confirm: "Forget", danger: true })) deleteTaught(r.id).then(() => { if (editing === r.id) fresh(); return refresh(); }, toastError); }}>Delete</button>
                 </span>
               </li>
             ))}

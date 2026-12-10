@@ -7,8 +7,7 @@
 .page.card-browser { color: var(--room-bone); }
 .card-browser :is(h1, p) { margin: 0; }
 
-.cb-head { margin-bottom: 16px; }
-.cb-head p { margin-top: 5px; font-size: 13.5px; color: var(--text-dim); }
+.card-browser .page-head { flex-direction: column; gap: 5px; margin-bottom: 16px; } /* (the line sits under the title) */
 
 .card-browser .cb-bar { gap: 12px; margin-bottom: 10px; flex-wrap: nowrap; }
 .cb-search { position: relative; flex: 1; min-width: 0; }

@@ -19,15 +19,9 @@
 .cat-when { --cat: var(--c-when); } .cat-if { --cat: var(--c-if); } .cat-cost { --cat: var(--c-cost); } .cat-do { --cat: var(--c-do); }
 .cat-always { --cat: var(--c-always); } .cat-then { --cat: var(--c-then); } .cat-target { --cat: var(--c-target); } .cat-value { --cat: var(--c-value); }
 
-/* ------------------------------------------------------------------------------------------------- the top bar */
-.t-top {
-  display: flex; align-items: center; gap: 14px; min-height: 64px; margin-bottom: 14px; padding: 8px 14px;
-  border-radius: 12px; background: linear-gradient(180deg, #1a1d21, #121416); border: 1px solid var(--hud-edge);
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(215, 174, 99, 0.035), 4px 12px 20px -8px rgba(0, 0, 0, 0.65);
-}
-.teach-page .t-top h1 { margin: 0 8px 0 0; } /* (the shared title's margin would lift it off the bar's centre line) */
-.t-back { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 10px; color: var(--text-dim); background: rgba(255, 255, 255, 0.04); }
-.t-back:hover { color: var(--room-bone); background: rgba(255, 255, 255, 0.08); }
+/* ------------------------------------------------------------------------------------------------- the title row */
+.teach-page .t-top { align-items: center; gap: 14px; min-height: 50px; margin-bottom: 14px; }
+.teach-page .t-top h1 { margin: 0 8px 0 0; } /* (the shared title's margin would lift it off the row's centre line) */
 .t-play {
   display: inline-flex; align-items: center; gap: 10px; height: 46px; padding: 0 22px 0 18px; border-radius: 23px; border: 0; cursor: pointer;
   font: 700 17px/1 var(--font-ui); letter-spacing: 0.02em; color: #06220f;

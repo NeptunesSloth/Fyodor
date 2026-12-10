@@ -11,15 +11,44 @@ import "./cards.css";
 /** Searches to try, one click each (the search syntax by example). */
 const EXAMPLES = ["sol ring", "t:creature c:g mv<=2", 'o:"draw a card"', "is:commander id:rg", "s:cmm"];
 
+// the search, the Tokens switch and the open card live in the address, so Back closes the card and a reload keeps the search
+const here = () => new URLSearchParams(window.location.hash.split("?")[1] ?? "");
+const cardsHash = (q: string, tokens: string, card: string | null) => {
+  const p = new URLSearchParams();
+  if (q) p.set("q", q);
+  if (tokens === "true") p.set("tokens", "true");
+  if (card) p.set("card", card);
+  return `#/cards${p.size ? `?${p}` : ""}`;
+};
+
 export function CardBrowser() {
-  const [query, setQuery] = useState("");
-  const [tokens, setTokens] = useState<"false" | "true">("false");
+  const [query, setQuery] = useState(() => here().get("q") ?? "");
+  const [tokens, setTokens] = useState<"false" | "true">(() => (here().get("tokens") === "true" ? "true" : "false"));
   const [results, setResults] = useState<CardData[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searched, setSearched] = useState(false);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(() => here().get("card"));
   const debounced = useDebounced(query, 180);
+  // typing replaces the entry; opening a card (or a token or printing from one) adds one, counted so Close goes back past them all
+  useEffect(() => {
+    window.history.replaceState(window.history.state, "", cardsHash(debounced, tokens, here().get("card")));
+  }, [debounced, tokens]);
+  useEffect(() => {
+    const onPop = () => setSelected(here().get("card"));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  const open = (id: string) => {
+    window.history.pushState({ cards: ((window.history.state as { cards?: number } | null)?.cards ?? 0) + 1 }, "", cardsHash(debounced, tokens, id));
+    setSelected(id);
+  };
+  const close = () => {
+    const depth = (window.history.state as { cards?: number } | null)?.cards ?? 0;
+    if (depth) window.history.go(-depth);
+    else window.history.replaceState(window.history.state, "", cardsHash(debounced, tokens, null));
+    setSelected(null);
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -49,9 +78,9 @@ export function CardBrowser() {
   const what = tokens === "true" ? "token" : "card";
   return (
     <div className="page card-browser">
-      <header className="cb-head">
+      <header className="page-head">
         <h1>Cards</h1>
-        <p>Every card Fyodor knows, for looking things up. Choose one for its rules text, tokens and printings. A mechanic Fyodor
+        <p className="page-sub">Every card Fyodor knows, for looking things up. Choose one for its rules text, tokens and printings. A mechanic Fyodor
           doesn't play yet? <a href="#/teach">Teach Fyodor</a>.</p>
       </header>
       <div className="toolbar cb-bar">
@@ -89,7 +118,7 @@ export function CardBrowser() {
       )}
       <div className="card-grid">
         {results.map((c) => (
-          <button key={c.id} className="grid-card" onClick={() => setSelected(c.id)} title={c.name}>
+          <button key={c.id} className="grid-card" onClick={() => open(c.id)} title={c.name}>
             <CardFace card={c} size="normal" />
           </button>
         ))}
@@ -102,7 +131,7 @@ export function CardBrowser() {
           <p>Check the spelling, or search by part of a name. Filters: <code>t:</code> type, <code>c:</code> colour, <code>mv:</code> mana value, <code>o:</code> rules text, <code>id:</code> colour identity, <code>s:</code> set.</p>
         </div>
       )}
-      {selected && <CardModal id={selected} onClose={() => setSelected(null)} onSelect={setSelected} />}
+      {selected && <CardModal id={selected} onClose={close} onSelect={open} />}
     </div>
   );
 }
