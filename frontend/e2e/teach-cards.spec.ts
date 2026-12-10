@@ -1,4 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
+const HOST_ONLY_NOTE = "Open Fyodor from its launcher on the host computer to use host tools."; // (services/hostSession.ts)
+import { newPlayer } from "./helpers";
 
 const h1Left = async (page: Page, hash: string) => {
   await page.goto(`/${hash}`);
@@ -68,4 +70,73 @@ test("Cards keeps the search in the address: Back closes an open card, a reload 
   await expect(page.locator(".cb-count")).toContainText("for “forest”");
   await page.goBack();
   await expect(page).toHaveURL(/#\/decks$/);
+});
+
+const pieces = (page: Page) => page.locator(".t-work [data-row]");
+
+test("the ability you are building survives Try it, a kind switch, and only Start another clears it", async ({ page }) => {
+  await teachMill(page, "Glimmerdive");
+  await page.getByTestId("teach-try").click();
+  await page.waitForURL(/#\/game\/[^?]+\?from=teach$/, { timeout: 30_000 });
+  await page.getByRole("link", { name: "Back to Teach Fyodor" }).click();
+  await expect(page.getByTestId("teach-name")).toHaveValue("Glimmerdive");
+  await expect(pieces(page)).toHaveCount(2);
+  await page.getByTestId("teach-kind-action").click();
+  await page.getByRole("button", { name: "A keyword", exact: true }).click();
+  await expect(page.getByTestId("teach-name")).toHaveValue("Glimmerdive");
+  await expect(pieces(page)).toHaveCount(2);
+  await expect(page.getByTestId("teach-verdict")).toHaveText(/Fyodor understands/, { timeout: 20_000 });
+  await page.getByTestId("teach-save").click();
+  await page.getByRole("button", { name: "Start another" }).click();
+  await page.reload();
+  await expect(page.getByTestId("teach-name")).toHaveValue("");
+  await expect(pieces(page)).toHaveCount(0);
+});
+
+test("Teach's guidance fits the mode and never shows a field name", async ({ page }) => {
+  await page.goto("/#/teach");
+  await page.getByRole("button", { name: "Draw cards", exact: true }).click({ force: true }); // (aria-disabled: nowhere to put it yet)
+  await expect(page.locator(".toast")).toContainText("Start with a When piece");
+  await page.getByTestId("teach-kind-action").click();
+  await expect(page.locator(".t-read .t-hint")).not.toContainText("When piece");
+  await page.getByRole("button", { name: "A keyword", exact: true }).click();
+  await page.getByTestId("teach-name").fill("Surge");
+  await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.getByRole("button", { name: "Mill cards", exact: true }).click();
+  await expect(page.getByTestId("teach-verdict")).toHaveText(/already knows/, { timeout: 20_000 });
+  await expect(page.getByTestId("teach-verdict")).not.toHaveText(/^name:/);
+});
+
+test("Escape closes a number chip's editor even at its minimum", async ({ page }) => {
+  await page.goto("/#/teach");
+  await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.getByRole("button", { name: "Draw cards", exact: true }).click();
+  await pieces(page).filter({ hasText: /draw/i }).locator(".t-chip").first().click();
+  await expect(page.locator(".t-pop")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".t-pop")).toHaveCount(0);
+});
+
+test("a card line that names an action offers to teach it once", async ({ page }) => {
+  await page.route(/\/api\/teach\/card\//, (route) => route.fulfill({ json: {
+    card: { id: "x", name: "Diving Tester", oracle_id: "o", type_line: "Creature", has_script: false }, level: "PARTIAL", level_taught: "PARTIAL",
+    lines: [{ text: "When this creature enters, it dives.", face: "Diving Tester", type_line: "Creature", manual: true, taught_id: null, keyword: null,
+      action: { name: "dive", param: false } }],
+  } }));
+  await page.goto("/#/teach");
+  await page.getByRole("button", { name: "One card's line" }).click();
+  await page.getByPlaceholder("Find the card…").fill("Opt");
+  await page.locator(".t-cardpick .search-results li").first().click();
+  await expect(page.locator(".t-cardlines li")).toHaveCount(1);
+  await expect(page.getByRole("button", { name: /as an action/ })).toHaveCount(1);
+});
+
+test("a guest is told up front that only the host can teach", async ({ browser }) => {
+  const guest = await newPlayer(browser, true);
+  const page = guest.page;
+  await page.goto("/#/teach");
+  await expect(page.getByTestId("teach-save")).toBeDisabled();
+  await expect(page.getByTestId("teach-host-only")).toHaveText(HOST_ONLY_NOTE);
+  await expect(page.getByTestId("teach-try")).toHaveAttribute("title", HOST_ONLY_NOTE);
+  await guest.context.close();
 });
