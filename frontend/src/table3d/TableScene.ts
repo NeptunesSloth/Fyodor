@@ -74,7 +74,7 @@ import { ArrangedBoards, AU, orderFromRest, reorderMat, TILE_SQUASH, tileScale, 
 import { freeCovers, pileBadgeSpot } from "./covers";
 import { litCards } from "../game/combatFilter";
 import { FLAT_LOOK, nameScreenEm, tileLook, tileOverlayCanvas, tileTexture, TILE_PX, zoomStep, type TileLook } from "./tiles";
-import { fitCamera, type FitPoint, FOCUS_ELEVATION, LENS_REACH, ndcBox, nearFarFor, offMat, OVERVIEW_ELEVATION, propSpots, seatElevation, seatPoints, TABLE_FOV, tableLens, tablePoints, tableRect, viewDir } from "./framing";
+import { fitCamera, type FitPoint, FOCUS_ELEVATION, lensReach, ndcBox, nearFarFor, offMat, OVERVIEW_ELEVATION, propSpots, seatElevation, seatPoints, TABLE_FOV, tableFov, tableLens, tablePoints, tableRect, viewDir } from "./framing";
 import { boardOrder, saveBoardOrder } from "../game/arrange";
 import { useBoardOrderTick } from "../game/arrangeDrop";
 import { tokenArtFace, tokenArtId } from "../game/tokenArt";
@@ -353,6 +353,8 @@ export class TableScene {
   private camGoalPos = new THREE.Vector3(0, 30, 30);
   /** -- camera -- the lens the camera is going to (wider when orbited below the view's pitch). */
   private camGoalFov = TABLE_FOV;
+  /** This table's lens (by its seat count: framing.tableFov). */
+  private get fov(): number { return tableFov(this.seatList.length); }
   private camGoalLook = new THREE.Vector3();
   private preset: CameraPreset = "seat";
   /** -- camera -- the player's move of the view (table3d/cameraControls.ts), and the one kept for each view left behind. */
@@ -617,7 +619,7 @@ export class TableScene {
   /** The arrow keys: pan the view a step (Shift: three steps). */
   panView(dir: "left" | "right" | "up" | "down", fast: boolean): void {
     if (!this.camBase) return;
-    this.moveView(panKey(this.adj, this.camBase, dir, fast, this.panBounds(), 1 / LENS_REACH));
+    this.moveView(panKey(this.adj, this.camBase, dir, fast, this.panBounds(), 1 / lensReach(this.fov)));
   }
 
   /** -- camera -- the player moved the view. */
@@ -653,8 +655,8 @@ export class TableScene {
     this.post?.setSize(w, h);
     // frame the table above the hand: render the lower part of a taller frame, which lifts what the camera looks at by
     // half the hand band (picking and projection use the same matrices); the aspect is that whole frame's
-    const fov = this.camGoalFov === TABLE_FOV ? TABLE_FOV : this.camera.fov; // (the lens of an orbit below the view's pitch, kept)
-    tableLens(w, h, this.camera);
+    const fov = this.camGoalFov === this.fov ? this.fov : this.camera.fov; // (the lens of an orbit below the view's pitch, kept)
+    tableLens(w, h, this.camera, this.fov);
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
     this.updateCameraGoal();
@@ -925,7 +927,7 @@ export class TableScene {
     if (this.viewW < 2 || this.viewH < 2 || !this.seatList.length) return;
     const cam = this.goalCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     cam.fov = this.camGoalFov;
     cam.updateProjectionMatrix();
     cam.position.copy(this.camGoalPos);
@@ -1441,7 +1443,7 @@ export class TableScene {
     if (!f) return null;
     const cam = this.fitCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     cam.position.copy(f.pos);
     cam.lookAt(f.look);
     cam.updateMatrixWorld(true);
@@ -2313,21 +2315,21 @@ export class TableScene {
       const [dx, dz] = toWorld({ ...mine, x: 0, z: 0 }, 0, 1);
       const f = frameBox(box, [dx, dz], typeof preset === "object" && "stack" in preset ? { y: 1, elevation: 0.8 } : {});
       look = new THREE.Vector3(...f.look);
-      pos = new THREE.Vector3(...f.pos).sub(look).multiplyScalar(LENS_REACH).add(look); // (framed for a 42° lens)
+      pos = new THREE.Vector3(...f.pos).sub(look).multiplyScalar(lensReach(this.fov)).add(look); // (framed for a 42° lens)
     } else if (typeof preset === "object" && "card" in preset) {
       // close up on one card, seen from my side of the table
       const c = this.cards.get(preset.card);
       look = c ? c.target.clone().setY(0) : new THREE.Vector3();
       const [dx, dz] = toWorld({ ...mine, x: 0, z: 0 }, 0, 1);
-      pos = look.clone().add(new THREE.Vector3(dx * 2.6, 5.2, dz * 2.6).multiplyScalar(LENS_REACH)); // (framed for a 42° lens)
+      pos = look.clone().add(new THREE.Vector3(dx * 2.6, 5.2, dz * 2.6).multiplyScalar(lensReach(this.fov))); // (framed for a 42° lens)
     } else {
       // a close-up with nothing left to show: my seat
       ({ pos, look } = this.fitView("seat", mine)!);
     }
     // -- camera -- the player's move of this view, on top of how the view frames it
     this.camBase = { pos: pos.clone(), look: look.clone() };
-    const moved = adjustCamera(this.camBase, this.adj, TABLE_FOV);
-    this.camGoalFov = moved.fov ?? TABLE_FOV;
+    const moved = adjustCamera(this.camBase, this.adj, this.fov);
+    this.camGoalFov = moved.fov ?? this.fov;
     const off = moved.pos.clone().sub(moved.look);
     this.camGoalPos.copy(moved.pos);
     this.camGoalLook.copy(moved.look);
@@ -2354,7 +2356,7 @@ export class TableScene {
     if (this.fitKey === key && this.fitted) return { pos: this.fitted.pos.clone(), look: this.fitted.look.clone() };
     const cam = this.fitCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     let pts: FitPoint[];
     let dir: THREE.Vector3;
     if (typeof preset === "object") {
@@ -2411,7 +2413,7 @@ export class TableScene {
     if (!f) return null;
     const cam = this.fitCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     cam.position.copy(f.pos);
     cam.lookAt(f.look);
     cam.updateMatrixWorld(true);

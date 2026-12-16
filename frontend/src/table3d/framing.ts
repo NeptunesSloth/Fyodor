@@ -19,8 +19,20 @@ export interface FrameRect { left: number; right: number; bottom: number; top: n
  * mat is about 0.9 as wide and as tall as mine) even though the table is seen low.
  */
 export const TABLE_FOV = 8;
+/**
+ * Three and four seats: a wider lens seen lower, so the table reads as a table I sit at (my row nearer and larger, the far
+ * row receding) and not as a plan of one. 1v1 is already seen low; five and six seats need the plan to fit.
+ */
+export const SEATED_FOV = 18;
+export function tableFov(seats: number): number {
+  return seats === 3 || seats === 4 ? SEATED_FOV : TABLE_FOV;
+}
+/** How much further back a view framed for the old 42° lens must stand with a `fov` lens. */
+export function lensReach(fov: number): number {
+  return Math.tan(THREE.MathUtils.degToRad(21)) / Math.tan(THREE.MathUtils.degToRad(fov / 2));
+}
 /** How much further back a view framed for the old 42° lens must stand to frame the same (the close-ups C, K, X). */
-export const LENS_REACH = Math.tan(THREE.MathUtils.degToRad(21)) / Math.tan(THREE.MathUtils.degToRad(TABLE_FOV / 2));
+export const LENS_REACH = lensReach(TABLE_FOV);
 /** The share of the canvas height the frame is lifted by (the hand's band): the picture is the lower part of a taller frame. */
 export const HAND_BAND = 0.16;
 
@@ -28,11 +40,11 @@ export const HAND_BAND = 0.16;
  * The table's camera lens for a w × h canvas: the picture is the lower part of a frame taller by the hand band (which
  * lifts what the camera looks at above my hand); the aspect is the whole frame's, so nothing is squeezed.
  */
-export function tableLens(w: number, h: number, cam = new THREE.PerspectiveCamera()): THREE.PerspectiveCamera {
+export function tableLens(w: number, h: number, cam = new THREE.PerspectiveCamera(), fov = TABLE_FOV): THREE.PerspectiveCamera {
   const W = Math.max(1, w);
   const H = Math.max(1, h);
   const band = Math.round(H * HAND_BAND);
-  cam.fov = TABLE_FOV;
+  cam.fov = fov;
   cam.aspect = W / (H + band);
   cam.setViewOffset(W, H + band, 0, band, W, H);
   cam.updateProjectionMatrix();
@@ -70,9 +82,12 @@ export const DUEL_ELEVATION = DUEL_VIEW;
  * column: seen lower, so the pair isn't a tall strip in the middle of a wide screen (a little higher on a narrow,
  * tall screen, which has the height for it). `aspect`: the canvas's width over its height.
  */
+/** Three and four seats (see SEATED_FOV). */
+export const SEATED_ELEVATION = 1.05;
+
 export function seatElevation(seats: number, aspect = 16 / 9): number {
   if (seats === 2) return aspect < 1.25 ? DUEL_ELEVATION + 0.12 : DUEL_ELEVATION;
-  return seats > 4 ? 1.4 : 1.2;
+  return seats > 4 ? 1.4 : SEATED_ELEVATION;
 }
 
 /** How tall a table prop may stand (world units): its top is framed with the table. */
