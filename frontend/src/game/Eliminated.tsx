@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardFace } from "../cards/CardFace";
 import { Modal } from "../components/Modal";
+import { useDismiss } from "../components/dismiss";
 import { toast, toastError } from "../components/Toasts";
 import { rememberMyDeck, rememberSeat } from "../services/games";
 import { deckLabCopy, openPractice, ownDeck, type OwnDeckCard } from "../services/night";
@@ -53,6 +54,7 @@ export function Eliminated({ view, me, sceneOn }: { view: GameView; me: string; 
     }
     setStage("pill");
   };
+  useDismiss(stage === "hub", settle); // Escape = Keep watching
   const local = view.game.mode === "local";
   const viewer = local ? me : undefined;
   const open = (what: "hands" | "lab" | SideActivity) => {
@@ -97,6 +99,7 @@ export function Eliminated({ view, me, sceneOn }: { view: GameView; me: string; 
               <span className="night-result-line">The game goes on. You still see the table as everyone else does.</span>
             </div>
             <div className="night-actions">
+              <button className="tt-btn brass" onClick={settle}>Keep watching</button>
               <button className="tt-btn" disabled={busy} data-testid="open-practice" onClick={() => void practiceTable()}
                 title="A private table with your own deck: shuffle, draw, mulligan, play, tokens, counters, undo. Only you see it.">
                 Practice table
@@ -116,7 +119,6 @@ export function Eliminated({ view, me, sceneOn }: { view: GameView; me: string; 
                   Next game
                 </button>
               )}
-              <button className="tt-btn brass" onClick={settle}>Keep watching</button>
             </div>
             <div className="elim-links">
               {!local && <button className="elim-link" data-testid="open-predictions" onClick={() => open("predictions")}>Predictions</button>}
@@ -129,8 +131,8 @@ export function Eliminated({ view, me, sceneOn }: { view: GameView; me: string; 
                 Game log
               </button>
               <a href="#/stats" target="_blank" rel="noopener noreferrer">Pod stats ↗</a>
-              <a href="#/cards" target="_blank" rel="noopener noreferrer">Card browser ↗</a>
-              {!local && <a href="#/play">Leave table</a>}
+              <a href="#/cards" target="_blank" rel="noopener noreferrer">Cards ↗</a>
+              {!local && <a href="#/play">Back to Play</a>}
             </div>
           </div>
         </div>

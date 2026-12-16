@@ -1,0 +1,97 @@
+// rakdos spell slinging
+// https://archidekt.com/decks/15358205
+// exported from the owner's Fyodor library on 2026-12-01
+
+
+// commander
+1 Kuja, Genome Sorcerer // Trance Kuja, Fate Defied
+
+// main
+1 Shock
+1 Strike It Rich
+1 Crimson Wisps
+1 Cling to Dust
+1 Crash Through
+1 Renegade Tactics
+1 Cremate
+1 Light Up the Stage
+1 Expedite
+1 Sign in Blood
+1 Corrupted Conviction
+1 Feed the Swarm
+1 Artist's Talent
+1 Isengard Unleashed
+1 Smoldering Marsh
+1 Dragonskull Summit
+1 Lightning Bolt
+1 Command Tower
+1 Arcane Signet
+1 Transpose
+1 Harmonic Prodigy
+1 Wizard's Lightning
+1 Vandalblast
+1 Seething Song
+1 Boltwave
+1 Ruby Medallion
+1 Demand Answers
+1 Overmaster
+1 Sol Ring
+1 Blackcleave Cliffs
+1 Haunted Ridge
+1 Tainted Peak
+1 Lindblum, Industrial Regency // Mage Siege
+1 Blazemire Verge
+1 Mana Geyser
+1 Storm-Kiln Artist
+1 Past in Flames
+1 Big Score
+1 Thrill of Possibility
+1 Path of Ancestry
+1 Electro, Assaulting Battery
+1 Dark Ritual
+1 Roaming Throne
+1 Deflecting Swat
+1 Jeska's Will
+1 Blightstep Pathway // Searstep Pathway
+1 Hexing Squelcher
+1 Vivi's Persistence
+1 Pyretic Ritual
+1 Saw in Half
+1 Lotus Petal
+1 Deadly Rollick
+1 Chrome Mox
+1 Cabal Ritual
+1 Vampiric Tutor
+1 Reiterate
+1 Three Tree City
+1 Battle Hymn
+1 Imperial Seal
+1 Molten Duplication
+1 Twinflame
+1 Reliquary Tower
+1 Demonic Tutor
+1 Solphim, Mayhem Dominus
+1 Peer into the Abyss
+1 Grapeshot
+1 Birgi, God of Storytelling // Harnfel, Horn of Bounty
+1 Read the Bones
+1 Ashling, Flame Dancer
+1 Unexpected Windfall
+14 Mountain
+6 Swamp
+1 Feign Death
+1 Treasonous Ogre
+1 Tibalt's Trickery
+1 Dualcaster Mage
+1 Ad Nauseam
+1 Yawgmoth's Will
+1 Beseech the Mirror
+1 Bonus Round
+1 Bojuka Bog
+
+// maybeboard
+1 Wizard
+1 Treasure
+1 Hero
+1 Wizard
+1 Wicked // Cursed

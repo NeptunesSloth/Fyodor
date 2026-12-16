@@ -51,7 +51,7 @@ function ChipEditor({ slot, value, voc, param, me, onPick, onClose }: {
   const box = useRef<HTMLDivElement>(null);
   const [text, setText] = useState(String(value));
   useEffect(() => {
-    const first = box.current?.querySelector<HTMLElement>("button, input");
+    const first = box.current?.querySelector<HTMLElement>("button:not(:disabled), input:not(:disabled)");
     first?.focus();
     const away = (e: PointerEvent) => { if (box.current && !box.current.contains(e.target as globalThis.Node)) onClose(); };
     window.addEventListener("pointerdown", away);

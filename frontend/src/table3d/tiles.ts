@@ -86,9 +86,14 @@ export const NAME_ASC = 0.78;
 export const NAME_DESC = 0.24;
 /** The name bar's text band, as drawn, at most this share of the tile's width (a tiny tile's name is smaller). */
 const BAND_MAX = 0.26;
-/** The smallest the names' em is on screen in a seat view (CSS px): a capital about 7.5 px tall. */
-export const NAME_MIN_SCREEN = 10;
+/** The smallest the names' em is on screen in a seat view (CSS px): a capital about 8 px tall (the 11px floor). */
+export const NAME_MIN_SCREEN = 11;
 const NAME_MAX_SCREEN = 14;
+
+/** The zoom step a view is drawn at, by its px per unit over the seat view's: names keep their cut when zoomed in. */
+export function zoomStep(ratio: number): 1 | 2 | 4 {
+  return ratio >= 3.2 ? 4 : ratio >= 1.6 ? 2 : 1;
+}
 
 /**
  * The names' size on screen (CSS px per em) for a seat view whose table is `ppu` CSS px per world unit across: one size
@@ -153,7 +158,12 @@ export function tileMetrics(W: number, look: TileLook = FLAT_LOOK): { bar: numbe
   return { ...nameBand(W, look), pt: { x: W - w - W * 0.045, y: H - h - W * 0.045, w, h } };
 }
 
-function ptPlate(g: CanvasRenderingContext2D, W: number, text: string, ink: string, edge: string, arrow = ""): void {
+/** How many keyword coins a tile shows for `n` keywords: two, or one and a +N chip (the row ends left of the P/T plate). */
+export function keywordCoins(n: number): number {
+  return n > 2 ? 1 : n;
+}
+
+function ptPlate(g: CanvasRenderingContext2D, W: number, text: string, ink: string, edge: string, arrow = "", stretch = 1): void {
   const { pt } = tileMetrics(W);
   g.font = `700 ${Math.round(W * 0.19)}px ${DISPLAY}`;
   const tw = g.measureText(text).width + (arrow ? W * 0.1 : 0);
@@ -172,11 +182,16 @@ function ptPlate(g: CanvasRenderingContext2D, W: number, text: string, ink: stri
   g.textAlign = "center";
   g.textBaseline = "middle";
   const cx = x + w / 2 + (arrow ? W * 0.04 : 0);
-  g.fillText(text, cx, pt.y + pt.h / 2 + W * 0.012);
+  // drawn tall like the name (the table is seen at a slant), as tall as the plate holds
+  g.save();
+  g.translate(0, pt.y + pt.h / 2);
+  g.scale(1, Math.min(stretch, 1.4));
+  g.fillText(text, cx, W * 0.012);
   if (arrow) {
     g.font = `800 ${Math.round(W * 0.09)}px ${UI}`;
-    g.fillText(arrow, x + W * 0.075, pt.y + pt.h / 2 + W * 0.005);
+    g.fillText(arrow, x + W * 0.075, W * 0.005);
   }
+  g.restore();
 }
 
 /** The name bar's crown or token ring and the name, and the P/T plate. */
@@ -216,7 +231,7 @@ function drawTileName(g: CanvasRenderingContext2D, W: number, spec: TileSpec, p:
   g.shadowColor = "transparent";
   g.shadowOffsetY = 0;
   // power and toughness on a parchment plate, as on the proxy card
-  if (p.stat?.kind === "pt") ptPlate(g, W, p.stat.text, INK, "#2a2219");
+  if (p.stat?.kind === "pt") ptPlate(g, W, p.stat.text, INK, "#2a2219", "", look.stretch);
 }
 
 /** Draw a tile (with the art when `img` has loaded). */
@@ -400,7 +415,7 @@ export function tileOverlayCanvas(o: CardOverlay, px = 256, look: TileLook = FLA
   if (o.pt) {
     const up = o.pt.dir > 0;
     const down = o.pt.dir < 0;
-    ptPlate(g, W, o.pt.text, up ? "#155228" : down ? "#8c1f17" : INK, up ? "#2f8a52" : down ? "#b33c32" : "#2a2219", up ? "▲" : down ? "▼" : "");
+    ptPlate(g, W, o.pt.text, up ? "#155228" : down ? "#8c1f17" : INK, up ? "#2f8a52" : down ? "#b33c32" : "#2a2219", up ? "▲" : down ? "▼" : "", look.stretch);
   }
   if (o.damage) {
     g.font = `800 ${Math.round(W * 0.12)}px ${UI}`;
@@ -413,9 +428,9 @@ export function tileOverlayCanvas(o: CardOverlay, px = 256, look: TileLook = FLA
     g.fillStyle = "#ffb3a8";
     g.fillText(text, x + w / 2, y + h / 2 + 1);
   }
-  // keywords from counters or effects: initials on small coins along the bottom left (at most 3, then +N)
+  // keywords from counters or effects: initials on small coins along the bottom left (at most 2, then +N)
   const kw = o.keywords;
-  const shown = kw.slice(0, kw.length > 3 ? 2 : 3);
+  const shown = kw.slice(0, keywordCoins(kw.length));
   const R = W * 0.075;
   shown.forEach(({ kind, n }, i) => {
     const cx = W * 0.05 + R + i * (R * 2 + W * 0.02);

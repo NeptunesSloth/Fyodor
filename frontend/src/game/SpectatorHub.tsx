@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { SPECTATOR, type GameView } from "../types/game";
+import { useDismiss } from "../components/dismiss";
 import { DamageSandbox } from "./DamageSandbox";
 import { NextGameDialog } from "./NextGame";
 import { PredictionsDialog } from "./Predictions";
@@ -67,6 +68,7 @@ export function SpectatorHub({ view }: { view: GameView }) {
 
 /** The spectator hub's plaque: its activities and Keep watching. */
 export function SpectatorMenu({ onStart, onClose }: { onStart: (what: SideActivity) => void; onClose: () => void }) {
+  useDismiss(true, onClose); // Escape = Keep watching
   return (
     <div className="night-result plaque-wrap" data-testid="spectator-hub">
       <div className="plaque night-result-body">
@@ -75,6 +77,7 @@ export function SpectatorMenu({ onStart, onClose }: { onStart: (what: SideActivi
           <span className="night-result-line">You see what everyone at the table sees.</span>
         </div>
         <div className="night-actions">
+          <button className="tt-btn brass" onClick={onClose}>Keep watching</button>
           <button className="tt-btn" onClick={() => onStart("sandbox")} title="Try out a combat on the public board; the game never changes">Damage sandbox</button>
           <button className="tt-btn" onClick={() => onStart("predictions")} title="Fake points: who wins, who goes out next">Predictions</button>
           <button className="tt-btn" onClick={() => onStart("next")} title="Queue the deck you want to bring when you take a seat in the lobby">Next game</button>
@@ -82,7 +85,6 @@ export function SpectatorMenu({ onStart, onClose }: { onStart: (what: SideActivi
             title="Roll some dice, spin for a random player, keep a tally: only in this browser, the game never changes">
             Dice & toys
           </button>
-          <button className="tt-btn brass" onClick={onClose}>Keep watching</button>
         </div>
       </div>
     </div>

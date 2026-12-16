@@ -89,7 +89,8 @@ test("3D table: seats, drag from hand onto the table, right-click menu, tap", as
   await page.mouse.click(taxChip.x, taxChip.y);
   await expect.poll(async () => ((await view()) as unknown as { players: { id: string; commanders: { tax: number }[] }[] }).players.find((p) => p.id === "p1")!.commanders[0]!.tax).toBe(2);
 
-  // the card importer, from the top bar, opens over the 3D table
+  // the card importer, from More, opens over the 3D table
+  await page.getByTestId("table-menu").click();
   await page.getByTestId("open-importer").click();
   await expect(page.getByTestId("table-importer")).toBeVisible();
   await page.keyboard.press("Escape");

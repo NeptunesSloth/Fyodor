@@ -40,7 +40,7 @@ export function CommanderMatrixToggle() {
     <div className="cmd-matrix-wrap">
       <button className="cmd-toggle" onClick={() => setOpen((o) => !o)} aria-expanded={open} data-testid="cmd-matrix-toggle"
         title="Every commander's damage to every player">
-        <span>Whole table</span> {open ? "▴" : "▾"}
+        <span>All commander damage</span> {open ? "▴" : "▾"}
       </button>
       {open && <CommanderMatrix players={players} />}
     </div>

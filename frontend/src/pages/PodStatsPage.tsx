@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
+import { askConfirm } from "../components/Prompt";
 import { ResultForm, draftValid, type ResultDraft } from "../components/ResultForm";
 import { toast, toastError } from "../components/Toasts";
 import { lanInfo } from "../services/games";
@@ -113,7 +114,7 @@ export function PodStatsPage() {
           <span className="ps-empty-seats" aria-hidden><i /><i /><i /><i /></span>
           <h2 id="ps-empty-title">No games recorded yet</h2>
           <p>At the end of a game the host chooses <b>End game</b> and records who won. Each game then shows up here: who played which commander, who won, who went out when, and the final board.</p>
-          <a className="tt-btn brass ps-empty-go" href="#/play">Start a game</a>
+          {host && <a className="tt-btn brass lead ps-empty-go" href="#/play">Start a game</a>}
         </section>
       ) : (
         <>
@@ -299,7 +300,7 @@ function GameEntry({ result: r, host, found, onEdit, onDeleted }: { result: Game
           <span className="ps-game-acts">
             <button className="tt-btn ghost" onClick={onEdit} data-testid="edit-result">Edit result</button>
             <button className="tt-btn ghost ps-delete" onClick={async () => {
-              if (!window.confirm(`Delete Game #${r.number}'s result? Statistics are recomputed without it.`)) return;
+              if (!(await askConfirm(`Delete Game #${r.number}'s result?`, { body: "Statistics are recomputed without it.", confirm: "Delete result", danger: true }))) return;
               await deleteResult(r.id).then(() => toast("Result deleted"), toastError);
               onDeleted();
             }}>Delete</button>

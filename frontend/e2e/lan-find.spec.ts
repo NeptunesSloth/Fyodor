@@ -22,7 +22,7 @@ async function openLobby(page: Page, opts: { table: string; name: string; passwo
   return { gameId: page.url().split("/game/")[1]!.split(/[?#]/)[0]!, code };
 }
 
-/** A tile on the Play page's "Tables in progress". */
+/** A tile on the guest's "Games on your network". */
 const tile = (page: Page, name: string) => page.locator(".pg-shelf .pg-tile", { hasText: name });
 
 test("a device on the network joins a lobby right from its tile", async ({ browser }) => {
@@ -42,7 +42,7 @@ test("a device on the network joins a lobby right from its tile", async ({ brows
   await expect(host.page.getByTestId("seat-p2")).toContainText("Bob");
   // back on the Play page, this browser's seat opens instead of taking another one
   await guest.page.goto("/#/play");
-  await expect(tile(guest.page, "Tile night").getByRole("button", { name: "Open “Tile night”" })).toBeVisible();
+  await expect(tile(guest.page, "Tile night").getByRole("button", { name: "Continue “Tile night”" })).toBeVisible();
   await expect(tile(guest.page, "Tile night").getByRole("button", { name: /^Join/ })).toHaveCount(0);
 
   await host.context.close();
@@ -81,6 +81,18 @@ test("a join link from another computer's Fyodor lands in the lobby, seated", as
   await expect(guest.page.getByTestId("lobby")).toBeVisible();
   expect(guest.page.url()).toContain(`#/game/${gameId}`);
   await expect(host.page.getByTestId("seat-p2")).toContainText("Carol");
+
+  // the host's own invite link carries no name: a visitor without one is asked for it before a seat is taken
+  const nameless = await newPlayer(browser, true);
+  await nameless.page.goto(`/#/play?code=${code}&join=1`);
+  await expect(nameless.page.getByRole("heading", { name: "You're invited" })).toBeVisible();
+  await expect(nameless.page.getByTestId("join-name")).toBeFocused();
+  await expect(nameless.page.getByTestId("join-submit")).toBeDisabled();
+  await nameless.page.getByTestId("join-name").fill("Dana");
+  await nameless.page.getByTestId("join-submit").click();
+  await expect(nameless.page.getByTestId("lobby")).toBeVisible();
+  await expect(host.page.getByTestId("seat-p3")).toContainText("Dana");
+  await nameless.context.close();
 
   await watcher.page.goto(`/#/play?code=${code}&watch=1`);
   await expect(watcher.page.getByTestId("lobby")).toBeVisible();

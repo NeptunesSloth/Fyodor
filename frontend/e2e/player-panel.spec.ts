@@ -18,6 +18,10 @@ test("2D: player panels open in full view, with the commander damage matrix", as
     await page.getByTestId(`seat-${seat}`).click();
     const toggle = page.getByTestId("cmd-matrix-toggle");
     await expect(toggle).toBeInViewport();
+    await expect(toggle).toContainText("All commander damage");
+    const menu = (await page.getByRole("button", { name: "Player menu" }).boundingBox())!;
+    expect(menu.width).toBeGreaterThanOrEqual(26);
+    expect(menu.height).toBeGreaterThanOrEqual(26);
     await toggle.click(); // a clipped or covered panel can't be clicked
     await expect(page.getByTestId("cmd-matrix")).toBeInViewport();
     await page.getByTestId(`seat-${seat}`).click(); // close it again

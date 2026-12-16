@@ -55,24 +55,9 @@ export function DeckPicker({ decks, value, seat, usedBy, onPick, onClose, extra,
             const on = d.id === value;
             const others = usedBy.get(d.id);
             return (
-              <li key={d.id}>
-                <button className={`dp-deck ${on ? "on" : ""}`} aria-pressed={on} onClick={() => onPick(d.id)} data-testid={`pick-deck-${d.id}`}>
-                  <span className="dp-art">{d.commanders.length && d.cover_id ? <CommanderArt id={d.cover_id} /> : <CommanderArt back />}</span>
-                  <span className="dp-text">
-                    <span className="dp-cmdr">{deckTitle(d)}</span>
-                    <span className="dp-sub">
-                      {d.commanders.length > 0 && <span className="dp-name">{d.name}</span>}
-                      <ColorPips colors={d.color_identity} />
-                    </span>
-                    <span className="dp-facts">
-                      <span>{deckSize(d)} cards</span>
-                      {d.unresolved > 0 && <span className="dp-warn">{d.unresolved} not found</span>}
-                      {on ? <span className="dp-here"><Icon name="check" size={13} />This seat</span>
-                        : others ? <span>Also at {others.join(", ")}'s seat</span> : null}
-                    </span>
-                  </span>
-                </button>
-              </li>
+              <DeckTile key={d.id} deck={d} on={on} onPick={() => onPick(d.id)} testId={`pick-deck-${d.id}`}
+                note={on ? <span className="dp-here"><Icon name="check" size={13} />This seat</span>
+                  : others ? <span>Also at {others.join(", ")}'s seat</span> : null} />
             );
           })}
           {!q && !noEmpty && (
@@ -90,5 +75,30 @@ export function DeckPicker({ decks, value, seat, usedBy, onPick, onClose, extra,
         {q && shown.length === 0 && <p className="dp-none-yet">No deck or commander matches “{q}”.</p>}
       </div>
     </Modal>
+  );
+}
+
+/** One library deck as a tile: its commander's art, the commander and the deck's name, colours, size (Play and the lobby). */
+export function DeckTile({ deck: d, on, note, disabled, onPick, testId }: {
+  deck: DeckSummary; on?: boolean; note?: ReactNode; disabled?: boolean; onPick: () => void; testId?: string;
+}) {
+  return (
+    <li>
+      <button className={`dp-deck ${on ? "on" : ""}`} aria-pressed={on} disabled={disabled} onClick={onPick} data-testid={testId}>
+        <span className="dp-art">{d.commanders.length && d.cover_id ? <CommanderArt id={d.cover_id} /> : <CommanderArt back />}</span>
+        <span className="dp-text">
+          <span className="dp-cmdr">{deckTitle(d)}</span>
+          <span className="dp-sub">
+            {d.commanders.length > 0 && <span className="dp-name">{d.name}</span>}
+            <ColorPips colors={d.color_identity} />
+          </span>
+          <span className="dp-facts">
+            <span>{deckSize(d)} cards</span>
+            {d.unresolved > 0 && <span className="dp-warn">{d.unresolved} not found</span>}
+            {note}
+          </span>
+        </span>
+      </button>
+    </li>
   );
 }

@@ -36,11 +36,15 @@ test("build Dive N from pieces, then try it at the table", async ({ page }) => {
 
   // click-to-add: the When hat, Mill cards (its number → N), You may … holding Keep one of the milled cards (its number → N)
   await page.getByRole("button", { name: "Enters", exact: true }).click();
+  await page.locator("#t-cat-do").click(); // (one category open at a time)
   await page.getByRole("button", { name: "Mill cards", exact: true }).click();
   await page.getByRole("button", { name: /^n: 2\. Change$/ }).click();
   await page.getByRole("button", { name: "N", exact: true }).first().click();
+  await page.locator("#t-cat-then").click();
   await page.getByRole("button", { name: "You may …", exact: true }).click();
+  await page.locator("#t-cat-do").click();
   await page.getByRole("button", { name: "Keep one of the milled cards", exact: true }).click();
+  await page.locator("#t-cat-value").click();
   // the chips inside: card kind stays "a creature card"; the number → N (drag the N value chip onto it)
   const nChip = page.locator(".t-palette .t-pill.t-n");
   await nChip.scrollIntoViewIfNeeded();

@@ -35,10 +35,8 @@
 .auto-pill.on[data-testid="auto-level"]::before { background: var(--frame-hi); box-shadow: 0 0 0 2px color-mix(in srgb, var(--frame-hi) 22%, transparent); }
 .auto-pill[data-testid="concede"] { color: var(--text-faint); }
 .auto-pill[data-testid="concede"]:hover { color: #ffb4ad; }
-.auto-pill[data-testid="concede-confirm"] { cursor: default; gap: 4px; padding-right: 2px; color: #ffcfc9; border-color: #6b302c; background: rgba(58, 31, 29, 0.6); }
-.auto-pill[data-testid="concede-confirm"] .tt-btn { min-height: 24px; padding: 0 8px; font-size: 12px; }
 .auto-pill[data-testid="concede-yes"], .auto-pill [data-testid="concede-yes"] { color: #ffb4ad; }
-.auto-pill.winner { color: var(--accent-ink); background: var(--accent-grad); border-color: var(--frame-hi); cursor: default; font-weight: 650; }
+.auto-pill.winner { color: var(--accent-ink); background: var(--accent-grad); border-color: var(--frame-hi); font-weight: 650; }
 details.auto-pill { height: auto; min-height: 30px; }
 
 /* Automation settings panel (segmented controls, stops grid, switches) */
@@ -58,13 +56,15 @@ details.auto-pill { height: auto; min-height: 30px; }
   display: grid; grid-template-columns: 56px repeat(9, 1fr); gap: 4px; align-items: center;
   font-size: 10px; color: var(--text-dim);
 }
-.stop-step { writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; height: 64px; font-size: 10.5px; letter-spacing: 0.04em; }
+.stop-step { writing-mode: vertical-rl; transform: rotate(180deg); justify-self: center; height: 64px; font-size: 11px; letter-spacing: 0.04em; }
 .stop-row { font-size: 11.5px; color: var(--text); }
 .stop-cell {
-  height: 18px; border-radius: 3px; cursor: pointer; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line-2);
+  height: 24px; border-radius: 3px; cursor: pointer; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--line-2);
+  display: flex; align-items: center; justify-content: center; padding: 0;
 }
 .stop-cell:hover { border-color: var(--frame); }
-.stop-cell.on { background: linear-gradient(180deg, #4a7ee8, #2c56b8); border-color: #8fb3ff; box-shadow: 0 0 8px rgba(80, 140, 255, 0.45); }
+.stop-cell.on { background: var(--steel-hi); border-color: var(--accent); box-shadow: none; }
+.stop-cell.on::after { content: "\2713"; font-size: 11px; line-height: 1; color: var(--text); } /* a tick, not colour alone */
 .auto-switches { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text); cursor: pointer; }
 
@@ -138,13 +138,13 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-pass {
   /* a struck brass bell plate: engraved capitals, a rivet each end, sinking when pressed (Inscryption's bell) */
   position: relative; min-height: 46px; margin-top: 2px; padding: 6px 34px; cursor: pointer; border-radius: 23px;
-  font: 700 15px/1 var(--font-display); letter-spacing: 0.1em; text-transform: uppercase;
-  color: #3a250c; text-shadow: 0 1px 0 rgba(255, 244, 214, 0.55);
-  background:
-    radial-gradient(circle at 17px 50%, #fff2c8 0 2px, #6e4c1c 2.6px 3.4px, transparent 3.6px),
-    radial-gradient(circle at calc(100% - 17px) 50%, #fff2c8 0 2px, #6e4c1c 2.6px 3.4px, transparent 3.6px),
-    linear-gradient(180deg, #f9e3a6 0%, #d9ab58 46%, #b7863d 54%, #8a6127 100%);
-  border: 1px solid #5a3c14;
+  font: 700 15px/1 var(--font-display); letter-spacing: 0.02em;
+  color: var(--accent-ink); text-shadow: 0 1px 0 rgba(255, 244, 214, 0.4);
+  background: /* the table theme's brass: its accent face, rivets and edge */
+    radial-gradient(circle at 17px 50%, var(--accent-2) 0 2px, var(--frame) 2.6px 3.4px, transparent 3.6px),
+    radial-gradient(circle at calc(100% - 17px) 50%, var(--accent-2) 0 2px, var(--frame) 2.6px 3.4px, transparent 3.6px),
+    var(--accent-grad);
+  border: 1px solid var(--frame);
   box-shadow: 0 4px 0 #4a3010, 0 7px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 252, 235, 0.8), inset 0 -2px 3px rgba(80, 50, 10, 0.5);
   transition: transform 90ms ease-out, box-shadow 90ms ease-out, filter 120ms ease-out;
 }
@@ -157,16 +157,16 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-more { display: flex; gap: 4px; flex-wrap: wrap; }
 .td-more .tt-btn, .td-cancel { min-height: 26px; padding: 2px 10px; font-size: 12px; }
 .td-toggles { display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid rgba(255, 236, 200, 0.08); padding-top: 7px; }
-.td-toggle { all: unset; cursor: pointer; font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+.td-toggle { all: unset; cursor: pointer; font-size: 12px; color: var(--text-dim); white-space: nowrap; min-height: 24px; display: inline-flex; align-items: center; gap: 4px; }
 .td-toggle:hover { color: var(--text); }
-.td-toggle::before { content: "○ "; }
+.td-toggle::before { content: "○"; }
 .td-toggle.on { color: var(--text); }
-.td-toggle.on::before { content: "● "; color: var(--frame-hi); }
+.td-toggle.on::before { content: "●"; color: var(--frame-hi); }
 .td-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 
 /* The stack as a chain (shared with the manual stack panel; styles in game.css) */
-/* top right, under the last seat's strip on the 2D table (its plaque and life stay in sight), clear of the turn dial below */
-.rules-stack-wrap { position: fixed; z-index: 54; right: 14px; top: 150px; width: 320px; }
+/* top right, clear of the turn dial below; on the 2D table the opponents give up this column while it shows (game.css) */
+.rules-stack-wrap { position: fixed; z-index: 54; right: 14px; top: 54px; width: 320px; }
 .rules-stack { --cut: 10px; max-height: min(40vh, calc(100vh - 150px - var(--hand-h, 150px) - 250px)); min-height: 0; overflow: auto; padding: 12px 12px 10px; font-size: 12.5px; }
 .game-screen:has(main.table.is-3d) .rules-stack-wrap { top: 58px; }
 .game-screen:has(main.table.is-3d) .rules-stack { max-height: 52vh; }
@@ -362,9 +362,10 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .game-screen:has(.turn-dial-wrap) main.table > .zone-browser { right: calc(16px + 316px + 12px); }
 .game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: calc(12px + 340px + 12px + 316px + 12px); }
 @media (max-width: 720px) {
-  /* no room beside the full-width dial at the bottom: the browser opens at the top of the table instead */
+  /* no room beside the full-width dial at the bottom: the browser opens at the top of the table instead, under the Stack pill
+     (.stack-widget: fixed in that corner 8px below the bar, 27px tall, painted over the table and so over the browser's Close) */
   .game-screen:has(.turn-dial-wrap) main.table > .zone-browser,
-  .game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: 8px; top: 8px; bottom: auto; }
+  .game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: 8px; top: calc(8px + 27px + 8px); bottom: auto; }
 }
 .chain-ended { margin: 8px 2px 0; }
 
@@ -424,7 +425,7 @@ body.lands-clear .tgt-bar[data-dock="above-hand"] { bottom: max(calc(var(--hand-
 /* -- playtest (nov 17) -- the blockers prompt, compact: the attackers once, as chips with their power/toughness and combat keywords;
    then one tight row per creature of yours (its stats, its chooser); a row that blocks is marked by a bar and in words (its select) */
 .decision-combat.blockers { gap: 4px; }
-.blockers-head { font: 700 10.5px/1 var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-dim); padding-top: 2px; }
+.blockers-head { font: 700 11px/1 var(--font-display); color: var(--text-dim); padding-top: 2px; }
 .blockers-attacking { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding-bottom: 6px; }
 .blockers-attacking .blockers-head { flex: 0 0 100%; }
 .blockers-attacker {

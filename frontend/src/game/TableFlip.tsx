@@ -88,7 +88,7 @@ export function FlipButton() {
   return (
     <div className="flip-anchor">
       {open && <FlipConfirm view={view} me={me} onDone={() => setOpen(false)} />}
-      <button type="button" className="tt-btn ghost flip-btn" data-testid="flip-table" aria-expanded={open} aria-haspopup="dialog"
+      <button type="button" className="tt-btn flip-btn" data-testid="flip-table" aria-expanded={open} aria-haspopup="dialog"
         title="Flip the table: for fun, or as you concede" onClick={() => setOpen(!open)}>
         <span className="flip-btn-glyph" aria-hidden>{TABLE_GLYPH}</span> Flip
       </button>

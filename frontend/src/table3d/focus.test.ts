@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { GameCard } from "../types/game";
 import { matchHotkey, collisions } from "../game/hotkeys";
-import { cameraKey, combatCardIds, frameBox, isCloseUp, type CamKeyContext } from "./focus";
+import { cameraKey, combatCardIds, frameBox, isCloseUp, viewName, type CamKeyContext } from "./focus";
 import type { CameraPreset } from "./TableScene";
 
 const ctx = (extra: Partial<CamKeyContext> = {}): CamKeyContext => ({
@@ -78,5 +78,15 @@ describe("frameBox", () => {
     const d = (f: typeof big) => Math.hypot(f.pos[0] - f.look[0], f.pos[1] - f.look[1], f.pos[2] - f.look[2]);
     expect(d(big)).toBeGreaterThan(d(small));
     expect(d(small)).toBeCloseTo(5.8); // one card: as close as C's card close-up
+  });
+});
+
+describe("the camera strip's name for the view", () => {
+  it("names the close-ups and a moved view; the views with a button need none", () => {
+    const presets: [Parameters<typeof viewName>[0], string | null][] = [["seat", null], ["overview", null], [{ focus: "p2" }, null], [{ card: "c1" }, "Card"], [{ stack: true }, "Stack"], [{ combat: true }, "Combat"]];
+    for (const [p, name] of presets) {
+      expect(viewName(p, false)).toBe(name);
+      expect(viewName(p, true)).toBe(name ?? "Free look");
+    }
   });
 });

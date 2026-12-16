@@ -44,6 +44,7 @@ test("teach dive as an action, then a diving creature attacks unblocked", async 
   await page.getByTestId("teach-name").fill("dive");
   await page.getByPlaceholder("What the card says in brackets").fill("It can't be blocked until it deals combat damage while attacking.");
   // the one Do piece: Can't be blocked until … — its duration chip → "until it deals combat damage while attacking"
+  await page.locator("#t-cat-do").click(); // (an action's palette opens on Cost)
   await page.getByRole("button", { name: "Can't be blocked until …", exact: true }).click();
   await page.getByRole("button", { name: /^dur: rdur_turn\. Change$/ }).click();
   await page.getByRole("option", { name: "until it deals combat damage while attacking" }).click();

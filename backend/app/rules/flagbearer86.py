@@ -22,15 +22,16 @@ def current(plan: Plan, actor: str | None = None) -> set[str]:
     actor = actor or plan.actor
     active = False
     flags: set[str] = set()
-    for card in plan.state.cards.values():
-        if not card.zone.endswith(':battlefield'):
-            continue
-        ch = plan.ch(card)
-        if 'Flagbearer' in ch.subtypes:
-            flags.add(card.id)
-        if card.controller != actor and card.controller in plan.live() and any(
-                d.get('static') == 'flagbearer_requirement86' for d in scripts.definitions(ch).values()):
-            active = True
+    with plan.reading():  # (big boards: one read pass for the scan, not the statics table's key once per permanent)
+        for card in plan.state.cards.values():
+            if not card.zone.endswith(':battlefield'):
+                continue
+            ch = plan.ch(card)
+            if 'Flagbearer' in ch.subtypes:
+                flags.add(card.id)
+            if card.controller != actor and card.controller in plan.live() and any(
+                    d.get('static') == 'flagbearer_requirement86' for d in scripts.definitions(ch).values()):
+                active = True
     return flags if active else set()
 
 

@@ -46,5 +46,5 @@ def test_two_hundred_fifty_tokens_of_one_instruction_lie_in_one_pile(cards):
     made = _warriors(s)
     # (-- engine token stacks -- an announced X makes one stack now, playtest B5; the watcher still sees each of the 250 enter)
     assert sum(c.quantity for c in made) == 250 and life(s) - before == 250
-    assert 250 > replace.MAX_TOKENS_STEP and len({(c.x, c.y) for c in made}) == 1  # one spot: one pile ×250
+    assert replace.MAX_TOKENS_STEP < 250 and len({(c.x, c.y) for c in made}) == 1  # one spot: one pile ×250
     check(s)

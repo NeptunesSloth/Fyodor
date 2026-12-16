@@ -16,6 +16,13 @@ describe("api", () => {
     await expect(api.get("/x")).rejects.toMatchObject({ status: 404, message: "nope" });
     await expect(api.get("/x")).rejects.toBeInstanceOf(ApiError);
   });
+
+  it("says something plain when the host computer fails without a reason", async () => {
+    vi.stubGlobal("fetch", async () => new Response("Internal Server Error", { status: 500, statusText: "Internal Server Error" }));
+    const err = await api.get("/x").catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ApiError);
+    expect(err).toMatchObject({ status: 500, message: "Something went wrong on the host computer. Try again." });
+  });
 });
 
 describe("cardDbState", () => {

@@ -28,6 +28,7 @@ import { SECTION_LABEL, SECTIONS, type Deck, type DeckEntry, type DeckWarning, t
 import { artFirst, checkSummary, curveStats, groupGlyph, groupTitle, isHttpUrl, printingsShown, savedRows } from "./deckBits";
 import { DeckArt, DeckMenu, type DeckMenuItem } from "./DeckParts";
 import { DeckStats } from "./DeckStats";
+import { CardModal } from "./CardBrowser";
 import "./decks.css";
 
 /**
@@ -38,6 +39,7 @@ import "./decks.css";
  */
 export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null }) {
   const [deck, setDeck] = useState<Deck | null>(null);
+  const [missing, setMissing] = useState(false);
   const [entries, setEntries] = useState<DeckEntry[]>([]);
   const [name, setName] = useState("");
   const [format, setFormat] = useState<DeckFormat>("commander");
@@ -46,6 +48,7 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
   const [saving, setSaving] = useState(false);
   const [hover, setHover] = useState<string | null>(null);
   const [printingFor, setPrintingFor] = useState<number | null>(null);
+  const [details, setDetails] = useState<string | null>(null);
   const [exportText, setExportText] = useState<string | null>(null);
   const [importOpen, setImportOpen] = useState(false);
   const [statsOpen, setStatsOpen] = useState(false);
@@ -73,7 +76,7 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
   }, []);
 
   useEffect(() => {
-    getDeck(id).then(load, toastError);
+    getDeck(id).then(load, () => setMissing(true));
   }, [id, load]);
 
   const refreshArt = useCallback(() => artStatus(id).then(setArt, () => setArt(null)), [id]);
@@ -189,6 +192,14 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
 
   const curve = useMemo(() => curveStats(entries, cards), [entries, cards]);
 
+  if (missing) return (
+    <div className="page de-page">
+      <section className="notice">
+        <a className="back-link" href="#/decks">← Decks</a>
+        <h1>Deck not found</h1>
+      </section>
+    </div>
+  );
   if (!deck) return <div className="page de-page de-loading">Loading…</div>;
   const commanderIds = entries.filter((e) => e.section === "commander" && e.printing_id).map((e) => e.printing_id!);
   const commanderNames = entries.filter((e) => e.section === "commander").map((e) => e.name);
@@ -207,6 +218,8 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
 
   return (
     <div className="page de-page deck-editor">
+      <a className="back-link" href="#/decks">← Decks</a>
+      <h1 className="sr-only">{name.trim() || "Untitled deck"}</h1>
       <header className="de-head">
         <DeckArt ids={commanderIds} className="de-art" />
         <div className="de-id">
@@ -215,25 +228,27 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
             <Icon name="pen" size={16} className="de-title-pen" />
           </label>
           <p className={`de-cmdr ${commanderNames.length ? "" : "none"}`}>
-            {commanderNames.length ? commanderNames.join(" & ") : format === "commander" ? "No commander yet: choose one with the crown on a card's row" : "No commander"}
+            {commanderNames.length ? commanderNames.join(" & ") : format !== "commander" ? "No commander"
+              : entries.length ? "No commander yet: point at a card's row and press its crown" : "No commander yet: add cards, then crown one"}
           </p>
           <p className="de-facts">
             <ColorPips colors={deck.summary.color_identity} />
             <span className="de-total">{total} cards</span>
-            <button type="button" className={`de-check ${checks.level}`} onClick={showChecks} title={dirty ? "Checks refresh when you save" : "Show the deck checks"}>
+            <button type="button" className={`de-check ${checks.level} ${dirty ? "stale" : ""}`} onClick={showChecks} title={dirty ? "Checks refresh when you save" : "Show the deck checks"}>
               {checks.level === "ok" ? <Icon name="check" size={14} /> : <span className="de-check-mark" aria-hidden>!</span>}
-              {checks.text}
+              {dirty ? `${checks.text} · save to refresh` : checks.text}
             </button>
           </p>
         </div>
         <div className="de-acts">
           <button className="tt-btn ghost" onClick={() => setStatsOpen(true)} data-testid="deck-stats-open">Stats</button>
-          <button className="tt-btn ghost" onClick={() => setImportOpen(true)}>Import text</button>
-          <button className="tt-btn ghost" onClick={() => exportDeck(id, exportFormat).then(setExportText, toastError)} title="Archidekt-compatible text">Export</button>
-          <button className={`tt-btn de-play ${dirty ? "" : "brass"}`} onClick={() => navigate(`/play?deck=${id}`)} disabled={dirty} title={dirty ? "Save the deck to play it" : undefined}>
+          <button className="tt-btn ghost" onClick={() => setImportOpen(true)} disabled={dirty} title={dirty ? "Save the deck first" : undefined}>Import text</button>
+          <button className="tt-btn ghost" onClick={() => exportDeck(id, exportFormat).then(setExportText, toastError)} disabled={dirty} title={dirty ? "Save the deck first" : "Archidekt-compatible text"}>Export</button>
+          <button className={`tt-btn lead de-play ${dirty || !total ? "" : "brass"}`} onClick={() => navigate(`/play?deck=${id}`)} disabled={dirty || !total}
+            title={dirty ? "Save the deck to play it" : total ? undefined : "Add cards first"}>
             <Icon name="swords" size={15} />Play
           </button>
-          <button className={`tt-btn de-save ${dirty ? "brass" : ""}`} onClick={save} disabled={!dirty || saving}>
+          <button className={`tt-btn lead de-save ${dirty ? "brass" : ""}`} onClick={save} disabled={!dirty || saving}>
             {!dirty && !saving && <Icon name="check" size={15} />}
             {saving ? "Saving…" : dirty ? "Save" : "Saved"}
           </button>
@@ -243,7 +258,7 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
       <div className="de-grid">
         <div className="de-list">
           <div className="de-add">
-            <CardSearchBox onPick={(c) => {
+            <CardSearchBox autoFocus={entries.length === 0} onPick={(c) => {
               const next = addCard(entries, c, addSection);
               const qty = next.find((e) => e.section === addSection && e.printing_id === c.id)?.quantity ?? 1;
               edit(() => next);
@@ -262,6 +277,8 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
                 </button>
               ))}
             </div>
+            {/* steel: the head's Save is the brass one, and both can be on screen at once */}
+            {dirty && <button className="tt-btn de-save-bar" title="Save (Ctrl+S)" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save changes"}</button>}
             <p className="de-added" role="status" aria-live="polite" data-testid="deck-added">{addedNote}</p>
           </div>
           {grouped.map(({ section, groups }) => (
@@ -297,6 +314,7 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
                             onMove={(s) => edit((l) => moveToSection(l, index, s))}
                             onCommander={(keep) => edit((l) => setCommander(l, index, keep))}
                             onPrinting={() => setPrintingFor(index)}
+                            onDetails={() => (entry.printing_id ? setDetails(entry.printing_id) : setPrintingFor(index))}
                             onCategories={async () => {
                               const v = await askText(`Categories for ${entry.name} (comma separated, first is primary)`, (entry.categories ?? []).join(", "));
                               if (v !== null) edit((l) => l.map((x, i) => (i === index ? { ...x, categories: v.split(",").map((c) => c.trim()).filter(Boolean) } : x)));
@@ -337,7 +355,14 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
             {deck.warnings.length === 0 && <p className="de-ok"><Icon name="check" size={15} />No problems found.</p>}
             {deck.warnings.length > 0 && (
               <ul className="de-warnings">
-                {deck.warnings.map((w, i) => <li key={i} className={w.level}><span className="de-wmark" aria-hidden>{w.level === "info" ? "i" : "!"}</span>{w.message}</li>)}
+                {deck.warnings.map((w, i) => {
+                  const e = w.card ? entries.find((x) => x.name === w.card && x.printing_id) : undefined;
+                  return (
+                    <li key={i} className={w.level}><span className="de-wmark" aria-hidden>{w.level === "info" ? "i" : "!"}</span>
+                      {e ? <button type="button" className="tt-link" onClick={() => setAdded({ section: e.section, printing_id: e.printing_id!, at: Date.now() })}>{w.message}</button> : w.message}
+                    </li>
+                  );
+                })}
               </ul>
             )}
             <p className="de-note">Checks are advisory: nothing stops you from playing.</p>
@@ -409,6 +434,10 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
         <PrintingPicker
           entry={entries[printingFor]!}
           onClose={() => setPrintingFor(null)}
+          onRemove={() => {
+            edit((l) => removeEntry(l, printingFor));
+            setPrintingFor(null);
+          }}
           onPick={(c) => {
             edit((l) => setPrinting(l, printingFor, c));
             useCardCache.getState().put([c]);
@@ -459,6 +488,7 @@ export function DeckEditor({ id, jobId }: { id: string; jobId?: string | null })
           }}
         />
       )}
+      {details && <CardModal id={details} onClose={() => setDetails(null)} onSelect={setDetails} />}
       {statsOpen && <DeckStats entries={entries} cards={cards} onClose={() => setStatsOpen(false)} />}
       {importOpen && <ImportInto id={id} onClose={() => setImportOpen(false)} onDone={(d) => { load(d); setImportOpen(false); }} />}
     </div>
@@ -478,6 +508,7 @@ function EntryRow(props: {
   onMove: (s: Section) => void;
   onCommander: (keepExisting: boolean) => void;
   onPrinting: () => void;
+  onDetails: () => void;
   onCategories: () => void;
   onFinish: (finish: "nonfoil" | "foil" | "etched") => void;
 }) {
@@ -499,8 +530,9 @@ function EntryRow(props: {
   const items = (): DeckMenuItem[] => [
     { label: "Make commander", icon: "crown", onClick: () => props.onCommander(false) },
     { label: "Add as partner commander", onClick: () => props.onCommander(true) },
+    { label: "Card details…", onClick: props.onDetails },
     "separator",
-    ...SECTIONS.filter((s) => s !== entry.section).map((s) => ({ label: `Move to ${SECTION_LABEL[s]}`, onClick: () => props.onMove(s) })),
+    ...SECTIONS.filter((s) => s !== entry.section && s !== "commander").map((s) => ({ label: `Move to ${SECTION_LABEL[s]}`, onClick: () => props.onMove(s) })),
     "separator",
     { label: "Choose printing…", onClick: props.onPrinting },
     { label: "Edit categories…", onClick: props.onCategories },
@@ -516,7 +548,7 @@ function EntryRow(props: {
         <span className={`de-q ${entry.quantity > 1 ? "many" : ""}`}>{entry.quantity}</span>
         <button className="de-step" onClick={() => props.onQty(1)} aria-label="Add one">+</button>
       </span>
-      <span className="de-name" title={entry.printing_id ? undefined : "Not found in local database"}>{entry.name}</span>
+      <button type="button" className="de-name" onClick={props.onDetails} title={entry.printing_id ? "Card details" : "Not found in local database: fix it"}>{entry.name}</button>
       {entry.categories && entry.categories.length > 0 && (
         <span className="de-cats" onClick={props.onCategories} title="Archidekt categories — click to edit">
           {entry.categories.slice(0, 2).map((c) => <span key={c} className="de-cat">{c}</span>)}
@@ -557,7 +589,7 @@ function ArtSummary({ art }: { art: ArtStatus }) {
   );
 }
 
-function PrintingPicker({ entry, onPick, onClose }: { entry: DeckEntry; onPick: (c: CardData) => void; onClose: () => void }) {
+function PrintingPicker({ entry, onPick, onRemove, onClose }: { entry: DeckEntry; onPick: (c: CardData) => void; onRemove: () => void; onClose: () => void }) {
   const [printings, setPrintings] = useState<CardData[] | null>(null);
   useEffect(() => {
     if (entry.printing_id) getPrintings(entry.printing_id).then((ps) => setPrintings(artFirst(ps)), toastError);
@@ -568,10 +600,17 @@ function PrintingPicker({ entry, onPick, onClose }: { entry: DeckEntry; onPick: 
   const [onlyArt, setOnlyArt] = useState<boolean | null>(null);
   const artOnly = (onlyArt ?? withArt > 0) && withArt > 0;
   const shown = printings && printingsShown(printings, entry.printing_id, artOnly);
+  if (!entry.printing_id) return (
+    <Modal title={`Fix “${entry.name}”`} onClose={onClose} footer={<button className="btn danger" onClick={onRemove}>Remove from deck</button>}>
+      <div className="de-fix">
+        <p>Not in this computer's card database. Pick the right card, or remove it.</p>
+        <CardSearchBox autoFocus placeholder="Find the right card…" onPick={onPick} />
+      </div>
+    </Modal>
+  );
   return (
     <Modal title={`Printings of ${entry.name}`} onClose={onClose} wide>
-      {!entry.printing_id && <p>This card is not in the local database. Remove it or re-add it from search.</p>}
-      {printings === null && entry.printing_id && <p>Loading…</p>}
+      {printings === null && <p>Loading…</p>}
       {printings && printings.length > 1 && withArt < printings.length && (
         <p className="de-note de-printings-note">
           {withArt === 0

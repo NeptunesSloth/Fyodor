@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
+import { askConfirm } from "../components/Prompt";
 import type { GameView, PlayerView } from "../types/game";
 import { dummyActions, dummyIsOut, dummyMenu, dummyName, dummyOf, rememberedDummies, spawnOwners } from "./targetDummy";
+
+vi.mock("../components/Prompt", () => ({ askConfirm: vi.fn(async () => true) }));
 
 const player = (id: string, extra: Partial<PlayerView> = {}) => ({ id, name: id === "p2" ? "Target Dummy" : "Alice", life: 40, ...extra }) as PlayerView;
 const table = (players: PlayerView[], extra: Partial<GameView> = {}) =>
   ({ players, game: { settings: { allow_test_objects: true } }, ...extra }) as unknown as GameView;
-type Entry = { label: string; disabled?: boolean; hint?: string; onClick?: () => void };
+type Entry = { label: string; disabled?: boolean; hint?: string; onClick?: () => void | Promise<void> };
 
 describe("target dummy", () => {
   it("finds the dummy seat, and only one still at the table", () => {
@@ -26,7 +29,7 @@ describe("target dummy", () => {
     expect(dummyIsOut(table([player("p1"), player("p2", { dummy: true })]))).toBe(false); // (automation off: no rules view)
   });
 
-  it("gives the host Add, then Reset / Restore", () => {
+  it("gives the host Add, then Reset / Restore", async () => {
     const send = vi.fn();
     expect(dummyMenu(table([player("p1")]), false, send)).toEqual([]); // (host-only tools)
     const [add] = dummyMenu(table([player("p1")]), true, send) as Entry[];
@@ -39,10 +42,9 @@ describe("target dummy", () => {
     const [reset] = dummyMenu(seated, true, send) as Entry[];
     expect(reset!.label).toBe("Reset dummy…");
     expect(reset!.hint).toBe("12 life");
-    vi.stubGlobal("window", { confirm: () => true });
-    reset!.onClick!();
+    await reset!.onClick!();
+    expect(askConfirm).toHaveBeenLastCalledWith("Reset Target Dummy?", expect.objectContaining({ confirm: "Reset" }));
     expect(send).toHaveBeenLastCalledWith({ type: "reset_dummy", player: "p2" });
-    vi.unstubAllGlobals();
     const lost = table([player("p1"), player("p2", { dummy: true, life: 0 })], { rules: { lost: { p2: "0 or less life" }, conceded: [] } } as unknown as Partial<GameView>);
     expect((dummyMenu(lost, true, send) as Entry[])[0]!.label).toBe("Restore dummy…");
   });
@@ -62,7 +64,7 @@ describe("target dummy", () => {
     expect(manual.hint).toBe("with automation on"); // (automation off: the dummy's cards are moved by hand)
   });
 
-  it("with several dummies: each its own Reset and blocks, Spawn for each, and Add until there are three", () => {
+  it("with several dummies: each its own Reset and blocks, Spawn for each, and Add until there are three", async () => {
     const send = vi.fn();
     const d = (id: string, name: string) => player(id, { dummy: true, name });
     const two = table([player("p1"), d("p2", "Wall"), d("p3", "Target Dummy 2")]);
@@ -71,10 +73,8 @@ describe("target dummy", () => {
     expect(labels).toEqual(["Reset Wall…", "Wall blocks", "Reset Target Dummy 2…", "Target Dummy 2 blocks", "Add another target dummy"]);
     const three = table([player("p1"), d("p2", "A"), d("p3", "B"), d("p4", "C")]);
     expect((dummyMenu(three, true, send) as Entry[]).map((e) => e.label)).not.toContain("Add another target dummy");
-    vi.stubGlobal("window", { confirm: () => true });
-    (dummyMenu(three, true, send) as Entry[]).find((e) => e.label === "Reset C…")!.onClick!();
+    await (dummyMenu(three, true, send) as Entry[]).find((e) => e.label === "Reset C…")!.onClick!();
     expect(send).toHaveBeenLastCalledWith({ type: "reset_dummy", player: "p4" });
-    vi.unstubAllGlobals();
   });
 });
 

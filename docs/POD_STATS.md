@@ -11,7 +11,7 @@ At the end of a game the host presses **End game** (top bar, or ⋯ → End game
    and the winner(s). Nothing is ever detected automatically: concessions, alternate wins,
    house rules and draws are the players' call.
 2. Optionally add a note (“Mike killed everyone with 84 Goblins.”).
-3. **Confirm result** shows a summary; **Record result** saves it. **Cancel** changes nothing.
+3. **Review result** shows a summary; **Record result** saves it. **Cancel** changes nothing.
 
 A game can be recorded only once (its game id is unique). Loading, saving, closing, leaving,
 disconnecting or starting a new game never changes statistics.

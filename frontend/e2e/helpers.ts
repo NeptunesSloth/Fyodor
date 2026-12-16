@@ -5,15 +5,16 @@ export const PORT = Number(process.env.E2E_PORT ?? 8765);
 
 /**
  * How a second browser reaches the table "from another device". By default it connects over
- * loopback with an X-Forwarded-For address on the LAN: the server trusts that header only from
- * loopback (as it does for the dev proxy), so it treats this browser exactly like a remote
+ * loopback with an X-Forwarded-For address on the LAN and without the host secret every other
+ * browser of the suite holds (global-setup.ts), so the server treats it exactly like a remote
  * device — no host library, no hot-seat powers. Set E2E_LAN_ORIGIN=http://<lan-ip>:<port> to use
  * a real network address instead.
  */
-export function remoteDevice(): { baseURL?: string; extraHTTPHeaders?: Record<string, string> } {
+export function remoteDevice(): { baseURL?: string; extraHTTPHeaders?: Record<string, string>; storageState: { cookies: []; origins: [] } } {
+  const guest = { storageState: { cookies: [] as [], origins: [] as [] } }; // no host secret (every other browser here is the host's: global-setup.ts)
   const origin = process.env.E2E_LAN_ORIGIN;
-  if (origin) return { baseURL: origin };
-  return { extraHTTPHeaders: { "X-Forwarded-For": "192.168.50.20" } };
+  if (origin) return { baseURL: origin, ...guest };
+  return { extraHTTPHeaders: { "X-Forwarded-For": "192.168.50.20" }, ...guest };
 }
 
 export const ALICE_DECK = `Commander
@@ -218,4 +219,38 @@ export async function saveDecks(page: Page, texts: string[] = [ALICE_DECK, BOB_D
     decks.push((await made.json()) as { id: string; name: string });
   }
   return decks;
+}
+
+/** RGB(A) pixels of a PNG screenshot (8-bit, not interlaced: what Chromium writes). */
+export function pixels(png: Buffer): { w: number; h: number; ch: number; data: Uint8Array } {
+  let p = 8;
+  let w = 0, h = 0, ch = 4;
+  const idat: Buffer[] = [];
+  while (p < png.length) {
+    const len = png.readUInt32BE(p);
+    const type = png.toString("ascii", p + 4, p + 8);
+    const body = png.subarray(p + 8, p + 8 + len);
+    if (type === "IHDR") {
+      w = body.readUInt32BE(0);
+      h = body.readUInt32BE(4);
+      ch = body[9] === 6 ? 4 : 3;
+    } else if (type === "IDAT") idat.push(body);
+    p += 12 + len;
+  }
+  const raw = zlib.inflateSync(Buffer.concat(idat));
+  const data = new Uint8Array(w * h * ch);
+  const stride = w * ch;
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)]!;
+    for (let x = 0; x < stride; x++) {
+      const v = raw[y * (stride + 1) + 1 + x]!;
+      const a = x >= ch ? data[y * stride + x - ch]! : 0;
+      const b = y ? data[(y - 1) * stride + x]! : 0;
+      const c = x >= ch && y ? data[(y - 1) * stride + x - ch]! : 0;
+      const pa = Math.abs(b - c), pb = Math.abs(a - c), pc = Math.abs(a + b - 2 * c);
+      const pred = f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? b : c) : 0;
+      data[y * stride + x] = (v + pred) & 255;
+    }
+  }
+  return { w, h, ch, data };
 }

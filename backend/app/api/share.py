@@ -51,8 +51,9 @@ def _status(services: Services, room: Room) -> ShareStatus:
     hostname = tunnel.hostname
     link = (f"https://{hostname}/#/play?code={room.invite_code}&join=1"
             if room.shared and room.invite_code and tunnel.state == "running" and hostname else None)
-    return ShareStatus(shared=room.shared, state=tunnel.state, reason=tunnel.reason, link=link,
-                       has_password=room.password_state()[1] is not None, available=_unavailable(services) is None)
+    unavailable = _unavailable(services)
+    return ShareStatus(shared=room.shared, state=tunnel.state, reason=unavailable or tunnel.reason, link=link,
+                       has_password=room.password_state()[1] is not None, available=unavailable is None)
 
 
 def _lan_room(services: Services, game_id: str) -> Room:

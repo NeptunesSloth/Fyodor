@@ -17,8 +17,10 @@ import { CARD_H, CARD_W, MAT_D, MAT_W, toWorld, type Seat } from "./layout";
 
 /** Arrange units (the 2D layout's px) per world unit. */
 export const AU = 100;
-/** The largest tile (world units): a normal, readable card on the big table (a card is 0.84 at its own size). */
+/** The largest tile (world units) in a duel: a normal, readable card on the big table (a card is 0.84 at its own size). */
 export const TILE_MAX = 1.4;
+/** Three or more seats are seen from farther off: 2.6 units there is on screen what 1.4 is in a duel. */
+export const TILE_MAX_POD = 2.6;
 /** Rows don't shrink their tiles below this (they overlap instead), so a crowded board still reads. */
 export const TILE_MIN = 0.85;
 /** A tile's depth over a card's, at the same width (the group's z scale). */
@@ -68,8 +70,8 @@ export function tileScale(w: number): number {
 }
 
 /** Lay out one mat: placements in its frame (world units, tile centres) and the 2D layout they came from. */
-export function arrangeMat(cards: Parameters<typeof arrangeBoard>[0], mirrored: boolean, keepOut: KeepOut | null = null): { layout: BoardLayout; spots: Map<string, MatSpot> } {
-  const layout = arrangeBoard(cards, { width: MAT_W * AU, height: MAT_D * AU, mirrored, maxW: TILE_MAX * AU, minW: TILE_MIN * AU, keepOut });
+export function arrangeMat(cards: Parameters<typeof arrangeBoard>[0], mirrored: boolean, keepOut: KeepOut | null = null, maxW = TILE_MAX): { layout: BoardLayout; spots: Map<string, MatSpot> } {
+  const layout = arrangeBoard(cards, { width: MAT_W * AU, height: MAT_D * AU, mirrored, maxW: maxW * AU, minW: TILE_MIN * AU, keepOut });
   const spots = new Map<string, MatSpot>();
   const covers = arrangedCovers(layout);
   // a stack's buried cards share one height: a pile of 80 tokens lies as low as a pile of 5
@@ -202,7 +204,7 @@ export class ArrangedBoards {
           layout = m.layout;
           local = new Map([...m.spots].map(([id, s]) => [id, s]));
         } else {
-          ({ layout, spots: local } = arrangeMat(facts, mirrored, seat === mine ? keepOut : null));
+          ({ layout, spots: local } = arrangeMat(facts, mirrored, seat === mine ? keepOut : null, seat.duel ? TILE_MAX : TILE_MAX_POD));
         }
         const spots = new Map<string, Spot>();
         const piles = new Map<string, number>();

@@ -7,11 +7,9 @@
  */
 
 .page.play {
-  --pg-gutter: clamp(16px, 2.4vw, 40px);
   --pg-plinth: linear-gradient(180deg, #1b1c1e 0%, #111214 60%, #0c0d0f 100%);
   --pg-placard: linear-gradient(180deg, #17191b, #0b0c0e);
   --pg-pad: clamp(16px, 1.8vw, 28px);
-  max-width: 1800px; padding: 22px var(--pg-gutter) 40px;
   color: var(--room-bone);
 }
 .play ::selection { background: color-mix(in srgb, var(--frame-hi) 40%, transparent); color: var(--room-bone); }
@@ -46,11 +44,16 @@
 .play .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .play :is(h1, h2, h3) { margin: 0; }
 
-.pg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 480px); gap: 30px; align-items: start; }
-.pg-main { min-width: 0; }
+.pg-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); gap: 30px; align-items: start; }
+.pg-main { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
+/* in the main column a list of tiles runs in columns (Resume a game, and both lists on ?tab=saves) */
+.pg-main .pg-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); }
+.pg-resume { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.pg-resume .pg-tiles { align-self: stretch; }
+.pg-resume-all { font-size: 13px; color: var(--accent-2); }
+/* a guest's page: one column, the door first */
+.pg-guest { max-width: 760px; margin-inline: auto; display: flex; flex-direction: column; gap: 26px; }
 .pg-side { min-width: 0; display: flex; flex-direction: column; gap: 22px; }
-
-.app-main:has(> .play) { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--frame) 55%, transparent) transparent; }
 
 /* ---------------------------------------------------------------- the night's format: Commander, or Sandbox (free play) */
 .pg-formats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -104,7 +107,7 @@ body.perf-low .pg-table::before { display: none; }
 
 .pg-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px 24px; margin-bottom: 12px; }
 .pg-head-title { flex: 1 1 auto; min-width: 0; }
-.pg-head-title h1 { font: 600 27px/1.15 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); text-shadow: 0 1px 0 rgba(0, 0, 0, 0.6); }
+.pg-head-title h2 { font: 600 24px/1.15 var(--font-display); letter-spacing: 0.02em; color: var(--accent-2); }
 .pg-head-title p { margin: 4px 0 0; max-width: 62ch; font-size: 13px; line-height: 1.4; color: var(--room-bone-dim); }
 .pg-pass { display: inline-flex; align-items: center; gap: 10px; padding-top: 3px; font-size: 13px; color: var(--room-bone-dim); }
 .play .pg-pass input { width: 160px; height: 34px; padding: 0 11px; }
@@ -131,11 +134,10 @@ body.perf-low .pg-table::before { display: none; }
 }
 .pg-segs label + label { border-left: 1px solid color-mix(in srgb, var(--frame) 40%, transparent); }
 .pg-segs label:hover:not(.on) { background: color-mix(in srgb, var(--wood) 60%, black); color: var(--accent-2); }
-.pg-segs label.on { color: var(--accent-ink); background: var(--accent-grad); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3); cursor: default; }
+.pg-segs label.on { color: var(--accent-2); background: linear-gradient(180deg, var(--steel-hi), var(--steel-lo)); box-shadow: inset 0 0 0 1px var(--frame-hi); cursor: default; } /* = .tt-btn.on */
 .pg-segs input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: inherit; }
 /* (the segments clip at the control's rounded edge: their focus ring sits just inside, dark ink on the brass one) */
 .play .pg-segs label:has(input:focus-visible) { outline-offset: -4px; }
-.play .pg-segs label.on:has(input:focus-visible) { outline-color: var(--accent-ink); }
 
 /* the seats: a steel plinth per player with their commander, an empty chair to add one */
 .pg-seats {
@@ -143,7 +145,7 @@ body.perf-low .pg-table::before { display: none; }
   display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 16px;
   --art-ratio: 1.385;
 }
-.pg-seats > .pg-seat { flex: 1 1 160px; max-width: 268px; }
+.pg-seats > .pg-seat { flex: 1 1 150px; max-width: 268px; }
 .pg-seats.pg-dealt { justify-content: flex-start; } /* on the form's grid, from its left edge */
 .pg-seats.pg-lobby { display: grid; grid-template-columns: minmax(200px, 268px) minmax(0, 1fr); align-items: stretch; }
 .pg-seats.pg-lobby > .pg-seat { max-width: none; }
@@ -239,7 +241,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 }
 
 /* an empty chair: add a player (or, for a LAN night, a seat) */
-.pg-add-wrap { display: flex; flex: 0 0 96px; min-height: 132px; }
+.pg-add-wrap { display: flex; flex: 0 1 72px; min-height: 132px; }
 .pg-add {
   flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 14px 10px; text-align: center;
   border: 1px dashed color-mix(in srgb, var(--frame) 45%, transparent); border-radius: 6px; cursor: pointer;
@@ -295,7 +297,9 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 }
 .pg-start:hover:not(:disabled) { filter: brightness(1.07); }
 .pg-start:active:not(:disabled) { transform: translateY(1px); box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.35), 1px 2px 4px rgba(0, 0, 0, 0.5); }
-.pg-start:disabled { cursor: progress; filter: saturate(0.6) brightness(0.85); }
+/* can't be pressed yet: the steel look of a disabled brass button (the rail note says why); busy keeps the brass */
+.pg-start:disabled { cursor: not-allowed; filter: none; background: var(--hud-surface); border-color: var(--line-2); color: var(--text-dim); }
+.pg-start[aria-busy="true"] { cursor: progress; filter: saturate(0.6) brightness(0.85); background: var(--accent-grad); border-color: var(--frame-hi); color: var(--accent-ink); }
 
 /* a device that isn't the host: games start there */
 .pg-remote {
@@ -303,8 +307,9 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
   border-radius: 20px; background: var(--felt); color: color-mix(in srgb, var(--frame-hi) 75%, var(--room-bone));
   box-shadow: inset 0 3px 22px rgba(0, 0, 0, 0.5), 0 0 0 10px var(--wood), 0 0 0 11px color-mix(in srgb, var(--frame) 40%, transparent), 0 0 0 13px var(--wood-2);
 }
-.pg-remote h1 { font: 600 24px/1.2 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
+.pg-remote h2 { font: 600 24px/1.15 var(--font-display); letter-spacing: 0.02em; color: var(--accent-2); }
 .pg-remote p { max-width: 60ch; margin: 0; font-size: 14px; line-height: 1.5; color: var(--room-bone); }
+.pg-remote .pg-door { align-self: stretch; margin-top: 8px; }
 
 /* ---------------------------------------------------------------- the door: join with a code */
 .pg-door, .pg-tile {
@@ -312,7 +317,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
   box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 4px rgba(215, 174, 99, 0.04), 4px 12px 20px -6px rgba(0, 0, 0, 0.65);
 }
 .pg-door { padding: 16px 18px 18px; }
-.pg-door h2, .pg-shelf h2, .pg-near h2 {
+.pg-door h2, .pg-shelf h2, .pg-near h2, .pg-resume h2 {
   display: flex; align-items: center; gap: 9px; font: 600 18px/1.2 var(--font-display); letter-spacing: 0.04em; color: var(--accent-2);
 }
 .pg-door h2 .icon, .pg-near h2 .icon { color: var(--frame-hi); }
@@ -334,7 +339,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 
 /* ---------------------------------------------------------------- the shelf: tables in progress, saved games */
 .pg-shelf { display: flex; flex-direction: column; gap: 12px; scroll-margin-top: 16px; }
-.pg-shelf h2:focus { outline: none; }
+.play .pg-shelf h2:focus { outline: none; } /* (a heading the page focused, not a tab stop) */
 .pg-shelf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; }
 .pg-import { min-height: 30px; }
 .pg-empty { margin: 0; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
@@ -417,7 +422,6 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 .dp-deck:hover { border-color: var(--frame); }
 .dp-deck:hover .cmdr-art > .card-face { filter: brightness(1.1); }
 .dp-deck.on { border-color: var(--frame-hi); box-shadow: inset 0 0 0 1px var(--frame-hi), 3px 10px 18px -8px rgba(0, 0, 0, 0.8); }
-.dp-deck:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 .dp-art { position: relative; display: block; aspect-ratio: var(--art-ratio); background: #050506; }
 .dp-text { display: flex; flex-direction: column; gap: 4px; padding: 9px 11px 11px; min-width: 0; }
 .dp-cmdr {
@@ -433,23 +437,23 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 .dp-library { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
 
 /* ---------------------------------------------------------------- commander art in frames (the same crop as the lobby's) */
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art {
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art {
   position: absolute; inset: 0; display: block; overflow: hidden; container-type: size;
   background: radial-gradient(ellipse 80% 70% at 35% 25%, color-mix(in srgb, var(--felt-2) 75%, black), color-mix(in srgb, var(--felt) 55%, black));
 }
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { position: absolute; transition: filter var(--dur-hover) var(--ease-out); }
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { position: absolute; transition: filter var(--dur-hover) var(--ease-out); }
 /* a cached scan (Scryfall "normal"): the art box is about 9–91% across and 12–54.5% down the card */
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:has(> .card-face > img) > .card-face {
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:has(> .card-face > img) > .card-face {
   left: -10.98%; top: 0; width: 121.95%; border-radius: 0;
   margin-top: calc(-20.4% - (72.22% - 100% / var(--art-ratio, 1.385)) / 2);
 }
-:is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:not(:has(> .card-face > img)) > .card-face {
+:is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art:not(:has(> .card-face > img)) > .card-face {
   top: 6cqh; left: 50%; height: 88cqh; width: calc(88cqh * 63 / 88); transform: translateX(-50%);
   box-shadow: 3px 6px 12px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(0, 0, 0, 0.5);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pg-format, .pg-add, .pg-start, .dp-deck, :is(.pg-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { transition: none; }
+  .pg-format, .pg-add, .pg-start, .dp-deck, :is(.pg-art, .pg-you-art, .mosaic-cell, .dp-art, .home-art) .cmdr-art > .card-face { transition: none; }
 }
 
 /* ---------------------------------------------------------------- shorter screens */
@@ -467,11 +471,8 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 }
 
 /* ---------------------------------------------------------------- narrower screens */
-@media (max-width: 1600px) {
-  .pg-grid { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); }
-}
 @media (max-width: 1380px) {
-  .pg-grid { grid-template-columns: minmax(0, 1fr) minmax(340px, 420px); gap: 24px; }
+  .pg-grid { gap: 24px; }
   /* a laptop: the host's plinth stays a plinth beside the chairs (full width, its empty art window filled the screen) */
   .pg-seats.pg-lobby { grid-template-columns: minmax(196px, 232px) minmax(0, 1fr); gap: 14px; }
   /* the house rules get the rail's whole width; the note and Start share the row below */
@@ -503,7 +504,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 .pg-shelf > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pg-shelf > summary::-webkit-details-marker { display: none; }
 .pg-shelf > summary h2 { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
-.pg-shelf > summary h2::before { content: "›"; display: inline-block; width: 10px; transition: rotate 120ms ease-out; color: var(--accent-2); }
+.pg-shelf > summary h2::before { content: "›" / ""; display: inline-block; width: 10px; transition: rotate 120ms ease-out; color: var(--accent-2); }
 .pg-shelf[open] > summary h2::before { rotate: 90deg; }
 .pg-shelf:not([open]) { gap: 0; }
 .pg-n { font: 500 12px/1 var(--font-ui); color: var(--text-faint); letter-spacing: 0; }
@@ -518,7 +519,7 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
 }
 .pg-you .pg-name-field { flex: 0 1 260px; min-width: 160px; }
 .pg-you-deck { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
-.pg-you-art { flex: none; width: 74px; aspect-ratio: 1.385; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: #050506; cursor: pointer;
+.pg-you-art { position: relative; --art-ratio: 1.385; flex: none; width: 74px; aspect-ratio: 1.385; padding: 0; border: 0; border-radius: 4px; overflow: hidden; background: #050506; cursor: pointer;
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--frame) 45%, transparent); }
 .pg-you-art.no-deck { width: 40px; aspect-ratio: 0.716; }
 .pg-you-art:focus-visible { outline: 2px solid var(--room-brass-hi, #e2c27a); outline-offset: 2px; }
@@ -528,7 +529,8 @@ button.pg-art:hover .pg-slot { border-color: var(--frame-hi); color: var(--accen
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .pg-you-deck-text .tt-link { font-size: 13.5px; text-align: left; }
 .pg-you-deck-acts { display: inline-flex; gap: 14px; }
-.pg-you-note { margin: 0 0 0 auto; max-width: 34ch; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
+.pg-you-deck-text .pg-deckname { max-width: 34ch; font-size: 13px; color: var(--text-dim); }
+.pg-you-note { flex-basis: 100%; margin: 0; max-width: none; font-size: 13px; line-height: 1.45; color: var(--text-dim); }
 .pg-same { margin-left: auto; align-self: flex-start; }
 
 /* ---------------------------------------------------------------- Sandbox: your seat and the target dummies beside it */

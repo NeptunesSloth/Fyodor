@@ -5,6 +5,7 @@
  */
 import { useEffect, useState } from "react";
 import { toastError } from "../components/Toasts";
+import { ToggleRow } from "./SettingsSection";
 import { artKeeper, setArtKeeper, type ArtKeeperStatus } from "../services/decks";
 
 /** The keeper's state, asked again every few seconds while it is working (null: not the host computer, or not known yet). */
@@ -46,11 +47,8 @@ export function KeepArtSetting() {
   if (!s) return null;
   return (
     <>
-      <label className="check">
-        <input type="checkbox" checked={s.enabled} data-testid="keep-art"
-          onChange={(e) => setArtKeeper(e.target.checked).then(setStatus, toastError)} />
-        {" "}Keep deck art for offline play: when you save a deck while online, its card art downloads in the background
-      </label>
+      <ToggleRow title="Keep deck art for offline play" hint="When you save a deck while online, its card art downloads in the background."
+        checked={s.enabled} onChange={(on) => void setArtKeeper(on).then(setStatus, toastError)} testId="keep-art" />
       {s.enabled && s.pending > 0 && (
         <p className="hint">{s.pending === 1 ? "One deck waits for this computer to be online to fetch its art." : `${s.pending} decks wait for this computer to be online to fetch their art.`}</p>
       )}

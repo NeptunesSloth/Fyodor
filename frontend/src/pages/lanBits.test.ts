@@ -4,6 +4,7 @@ import type { BroughtLibrary, MyDeck } from "../services/games";
 import {
   firstOpenLobby,
   friendAddress,
+  heldFirst,
   heldTokenFor,
   inviteCodeKey,
   inviteKey,
@@ -16,6 +17,7 @@ import {
   orderGames,
   planInvite,
   readInvite,
+  recentFirst,
   showInvitePopover,
   tableStatus,
   tileActions,
@@ -68,6 +70,10 @@ describe("a join link's parameters", () => {
     // not listed (closed, or a typo): the server decides and says why
     expect(planInvite(join, [], none)).toEqual({ kind: "join", spectate: false });
     expect(planInvite(readInvite(q("code=ABC123"))!, [game()], none)).toEqual({ kind: "fill" });
+    // no name of the player's own (the link has none, the profile is still "Player"): the form asks for it; watching needs none
+    expect(planInvite(readInvite(q("code=ABC123&join=1"))!, [game()], none, false, false)).toEqual({ kind: "name" });
+    expect(planInvite(watch, [game()], none, false, false)).toEqual({ kind: "join", spectate: true });
+    expect(planInvite(join, [game({ has_password: true })], none, false, false)).toEqual({ kind: "password" });
   });
 
   it("comes off the address once handled, keeping anything else", () => {
@@ -116,6 +122,18 @@ describe("tables on the Play page of another device", () => {
       game({ id: "open" }),
     ];
     expect(orderGames(games).map((g) => g.id)).toEqual(["open", "full", "playing"]);
+  });
+
+  it("puts the table played last first", () => {
+    const games = [game({ id: "old", updated_at: 1 }), game({ id: "new", updated_at: 3 }), game({ id: "mid", updated_at: 2 })];
+    expect(recentFirst(games).map((g) => g.id)).toEqual(["new", "mid", "old"]);
+    expect(games.map((g) => g.id)).toEqual(["old", "new", "mid"]); // (a copy: the list itself is kept)
+  });
+
+  it("puts the tables where this browser holds a seat first, keeping the order otherwise", () => {
+    const games = [game({ id: "a" }), game({ id: "b" }), game({ id: "c" }), game({ id: "d" })];
+    expect(heldFirst(games, (id) => id === "c" || id === "d").map((g) => g.id)).toEqual(["c", "d", "a", "b"]);
+    expect(heldFirst(games, () => false).map((g) => g.id)).toEqual(["a", "b", "c", "d"]);
   });
 
   it("offers Join with an open seat, Watch always, and Open for a seat this browser holds", () => {

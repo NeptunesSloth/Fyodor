@@ -40,8 +40,8 @@ export function fanStance(seat: Seat): { foot: number; along: number; acrossFrom
   // 1v1: beside their heart and plate, right of them (as I see it), just past their far edge
   if (seat.duel) return { foot: 0.35, along: screenX(seat, DUEL_FAN_X), acrossFromMe };
   // more seats: in the band of wood between the mat's edge and the rail, centred on the mat; a fan leaning over its
-  // mat stands further out, its top just over the mat's edge
-  return { foot: acrossFromMe ? 0.3 : 0.62, along: 0, acrossFromMe };
+  // mat stands further out (as far as the rail allows), so its top stays off most of its back row of tiles
+  return { foot: acrossFromMe ? 0.3 : 0.7, along: 0, acrossFromMe };
 }
 
 /**

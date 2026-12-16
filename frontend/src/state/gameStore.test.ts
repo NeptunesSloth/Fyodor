@@ -81,3 +81,11 @@ describe("lobby updates arriving out of order", () => {
     expect(useGame.getState().view).toBeNull();
   });
 });
+
+describe("game store disconnect", () => {
+  it("forgets the closed-table reason", () => {
+    useGame.setState({ status: "closed", statusDetail: "The host ended the table." });
+    useGame.getState().disconnect();
+    expect(useGame.getState().statusDetail).toBeNull();
+  });
+});

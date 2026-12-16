@@ -3,6 +3,8 @@
   /* fixed in the free corner above the Tokens / Dice / Hand buttons (.tool-tray), left of the hand, over both tables */
   position: fixed; left: 12px; bottom: 54px; z-index: 34; pointer-events: auto; width: max-content; max-width: min(420px, 32vw);
 }
+/* 2D: that corner is my rail; sit right of it, above the hand band (a literal: the row is portalled to body, where --hand-h is unset) */
+body.board-2d .exile-castables { left: 212px; bottom: 138px; }
 .exile-castables-body { display: flex; align-items: center; gap: 10px; padding: 6px 10px; }
 .exile-castables-title {
   writing-mode: vertical-rl; transform: rotate(180deg); font: 600 10px/1 var(--font-display); letter-spacing: 0.12em;

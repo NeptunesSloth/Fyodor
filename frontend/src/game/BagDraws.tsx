@@ -51,7 +51,7 @@ export function BagDraws() {
   useLayoutEffect(() => {
     if (!drawers.length) return;
     const place = () => {
-      // under (or beside) the drawer's plaque, then down past any dice result line or other drawer's chits in the way
+      // under (or beside, or over) the drawer's plaque, then past any dice result line or other drawer's chits in the way
       // (a line shows once its dice are at rest, and stays put; each die's number chip sits just over the die itself)
       const taken: Rect[] = [...document.querySelectorAll(".dice-line.on")].map((e) => e.getBoundingClientRect());
       for (const e of document.querySelectorAll(".dice-chip.on")) {
@@ -63,7 +63,8 @@ export function BagDraws() {
         const plate = document.querySelector(`.t3d-seat[data-player-id="${CSS.escape(pid)}"]`);
         if (!plate) { next[pid] = null; continue; }
         const height = chits.filter((c) => c.player === pid).length * CHIT_H;
-        const at = clearOf(bagAnchor(plate.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }), CHIT_W, height, taken);
+        const over = plate.classList.contains("t3d-chip") ? height : 0; // (the 3D table's plate: the chip by the heart)
+        const at = clearOf(bagAnchor(plate.getBoundingClientRect(), { width: window.innerWidth, height: window.innerHeight }, over), CHIT_W, height, taken);
         next[pid] = at;
         taken.push({ left: at.left, top: at.top, right: at.left + CHIT_W, bottom: at.top + height });
       }

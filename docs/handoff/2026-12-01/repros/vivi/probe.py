@@ -1,0 +1,16 @@
+from vcommon import *
+t = vtable({"battlefield": [(5, "Island"), (5, "Mountain")], "hand": ["Opt", "Gitaxian Probe", "Sol Ring"]})
+v = t.id(VIVI, "p1", "battlefield")
+print("abilities", t.abilities(v)); print("pow", vpow(t), "lives", lives(t))
+print("hints keys", list(t.hints().keys()) if isinstance(t.hints(), dict) else t.hints()[:3])
+t.cast("Opt"); settle_to(t, lambda t: False, verbose=True)
+print("after Opt pow", vpow(t), "lives", lives(t), t.log_tail(4))
+t.cast("Sol Ring"); settle_to(t, lambda t: False)
+print("after Sol Ring pow", vpow(t), "lives", lives(t))
+t.activate(VIVI, "Add X")
+while t.decision(): show(t, "vivi mana"); t.answer_default()
+print("pool", pool(t), t.log_tail(2))
+try:
+    t.activate(VIVI, "Add X"); print("second activation allowed!?", pool(t))
+except Exception as e: print("2nd refused:", e)
+print("errors", errs()[:3])

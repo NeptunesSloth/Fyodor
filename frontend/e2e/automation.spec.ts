@@ -12,15 +12,30 @@ test("Automation FULL: HUD, RESPONSE toggle, play a land through the rules, pass
   // default would depend on whether the two imports landed in the same second).
   const gameId = await hostTable(page, { players: 1, deck: ids[0], mulligan: "none", automation: "full", first: "0" });
 
-  // The HUD tells the table what the engine does; RESPONSE cycles OFF → AUTO → ON.
+  // The HUD tells the table what the engine does; Stop for responses opens its three choices.
   await expect(page.getByTestId("auto-level")).toHaveText("Automation: Full");
   await expect(page.getByTestId("resp-mode")).toHaveText("Stop for responses: Auto");
   await page.getByTestId("resp-mode").click();
-  await expect(page.getByTestId("resp-mode")).toHaveText("Stop for responses: On");
-  await page.getByTestId("resp-mode").click();
-  await expect(page.getByTestId("resp-mode")).toHaveText("Stop for responses: Off");
-  await page.getByTestId("resp-mode").click(); // back to AUTO: always stop in my first main phase
-  await expect(page.getByTestId("resp-mode")).toHaveText("Stop for responses: Auto");
+  await expect(page.locator(".ctx-menu .ctx-item")).toHaveText(["Off", "✓ Auto", "On"]);
+  await expect(page.getByTestId("resp-mode")).toHaveText("Stop for responses: Auto"); // the click alone changes nothing
+  for (const m of ["On", "Off", "Auto"]) {
+    if (m !== "On") await page.getByTestId("resp-mode").click();
+    await page.locator(".ctx-menu .ctx-item", { hasText: new RegExp(`^(✓ )?${m}$`) }).click();
+    await expect(page.getByTestId("resp-mode")).toHaveText(`Stop for responses: ${m}`);
+  }
+  // the Automation panel: one name for the setting, plain switch names, the lit Stop cells steel with a tick
+  await page.getByTestId("auto-level").click();
+  const panel = page.locator(".auto-settings-anchor");
+  await expect(panel).toContainText("Stop for responses");
+  await expect(panel).toContainText("Hold priority");
+  await expect(panel).toContainText("Stop at every step");
+  await expect(panel).not.toContainText("Hold priority after I cast");
+  const lit = panel.locator(".stop-cell.on").first();
+  await expect(lit).toHaveAttribute("aria-pressed", "true");
+  await expect(lit).toHaveCSS("box-shadow", "none");
+  expect((await lit.boundingBox())!.height).toBeCloseTo(24, 0);
+  expect(await lit.evaluate((e) => getComputedStyle(e).backgroundImage + getComputedStyle(e).backgroundColor)).not.toContain("74, 126, 232");
+  await page.getByTestId("auto-level").click();
   await expect(page.getByTestId("mana-mode")).toHaveCount(0); // players always tap their own mana
 
   // Pass to the first main phase with the priority bar.

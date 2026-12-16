@@ -44,7 +44,8 @@ test("disconnect / reconnect keeps the seat; host sees presence and can reassign
   const taken = (await serverView(other.page, gameId)) as unknown as View;
   expect(taken.viewer).toBe("p2");
   expect(taken.zones["p2:hand"]).toEqual(hand);
-  await expect(bob.getByText("The host gave this seat to someone else")).toBeVisible();
+  // The old tab stops for good and says the one sentence every refused seat gets (docs/LAN_PLAY.md, Seat links).
+  await expect(bob.getByText("Your seat is no longer valid here. Join again.")).toBeVisible();
 
   await host.context.close();
   await guest.context.close();

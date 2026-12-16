@@ -74,6 +74,18 @@ def client_cap(limit: int) -> BeforeValidator:
     return BeforeValidator(check)
 
 
+def client_range(low: int, high: int) -> BeforeValidator:
+    """A whole number a client sends lies in ``low``..``high``; a step the engine built isn't bound by it (an instruction's amount is
+    whatever the rules made it: Mossborn Hydra doubling 400,000 counters puts 400,000 more, as one event, 122.6)."""
+
+    def check(value: Any, info: ValidationInfo) -> Any:
+        if not (info.context or {}).get("engine") and isinstance(value, int) and not low <= value <= high:
+            raise PydanticCustomError("out_of_range", "Input should be between {low} and {high}", {"low": low, "high": high})
+        return value
+
+    return BeforeValidator(check)
+
+
 # -- engine-sized recorded fields -- an action read back from a save or a journal (``parse_recorded``): what the client sent is checked
 # as it was when sent (client limits), and only the server-filled resolution (``r`` of cascade, reveal until, fetch, discard at random:
 # resolve() wipes whatever a client put there, so a recorded one is always the server's own) is engine-sized.
@@ -410,7 +422,7 @@ class Counter(Base):
     type: Literal["counter"] = "counter"
     card_ids: IdList
     kind: str = Field(min_length=1, max_length=40)
-    delta: int = Field(default=1, ge=-1000, le=1000)
+    delta: Annotated[int, client_range(-1000, 1000)] = 1
     group: int = Field(default=0, ge=0)  # -- counters (wave 7C) -- the steps of one instruction's counters (Event.group)
 
     @field_validator("kind")

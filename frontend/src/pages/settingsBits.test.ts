@@ -18,6 +18,10 @@ describe("settings sections", () => {
     expect(() => sectionById("nope")).toThrow();
   });
 
+  it("mark the sections that act on the host computer for the whole pod", () => {
+    expect(SETTINGS_SECTIONS.filter((s) => s.host).map((s) => s.id)).toEqual(["card-data", "backups", "st-share", "st-update", "st-diag"]);
+  });
+
   it("mark the last section whose top has passed the reading line", () => {
     const order = ["keys", "card-data", "backups"];
     // a long Keys section still fills the screen, but Card database has reached the line: Card database is marked

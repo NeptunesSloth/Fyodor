@@ -58,11 +58,7 @@ def remove(plan: Plan, obj: str, kind: str, n: int, *, by: str) -> int:
         if actual > 1000 and left <= 100000:
             plan.do({'type':'set_counter', 'card_id':obj, 'kind':kind, 'value':left}, actor=by)
         else:
-            remaining = actual
-            while remaining:
-                chunk = min(remaining, 1000)
-                plan.do({'type':'counter', 'card_ids':[obj], 'kind':kind, 'delta':-chunk}, actor=by)
-                remaining -= chunk
+            plan.do({'type':'counter', 'card_ids':[obj], 'kind':kind, 'delta':-actual}, actor=by)  # (one step: engine-sized)
     elif actual > 100000 and left <= 100000:
         plan.do({'type':'set_resource', 'player':obj, 'key':kind, 'value':left}, actor=by)
     else:

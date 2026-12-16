@@ -12,6 +12,14 @@ export function isCloseUp(p: CameraPreset): boolean {
   return typeof p === "object" && ("card" in p || "stack" in p || "combat" in p);
 }
 
+/** The name the camera strip shows for a view it has no button for: a close-up, or a view the player moved. */
+export function viewName(p: CameraPreset, moved: boolean): string | null {
+  if (typeof p === "object" && "stack" in p) return "Stack";
+  if (typeof p === "object" && "combat" in p) return "Combat";
+  if (typeof p === "object" && "card" in p) return "Card";
+  return moved ? "Free look" : null;
+}
+
 /** The cards in the current combat: attackers and the creatures blocking them, on the battlefield. */
 export function combatCardIds(view: Pick<GameView, "cards">): string[] {
   const out: string[] = [];

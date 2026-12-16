@@ -3,7 +3,7 @@
  * (seat plates with life totals, camera presets). Falls back to the 2D table when WebGL is
  * unavailable (see GameScreen).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { useCardCache } from "../state/cardCache";
 import { useGame } from "../state/gameStore";
 import { useAttackDraft } from "../game/rules/attackDraft";
@@ -20,7 +20,7 @@ import { isVisible, type GameView } from "../types/game";
 import { ERROR_MS, TableScene, type CameraPreset, type Quality } from "./TableScene";
 import { startAmbience } from "./ambience";
 import { autoCenterTarget, autoSnap, type AutoSnap } from "./autoCenter";
-import { cameraKey, combatCardIds } from "./focus";
+import { cameraKey, combatCardIds, viewName } from "./focus";
 import { offDice, offMat } from "./framing";
 import { PLATE } from "./layout";
 import { softwareGraphicsDefault } from "./renderer";
@@ -48,6 +48,7 @@ declare global {
       fans?: () => ReturnType<TableScene["fanState"]>;
       buttonAt: (id: SeatActionId) => { x: number; y: number } | null;
       taxAt: (commanderKey: string) => { x: number; y: number } | null;
+      pileAt?: (player: string, zone: string) => { x: number; y: number } | null;
       /** Table motion (table3d/motion3d.ts): freeze every running motion at a time in ms (null: live), and what is running. */
       motionFreeze?: (ms: number | null) => void;
       motion?: () => { busy: boolean; flights: number; floaters: number; riffles: number; clips: number; lunges: number };
@@ -75,6 +76,7 @@ export function Table3D({ me }: { me: string }) {
   const ambientVol = usePrefs((s) => s.sound.master * s.sound.ambient);
   const players = useGame((s) => s.view?.seat_order ?? []);
   const [preset, setPreset] = useState<CameraPreset>("seat");
+  const [moved, setMoved] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const plates = useRef<Record<string, HTMLDivElement | null>>({});
   const tags = useRef<Record<string, HTMLDivElement | null>>({});
@@ -146,6 +148,7 @@ export function Table3D({ me }: { me: string }) {
       fans: () => scene.fanState(),
       buttonAt: (id) => scene.buttonOnScreen(id),
       taxAt: (key) => scene.taxOnScreen(key),
+      pileAt: (player, zone) => scene.pileOnScreen(player, zone),
       motionFreeze: (ms) => scene.motionFreeze(ms),
       framing: () => scene.framingState(),
       still: (on) => scene.setStill(on),
@@ -177,7 +180,8 @@ export function Table3D({ me }: { me: string }) {
       const measure = now - measured > 250;
       if (measure) measured = now;
       if (measure) {
-        chrome = [...document.querySelectorAll(".t3d-cams, .turn-dial-wrap, .stack-widget.open, .rules-stack-wrap, .t3d-coach")].map((n) => {
+        setMoved(scene.viewMoved()); // (React skips the render when it is unchanged)
+        chrome = [...document.querySelectorAll(".t3d-cams, .turn-dial-wrap, .stack-widget.open, .rules-stack-wrap, .t3d-coach, .stack-pill, .flip-anchor, .signal-bar, .combat-pill, .tool-tray, .hand-tools")].map((n) => {
           const r = n.getBoundingClientRect();
           return { left: r.left - host.left, top: r.top - host.top, right: r.right - host.left, bottom: r.bottom - host.top };
         });
@@ -189,7 +193,7 @@ export function Table3D({ me }: { me: string }) {
         // current view), the stack pill and the turn dial
         const rel = (r: DOMRect | undefined) => (r && r.width ? { left: r.left - host.left, top: r.top - host.top, right: r.right - host.left, bottom: r.bottom - host.top } : null);
         const strip = rel(document.querySelector(".t3d-cams")?.getBoundingClientRect());
-        const on = rel(document.querySelector(".t3d-cams button.on")?.getBoundingClientRect());
+        const on = rel(document.querySelector(".t3d-cams button.on, .t3d-cams button.back")?.getBoundingClientRect());
         scene.setKeepOuts([
           strip && on ? { ...strip, right: on.right + 4 } : strip,
           rel(document.querySelector(".stack-pill")?.getBoundingClientRect()),
@@ -209,6 +213,8 @@ export function Table3D({ me }: { me: string }) {
       const own = Math.max(0, Math.min(1, (spread - 0.16) / 0.1)); // 0: one scale (the seat view's ~0.14 spread) … 1: each its own
       // the dice at rest (page px → this host's), which the plates keep clear of
       const dice = scene.diceOnScreen(true).map((d) => ({ x: d.x - host.left, y: d.y - host.top }));
+      // each shown seat's chip and heart, which the selection toolbar and the name tags keep off
+      const seatRects: Box[] = [];
       for (const [node, pt, pid] of seatPts) {
         if (!node || !pt) continue;
         // (sizes are measured in each form, so the compact switch doesn't flicker)
@@ -238,6 +244,8 @@ export function Table3D({ me }: { me: string }) {
         y = offMat({ x, y, w: pw, h: ph }, pt.matEdge, pt.matAbove);
         // nor over thrown dice (a die that rolled toward its mat's edge, seen low): it steps on, away from its mat
         if (dice.length) y = offDice({ x, y, w: pw, h: ph }, dice.map((d) => ({ ...d, r: DIE_R * (ppu || pt.pxPerUnit) })), pt.matAbove);
+        // (more than half of it off the canvas: hidden, not piled at the edge; it still aims there for a card flying to it)
+        const onCanvas = pt.visible && x > 0 && x < w && y > 0 && y < h;
         x = Math.max(pw / 2 + 8, Math.min(w - pw / 2 - 8, x));
         y = Math.max(ph / 2 + 8, Math.min(h - ph / 2 - 8, y));
         // the fixed panels (camera strip, dial, stack panels): a plate is never hidden under one
@@ -253,7 +261,12 @@ export function Table3D({ me }: { me: string }) {
           if (!moved) break;
         }
         node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) scale(${k.toFixed(3)})`;
-        node.style.visibility = pt.visible ? "visible" : "hidden";
+        node.style.visibility = onCanvas ? "visible" : "hidden";
+        if (onCanvas) {
+          seatRects.push({ left: x - pw / 2, top: y - ph / 2, right: x + pw / 2, bottom: y + ph / 2 });
+          const heart = scene.heartRect(pid, w, h);
+          if (heart) seatRects.push(heart);
+        }
       }
       if (measure) scene.setPlateBoxes(boxes); // (its heart is fitted to it: TableScene fitHearts)
       // the selection toolbar rides above the card it acts on (the camera can move every frame)
@@ -263,15 +276,26 @@ export function Table3D({ me }: { me: string }) {
         const r = scene.cardRect(selectionAnchor.card, w, h);
         // the stack's standing cards are drawn in 3D, so the toolbar is told where they are (it flips to the card's other side)
         const stack = (useGame.getState().view?.stack ?? []).map((id) => scene.cardRect(id, w, h)).filter((b) => !!b).map(toClient);
-        placeAnchored(selectionAnchor.node, r && toClient(r), stack);
+        placeAnchored(selectionAnchor.node, r && toClient(r), [...stack, ...seatRects.map(toClient)]);
       }
       // name tags under the selected cards (the card faces are too small to read at seat distance)
+      const shownTags: Box[] = [];
       for (const [cid, node] of Object.entries(tags.current)) {
         if (!node) continue;
         const r = cid === selectionAnchor.card ? null : scene.cardRect(cid, w, h); // the toolbar names its own card
         if (!r) { node.style.visibility = "hidden"; continue; }
-        node.style.transform = `translate(${Math.round((r.left + r.right) / 2)}px, ${Math.round(r.bottom + 4)}px) translateX(-50%)`;
-        node.style.visibility = "visible";
+        // as wide as its card (a long name takes two lines), and hidden where it would cover a seat's heart or chip, or
+        // another tag (a pile's buried cards)
+        const tw = Math.max(44, Math.round(r.right - r.left));
+        node.style.maxWidth = `${tw}px`;
+        const cx = (r.left + r.right) / 2;
+        const half = Math.max(tw, node.offsetWidth) / 2; // (table3d.css: its longest word may widen it past its card)
+        const tag = { left: cx - half, top: r.bottom + 4, right: cx + half, bottom: r.bottom + 4 + (node.offsetHeight || 17) };
+        node.style.transform = `translate(${Math.round(cx)}px, ${Math.round(r.bottom + 4)}px) translateX(-50%)`;
+        const meets = (b: Box) => tag.left < b.right && b.left < tag.right && tag.top < b.bottom && b.top < tag.bottom;
+        const hide = seatRects.some(meets) || shownTags.some(meets);
+        if (!hide) shownTags.push(tag);
+        node.style.visibility = hide ? "hidden" : "visible";
       }
     };
     scene.onFrame = follow; // runs inside the three.js loop: one animation loop for the whole table
@@ -349,6 +373,10 @@ export function Table3D({ me }: { me: string }) {
   }, [planeId, ambienceOn, ambientVol]);
 
   const others = players.filter((p) => p !== me);
+  // a close-up or a moved view: the strip says so beside Seat (the way back), and no other view shows as current
+  const now = viewName(preset, moved);
+  const onIf = (b: boolean) => (!now && b ? "on" : "");
+  const blurClick = (e: MouseEvent<HTMLButtonElement>) => { if (e.detail) e.currentTarget.blur(); }; // (a pointer click: keyboard focus stays)
   const names = useGame((s) => s.view?.players);
   const nameOf = (pid: string) => names?.find((p) => p.id === pid)?.name ?? pid;
   return (
@@ -368,15 +396,16 @@ export function Table3D({ me }: { me: string }) {
       <CoachTips reserve={reserveTop} />
       <MomentTips me={me} reserve={reserveTop} />
       <div className="t3d-cams frame" role="toolbar" aria-label="Camera">
-        <button className={preset === "seat" ? "on" : ""} onClick={() => { sceneRef.current?.resetView("seat"); setPreset("seat"); }} title="Look from your seat (1 or Home)">Seat <kbd className="cam-key">1</kbd></button>
+        <button className={now ? "back" : preset === "seat" ? "on" : ""} onClick={(e) => { sceneRef.current?.resetView("seat"); setPreset("seat"); blurClick(e); }} title="Look from your seat (1 or Home)">Seat <kbd className="cam-key">1</kbd></button>
+        {now && <span className="cam-now">{now}</span>}
         {others.map((pid, i) => (
-          <button key={pid} className={typeof preset === "object" && "focus" in preset && preset.focus === pid ? "on" : ""} onClick={() => setPreset({ focus: pid })}
+          <button key={pid} className={onIf(typeof preset === "object" && "focus" in preset && preset.focus === pid)} onClick={(e) => { setPreset({ focus: pid }); blurClick(e); }}
             aria-label={`Look at ${nameOf(pid)}'s side`} title={`Look at ${nameOf(pid)}'s side (${i + 2})`}>
             <PlayerChip player={pid} /> <kbd className="cam-key">{i + 2}</kbd>
           </button>
         ))}
-        <button className={preset === "overview" ? "on" : ""} onClick={() => { sceneRef.current?.resetView("overview"); setPreset("overview"); }} title="Look down on the whole table (0)">Table <kbd className="cam-key">0</kbd></button>
-        <button className={allNames ? "on" : ""} aria-pressed={allNames} onClick={() => setAllNames(!allNames)} title="Show the names of all cards on the table (V)">Names <kbd className="cam-key">V</kbd></button>
+        <button className={onIf(preset === "overview")} onClick={(e) => { sceneRef.current?.resetView("overview"); setPreset("overview"); blurClick(e); }} title="Look down on the whole table (0)">Table <kbd className="cam-key">0</kbd></button>
+        <button className={allNames ? "on" : ""} aria-pressed={allNames} onClick={(e) => { setAllNames(!allNames); blurClick(e); }} title="Show the names of all cards on the table (V)">Names <kbd className="cam-key">V</kbd></button>
       </div>
     </div>
   );

@@ -28,7 +28,9 @@ async function request<T>(method: string, path: string, body?: unknown, extraHea
     const msg =
       typeof detail === "object" && detail !== null && "detail" in detail
         ? formatDetail((detail as { detail: unknown }).detail)
-        : `${res.status} ${res.statusText}`;
+        : res.status >= 500
+          ? "Something went wrong on the host computer. Try again."
+          : `${res.status} ${res.statusText}`;
     throw new ApiError(res.status, msg, detail);
   }
   if (res.status === 204) return undefined as T;

@@ -9,11 +9,10 @@ from __future__ import annotations
 
 import pytest
 
-from app.rules import coverage
+from app.rules import coverage, sba
 from app.rules.plan import Plan
-from tests.test_rules_wave12a_counters_keywords import real
-from app.rules import sba
 from tests.game_helpers import act
+from tests.test_rules_wave12a_counters_keywords import real
 from tests.wave9c_kit import build, check, pt, put
 
 EXTRA = [

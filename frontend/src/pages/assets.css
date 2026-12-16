@@ -4,12 +4,10 @@
  * the empty one that adds more (click, or drop images on it). Same steel, felt and brass as the Play page.
  */
 
-.page.asset-manager { max-width: 1440px; padding: 22px clamp(16px, 2.4vw, 40px) 48px; color: var(--room-bone); }
+.page.asset-manager { color: var(--room-bone); }
 .asset-manager :is(h1, p) { margin: 0; }
-.asset-manager :is(button, a):focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 
 .am-head { margin-bottom: 20px; }
-.am-head h1 { font: 600 28px/1.15 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
 .am-head p { margin-top: 5px; font-size: 13.5px; color: var(--text-dim); }
 
 /* the kinds, as tabs along the shelf's edge */

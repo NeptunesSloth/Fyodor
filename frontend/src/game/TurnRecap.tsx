@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
 import { perspective, useGame } from "../state/gameStore";
 import { usePrefs } from "../state/prefs";
@@ -21,7 +21,7 @@ export function TurnRecap() {
   const [folded, setFolded] = useState(false);
   const [open, setOpen] = useState<number | null>(null); // the section showing all its lines
   const box = useRef<HTMLElement | null>(null);
-  const [at, setAt] = useState<{ right: number; bottom: number } | null>(null);
+  const [at, setAt] = useState<{ right: number; bottom: number; width?: number; max?: number } | null>(null);
   const sections = useMemo(() => (view && me && on ? recapSections(view, me, seen[me] ?? 0) : []), [view, me, on, seen]);
   const last = sections[sections.length - 1]?.turn ?? 0;
   const shown = sections.length > 0;
@@ -44,7 +44,10 @@ export function TurnRecap() {
     if (!shown) return;
     const place = () => {
       const dial = document.querySelector(".turn-dial-wrap")?.getBoundingClientRect();
-      setAt(dial && dial.width ? { right: Math.round(window.innerWidth - dial.left + 10), bottom: Math.round(window.innerHeight - dial.bottom) } : null);
+      if (!dial || !dial.width) return setAt(null);
+      // shortcut: only the 3D table moves it (above the dial: the table is framed clear of that column); the 2D table was not measured, drop the condition once it is
+      if (document.querySelector("main.table.is-3d")) setAt({ right: Math.round(window.innerWidth - dial.right), bottom: Math.round(window.innerHeight - dial.top + 8), width: Math.round(dial.width), max: Math.round(dial.top - 8 - 90) });
+      else setAt({ right: Math.round(window.innerWidth - dial.left + 10), bottom: Math.round(window.innerHeight - dial.bottom) });
     };
     place();
     window.addEventListener("resize", place);
@@ -56,7 +59,7 @@ export function TurnRecap() {
   const lifeText = life ? `you ${life < 0 ? "lost" : "gained"} ${Math.abs(life)} life` : "";
   return createPortal(
     <aside ref={box} className="turn-recap plaque-wrap" role="status" aria-live="polite" aria-label="While you waited" data-testid="turn-recap"
-      style={at ? { right: at.right, bottom: at.bottom } : undefined}>
+      style={at ? { right: at.right, bottom: at.bottom, ...(at.width ? { width: at.width, "--tr-max": `${at.max}px` } : {}) } as CSSProperties : undefined}>
       <div className="plaque tr-plaque">
         <header className="tr-head">
           <button type="button" className="tr-fold" aria-expanded={!folded} onClick={() => setFolded(!folded)} title={folded ? "Show the recap" : "Fold the recap"}>

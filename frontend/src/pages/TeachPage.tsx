@@ -1,7 +1,7 @@
 /**
  * -- Teach Fyodor -- teaching the engine a new mechanic (a keyword like "Plunge N", a keyword action like "dive" — "it dives") or one
  * card's line it still plays by hand, by snapping pieces together like a children's coding app (docs/TEACH_FYODOR.md). Left: the
- * script workspace; right: the COMMANDS palette; top: back, the big ▶ Try it, help, and the taught things as avatars to switch
+ * script workspace; right: the Commands palette; top: the title, the big ▶ Try it, help, and the taught things as avatars to switch
  * between. Under the workspace: what Fyodor reads the pieces as, in plain words, checked live by the engine itself. Everything saved
  * is data, never code.
  */
@@ -10,9 +10,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CardSearchBox } from "../components/CardSearchBox";
 import { Icon } from "../components/Icon";
 import { Modal } from "../components/Modal";
+import { askConfirm } from "../components/Prompt";
 import { toast, toastError } from "../components/Toasts";
 import { navigate } from "../hooks/useHashRoute";
-import { rememberSeat } from "../services/games";
+import { lanInfo, rememberSeat } from "../services/games";
+import { HOST_ONLY_NOTE } from "../services/hostSession";
 import { cardLines, checkEntry, createTaught, deleteTaught, enableTaught, exportUrl, getVocabulary, importTaught, listTaught, tryIt, updateTaught } from "../services/teach";
 import { type DragItem, under, useDrag } from "../teach/drag";
 import { Palette } from "../teach/Palette";
@@ -31,6 +33,14 @@ const parseSpot = (key: string): Path => {
   return { ability: Number(a), index: rest ? rest.split(".").map(Number) : [] };
 };
 
+const DRAFT = "fyodor.teach.draft"; // (per tab: the unsaved ability survives Try it and a detour to another page)
+type Draft = { script: Script; editing: string | null; card: CardLines | null };
+const readDraft = (): Partial<Draft> => {
+  try { return JSON.parse(sessionStorage.getItem(DRAFT) ?? "{}") as Partial<Draft>; } catch { return {}; }
+};
+/** The engine's message without its leading field name ("name: Fyodor already knows …"). */
+const plain = (message?: string) => message?.replace(/^[a-z_]+: /, "");
+
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value);
   useEffect(() => {
@@ -43,13 +53,16 @@ function useDebounced<T>(value: T, ms: number): T {
 export function TeachPage() {
   const [voc, setVoc] = useState<Vocabulary | null>(null);
   const [rows, setRows] = useState<TaughtRow[]>([]);
-  const [script, setScript] = useState<Script>(() => emptyScript());
-  const [editing, setEditing] = useState<string | null>(null); // the library row being edited
+  const [draft] = useState(readDraft);
+  const [script, setScript] = useState<Script>(() => draft.script ?? emptyScript());
+  const [editing, setEditing] = useState<string | null>(draft.editing ?? null); // the library row being edited
   const [active, setActive] = useState(0);
   const [focusUid, setFocusUid] = useState<string | null>(null);
   const [check, setCheck] = useState<CheckResult | null>(null);
   const [checking, setChecking] = useState(false);
-  const [card, setCard] = useState<CardLines | null>(null);
+  const [card, setCard] = useState<CardLines | null>(draft.card ?? null);
+  const [host, setHost] = useState<boolean | null>(null); // (unknown until the server answers: the host's buttons don't flash away)
+  const byKind = useRef<Partial<Record<Kind, Script>>>({}); // the script each kind had, for switching back
   const [help, setHelp] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -57,7 +70,11 @@ export function TeachPage() {
   useEffect(() => {
     getVocabulary().then(setVoc, toastError);
     listTaught().then(setRows, toastError);
+    lanInfo().then(() => setHost(true), () => setHost(false));
   }, []);
+  useEffect(() => {
+    try { sessionStorage.setItem(DRAFT, JSON.stringify({ script, editing, card })); } catch { /* storage off: the draft just isn't kept */ }
+  }, [script, editing, card]);
 
   const pieces = useMemo(() => Object.fromEntries((voc?.pieces ?? []).map((p) => [p.id, p])) as Record<string, Piece>, [voc]);
   const me = script.kind === "action" ? "it" : selfWord(script.kind === "card" ? script.card?.type_line : "Creature");
@@ -161,6 +178,8 @@ export function TeachPage() {
   const addPiece = (piece: Piece) => {
     if (!voc) return;
     const spot = firstSpot(piece, script, voc, active);
+    const needsWhen = piece.role !== "static" && piece.role !== "cost" && !piece.after && script.kind !== "action" && script.abilities.every((a) => !a.hat);
+    if (!spot && needsWhen) { toast(`Start with a When piece: “${piece.label}” goes under it.`, "error"); return; }
     if (!spot) { toast(`Nowhere to put “${piece.label}” yet${piece.role === "static" ? ": start with the Always piece" : piece.role === "cost" ? ": start with Pay to use it" : piece.after ? `: it follows ${pieces[piece.after]?.label}` : piece.hats ? `: it goes under ${piece.hats.map((h) => pieces[h]?.label ?? h).join(" or ")}` : ""}`, "error"); return; }
     const node = newNode(piece);
     setScript(insert(script, spot.path, node));
@@ -199,14 +218,20 @@ export function TeachPage() {
 
   // ------------------------------------------------------------------------------------------------------ the library
   const refresh = () => listTaught().then(setRows, toastError);
+  const begin = (next: Script) => { byKind.current = {}; setScript(next); }; // (something new: no other kind's draft to go back to)
   const load = (row: TaughtRow) => {
-    setScript(fromEntry(row.entry));
+    begin(fromEntry(row.entry));
     setEditing(row.id);
     setActive(0);
     setCard(null);
   };
-  const fresh = (kind: Kind = "keyword") => { setScript(emptyScript(kind)); setEditing(null); setCard(null); setCheck(null); };
-  const switchKind = (kind: Kind) => { if (script.kind !== kind) { setScript(asKind(script, kind)); if (kind !== "card") setCard(null); } };
+  const fresh = (kind: Kind = "keyword") => { begin(emptyScript(kind)); setEditing(null); setCard(null); setCheck(null); };
+  const switchKind = (kind: Kind) => {
+    if (script.kind === kind) return;
+    byKind.current[script.kind] = script;
+    setScript(byKind.current[kind] ?? asKind(script, kind));
+    if (kind !== "card") setCard(null);
+  };
   const save = async () => {
     if (!entry) return;
     setBusy("save");
@@ -223,7 +248,7 @@ export function TeachPage() {
     try {
       const res = await tryIt(entry, card?.card.id);
       if (res.seat) rememberSeat(res.game.id, res.seat.token);
-      navigate(`/game/${res.game.id}`);
+      navigate(`/game/${res.game.id}?from=teach`);
     } catch (e) { toastError(e); setBusy(null); }
   };
   const pickCard = async (c: CardData) => {
@@ -239,13 +264,13 @@ export function TeachPage() {
     const existing = card.lines.find((l) => l.text === text)?.taught_id;
     const row = existing ? rows.find((r) => r.id === existing) : null;
     if (row && row.kind === "card") { load(row); setCard(card); return; }
-    setScript({ ...emptyScript("card"), card: { oracle_id: card.card.oracle_id, line: text, card_name: card.card.name, type_line: typeLine ?? card.card.type_line ?? "" } });
+    begin({ ...emptyScript("card"), card: { oracle_id: card.card.oracle_id, line: text, card_name: card.card.name, type_line: typeLine ?? card.card.type_line ?? "" } });
     setEditing(null);
   };
   const teachKeyword = (name: string, param: boolean, kind: "keyword" | "action" = "keyword") => {
     const row = rows.find((r) => r.kind === kind && r.name.toLowerCase() === name.toLowerCase());
     if (row) { load(row); return; }
-    setScript({ ...emptyScript(kind), name, param });
+    begin({ ...emptyScript(kind), name, param });
     setEditing(null);
     setCard(null);
   };
@@ -259,7 +284,7 @@ export function TeachPage() {
 
   if (!voc) return <div className="page teach-page"><p className="t-loading">Loading the pieces…</p></div>;
 
-  const ready = !!check?.ok && hasWork(script) && (script.kind === "card" ? !!script.card?.line : !!script.name.trim());
+  const ready = host !== false && !!check?.ok && hasWork(script) && (script.kind === "card" ? !!script.card?.line : !!script.name.trim());
   const problems = check?.problems ?? [];
   const nameProblem = script.kind === "keyword" && hasWork(script) && !script.name.trim() ? "Give the keyword a name."
     : script.kind === "action" && hasWork(script) && !script.name.trim() ? "Give the action its verb (cards say “it dives”: the verb is dive)." : null;
@@ -267,13 +292,12 @@ export function TeachPage() {
   const actionEntry = script.kind === "action" && entry?.kind === "action" ? entry : null;
   const lineProblem = script.kind === "card" && hasWork(script) && !script.card?.line ? "Pick the card's line to teach." : null;
   // why ▶ Try it can't run yet, in the verdict's own words
-  const tryWhy = !hasWork(script) ? "Try it opens a test table once there's an ability: start with a When piece, or pick a card's line."
-    : checking ? "Checking with the engine…" : `Not ready to try: ${nameProblem ?? lineProblem ?? problems[0]?.message ?? "finish the ability first."}`;
+  const tryWhy = host === false ? HOST_ONLY_NOTE : !hasWork(script) ? `Try it opens a test table once there's an ability: ${script.kind === "action" ? "snap a Do piece in." : "start with a When piece, or pick a card's line."}`
+    : checking ? "Checking with the engine…" : `Not ready to try: ${nameProblem ?? lineProblem ?? plain(problems[0]?.message) ?? "finish the ability first."}`;
 
   return (
     <div className="page teach-page" data-testid="teach-page">
-      <header className="t-top">
-        <a className="t-back" href="#/cards" aria-label="Back to Cards"><Icon name="left" size={18} /></a>
+      <header className="page-head t-top">
         <h1>Teach Fyodor</h1>
         {/* (not ready: dimmed flat, still focusable; a click or the tooltip says what's missing) */}
         <button type="button" className="t-play" onClick={ready ? tryNow : () => toast(tryWhy, "info")} disabled={busy !== null} aria-disabled={!ready || undefined}
@@ -338,7 +362,7 @@ export function TeachPage() {
                 {card && (
                   <div className="t-cardlines">
                     <div className="t-cardname">{card.card.name} <small>{card.card.type_line}</small>
-                      <span className={`t-level lv-${card.level_taught.toLowerCase()}`} title="How much of the card Fyodor plays by itself (with what is taught)">{card.level_taught}</span>
+                      <span className={`t-level lv-${card.level_taught.toLowerCase()}`} title="How much of the card Fyodor plays by itself (with what is taught)">{card.level_taught[0]}{card.level_taught.slice(1).toLowerCase()}</span>
                     </div>
                     <ul>
                       {card.lines.map((l, i) => {
@@ -347,13 +371,12 @@ export function TeachPage() {
                           <li key={i} className={`${l.manual ? "manual" : "auto"} ${l.taught_id ? "taught" : ""} ${chosen ? "on" : ""}`}>
                             <span className="t-dot" aria-hidden />
                             <span className="t-linetext">{l.text}</span>
-                            {l.taught_id ? <button type="button" className="btn small" onClick={() => teachLine(l.text, l.type_line)}>Edit what you taught</button>
+                            {l.taught_id ? <button type="button" className="tt-btn ghost" onClick={() => teachLine(l.text, l.type_line)}>Edit what you taught</button>
                               : l.manual ? (
                                 <span className="t-lineacts">
-                                  {l.keyword && <button type="button" className="btn small" onClick={() => teachKeyword(l.keyword!.name, l.keyword!.param)}>Teach “{l.keyword.name}” as a keyword</button>}
-                                  {l.action && <button type="button" className="btn small" onClick={() => teachKeyword(l.action!.name, l.action!.param, "action")}>Teach “{l.action.name}” as an action</button>}
-                                  {l.action && <button type="button" className="btn small" onClick={() => teachKeyword(l.action!.name, l.action!.param, "action")}>Teach “{l.action.name}” as an action</button>}
-                                  <button type="button" className="btn small primary" onClick={() => teachLine(l.text, l.type_line)}>Teach this line</button>
+                                  {l.keyword && <button type="button" className="tt-btn ghost" onClick={() => teachKeyword(l.keyword!.name, l.keyword!.param)}>Teach “{l.keyword.name}” as a keyword</button>}
+                                  {l.action && <button type="button" className="tt-btn ghost" onClick={() => teachKeyword(l.action!.name, l.action!.param, "action")}>Teach “{l.action.name}” as an action</button>}
+                                  <button type="button" className="tt-btn" onClick={() => teachLine(l.text, l.type_line)}>Teach this line</button>
                                 </span>
                               ) : <span className="t-auto">Fyodor plays this</span>}
                           </li>
@@ -390,7 +413,7 @@ export function TeachPage() {
                     as <q>When this creature enters, {actionSentences(actionEntry, voc, { me: "it", n: script.param ? 2 : null })}.</q></p>
                 )}
                 <div className={`t-verdict ${checking ? "wait" : check?.ok && !nameProblem && !lineProblem ? "ok" : check ? "bad" : ""}`} data-testid="teach-verdict">
-                  {checking ? "Checking with the engine…" : nameProblem ?? lineProblem ?? (check?.ok ? "Fyodor understands this and will play it by itself." : problems[0]?.message ?? "")}
+                  {checking ? "Checking with the engine…" : nameProblem ?? lineProblem ?? (check?.ok ? "Fyodor understands this and will play it by itself." : plain(problems[0]?.message) ?? "")}
                   {!checking && problems.length > 1 && <ul>{problems.slice(1).map((p, i) => <li key={i}>{p.where ? `${p.where}: ` : ""}{p.message}</li>)}</ul>}
                 </div>
                 {check?.abilities.some((a) => a.definition) && (
@@ -400,11 +423,13 @@ export function TeachPage() {
                   </details>
                 )}
               </>
-            ) : <p className="t-hint">Snap a <b>When</b> piece on top, then <b>Do</b> pieces under it. Drag from the Commands, or click a command to add it; arrows move a row, Delete removes it.</p>}
+            ) : <p className="t-hint">{script.kind === "action" ? <>Snap <b>Do</b> pieces in; an action has no When.</> : <>Snap a <b>When</b> piece on top, then <b>Do</b> pieces under it.</>} Drag from the Commands, or click a command to add it; arrows move a row, Delete removes it.</p>}
             <div className="t-actions">
-              <button type="button" className="btn primary" onClick={save} disabled={!ready || busy !== null} data-testid="teach-save">{editing ? "Save changes" : "Teach it"}</button>
-              {editing && <button type="button" className="btn" onClick={() => fresh(script.kind)}>Start another</button>}
+              <button type="button" className="tt-btn brass" onClick={save} disabled={!ready || busy !== null} data-testid="teach-save"
+                title={host === false ? HOST_ONLY_NOTE : undefined}>{editing ? "Save changes" : "Teach it"}</button>
+              {editing && <button type="button" className="tt-btn" onClick={() => fresh(script.kind)}>Start another</button>}
             </div>
+            {host === false && <p className="t-hint" data-testid="teach-host-only">{HOST_ONLY_NOTE}</p>}
           </section>
         </div>
 
@@ -415,8 +440,8 @@ export function TeachPage() {
         <header>
           <h2>Taught so far</h2>
           <div className="t-libacts">
-            <a className="btn small" href={exportUrl()} download aria-disabled={!rows.length}>Export all</a>
-            <button type="button" className="btn small" onClick={() => fileInput.current?.click()}>Import a file…</button>
+            <a className="tt-btn ghost" href={exportUrl()} download aria-disabled={!rows.length}>Export all</a>
+            <button type="button" className="tt-btn ghost" onClick={() => fileInput.current?.click()}>Import a file…</button>
             <input ref={fileInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void onImport(f); e.target.value = ""; }} />
           </div>
         </header>
@@ -428,13 +453,13 @@ export function TeachPage() {
                 <span className="t-rowname">{r.name}{r.kind === "card" && r.line ? <small> — {r.line}</small> : null}</span>
                 <span className="t-rowlines">{r.lines.join(" ")}</span>
                 <span className="t-rowacts">
-                  <label className="t-switch" title={r.enabled ? "On: new games use it" : "Off: new games ignore it"}>
+                  <span className="st-switch" title={r.enabled ? "On: new games use it" : "Off: new games ignore it"}>
                     <input type="checkbox" role="switch" checked={r.enabled} onChange={(e) => enableTaught(r.id, e.target.checked).then(refresh, toastError)} aria-label={`${r.name} on`} />
                     <i aria-hidden />
-                  </label>
-                  <button type="button" className="btn small" onClick={() => load(r)}>Edit</button>
-                  <a className="btn small" href={exportUrl([r.id])} download>Export</a>
-                  <button type="button" className="btn small danger" onClick={() => { if (confirm(`Forget ${r.name}? Games in progress keep it.`)) deleteTaught(r.id).then(() => { if (editing === r.id) fresh(); return refresh(); }, toastError); }}>Delete</button>
+                  </span>
+                  <button type="button" className="tt-btn ghost" onClick={() => load(r)}>Edit</button>
+                  <a className="tt-btn ghost" href={exportUrl([r.id])} download>Export</a>
+                  <button type="button" className="tt-btn ghost t-danger" onClick={async () => { if (await askConfirm(`Forget ${r.name}?`, { body: "Games in progress keep it.", confirm: "Forget", danger: true })) deleteTaught(r.id).then(() => { if (editing === r.id) fresh(); return refresh(); }, toastError); }}>Delete</button>
                 </span>
               </li>
             ))}

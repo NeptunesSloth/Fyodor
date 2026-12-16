@@ -122,6 +122,8 @@ def test_discard_to_hand_size_is_a_private_decision(s):
     assert not any(cid in bob_view for cid in hand)  # Alice's hand stays hidden from Bob
     with pytest.raises(ActionError, match="Waiting for Alice"):
         act(s, "p2", type="pass_priority")
+    with pytest.raises(ActionError, match="^Answer your question first: "):  # (the asked player is not told to wait for herself)
+        act(s, "p1", type="pass_priority")
     with pytest.raises(ActionError, match="Choose 2"):
         act(s, "p1", type="choose", decision_id=d.id, option_ids=hand[:1])
     with pytest.raises(ActionError, match="Alice's decision"):

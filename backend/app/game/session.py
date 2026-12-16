@@ -37,7 +37,8 @@ CONTROLLED_MAY = (INTENT_TYPES - {"set_card_automation"}) | {"chat", "set_positi
 
 
 # -- sweep B2 -- the undo line in words a player says ("Alice undid: choose" read like a bug)
-_SAID = {"choose": "a choice", "pass_priority": "a pass", "cast_spell": "a cast", "activate_ability": "an activation", "play_land": "a land drop"}
+_SAID = {"choose": "a choice", "pass_priority": "a pass", "cast_spell": "a cast", "activate_ability": "an activation", "play_land": "a land drop",
+         "set_prefs": "a settings change", "set_stops": "a settings change", "set_card_automation": "a settings change"}
 
 
 def describe(action: Action) -> str:

@@ -22,7 +22,6 @@ import { useCardCache } from "../state/cardCache";
 import { useGame } from "../state/gameStore";
 import { usePrefs } from "../state/prefs";
 import { isVisible, type GameCard, type GameView } from "../types/game";
-import { toast } from "../components/Toasts";
 import { typeLine } from "./selection";
 
 export type CombatFilter = "off" | "creatures" | "combat";
@@ -37,12 +36,10 @@ export const COMBAT_FILTERS: { id: CombatFilter; label: string; short: string }[
 export const nextCombatFilter = (m: CombatFilter): CombatFilter =>
   COMBAT_FILTERS[(COMBAT_FILTERS.findIndex((f) => f.id === m) + 1) % COMBAT_FILTERS.length]!.id;
 
-/** Next mode (the top bar's button, the More menu, its key), said in words as it changes. */
+/** Next mode (the top bar's chip, its key): the chip in the bar says which (none is drawn while it is off). */
 export function cycleCombatFilter(): void {
   const prefs = usePrefs.getState();
-  const next = nextCombatFilter(prefs.combatFilter);
-  prefs.set({ combatFilter: next });
-  toast(`Combat filter: ${COMBAT_FILTERS.find((f) => f.id === next)!.label.toLowerCase()}`);
+  prefs.set({ combatFilter: nextCombatFilter(prefs.combatFilter) });
 }
 
 /** A creature on the battlefield as this viewer can tell: its type line, a crewed or animated one, any face-down permanent (708.2a: a 2/2). */

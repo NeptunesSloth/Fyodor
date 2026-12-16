@@ -23,4 +23,10 @@ describe("handoffTarget", () => {
     expect(handoffTarget(view({ viewer: "__omniscient__" }))).toBeNull();
     expect(handoffTarget(view({ rules: { priority: "p2", decision: null, conceded: ["p2"], lost: {} } }))).toBeNull();
   });
+  it("never over a player who is out: the table never waits on them again, so the cover would hide their hub for good", () => {
+    const three = [...players, { id: "p5", name: "Cara" }];
+    expect(handoffTarget(view({ players: three, rules: { priority: "p2", decision: null, conceded: ["p1"], lost: {} } }))).toBeNull();
+    expect(handoffTarget(view({ players: three, rules: { priority: "p2", decision: null, conceded: [], lost: { p1: "0 or less life" } } }))).toBeNull();
+    expect(handoffTarget(view({ players: three, viewer: "p5", rules: { priority: "p2", decision: null, conceded: ["p1"], lost: {} } }))).toBe("p2");
+  });
 });

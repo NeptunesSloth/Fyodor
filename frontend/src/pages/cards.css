@@ -4,13 +4,10 @@
  * scroll into view. (Page styles load before styles.css: scoped under .card-browser.)
  */
 
-.page.card-browser { max-width: 1600px; padding: 22px clamp(16px, 2.4vw, 40px) 48px; color: var(--room-bone); }
+.page.card-browser { color: var(--room-bone); }
 .card-browser :is(h1, p) { margin: 0; }
-.card-browser :is(button, a, input):focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 
-.cb-head { margin-bottom: 16px; }
-.cb-head h1 { font: 600 28px/1.15 var(--font-display); letter-spacing: 0.03em; color: var(--accent-2); }
-.cb-head p { margin-top: 5px; font-size: 13.5px; color: var(--text-dim); }
+.card-browser .page-head { flex-direction: column; gap: 5px; margin-bottom: 16px; } /* (the line sits under the title) */
 
 .card-browser .cb-bar { gap: 12px; margin-bottom: 10px; flex-wrap: nowrap; }
 .cb-search { position: relative; flex: 1; min-width: 0; }
@@ -21,7 +18,7 @@
   background: #0a0b0c url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d7ae63' stroke-width='1.8' stroke-linecap='round'><circle cx='10.5' cy='10.5' r='6.5'/><path d='M15.5 15.5L20 20'/></svg>") 15px center / 19px no-repeat;
 }
 .card-browser .cb-search .search:hover { border-color: var(--frame); }
-/* (a text field shows its focus as a brass edge and the caret, not the ice ring the buttons use) */
+/* (a text field shows its focus as a brass edge and the caret, not the ring the buttons use) */
 .card-browser .cb-search .search:focus, .card-browser .cb-search .search:focus-visible {
   outline: none; border-color: var(--frame-hi); box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.6), 0 0 0 3px color-mix(in srgb, var(--frame-hi) 28%, transparent);
 }
@@ -32,7 +29,7 @@
 .card-browser .cb-seg button { min-width: 82px; padding: 0 16px; background: rgba(0, 0, 0, 0.35); color: var(--text-dim); font-size: 14px; letter-spacing: 0.02em; }
 .card-browser .cb-seg button + button { border-left: 1px solid var(--line-2); }
 .card-browser .cb-seg button:hover { color: var(--room-bone); }
-.card-browser .cb-seg button.on { background: var(--accent-grad); color: var(--accent-ink); font-weight: 650; }
+.card-browser .cb-seg button.on { background: linear-gradient(180deg, var(--steel-hi), var(--steel-lo)); box-shadow: inset 0 0 0 1px var(--frame-hi); color: var(--accent-2); font-weight: 600; } /* = .tt-btn.on */
 
 .card-browser .cb-help { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 18px; font-size: 13px; color: var(--text-dim); }
 .cb-eg {

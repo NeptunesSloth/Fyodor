@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { ALICE_DECK, BOB_DECK } from "./helpers";
 
 test("a saved game exports as a portable package and imports back; diagnostics download without private data", async ({ page }) => {
-  await page.goto("/#/play");
+  await page.goto("/#/play?tab=saves");
   const a = (await (await page.request.post("/api/decks", { data: { text: ALICE_DECK } })).json()).id as string;
   const b = (await (await page.request.post("/api/decks", { data: { text: BOB_DECK } })).json()).id as string;
   const created = await (await page.request.post("/api/games", {

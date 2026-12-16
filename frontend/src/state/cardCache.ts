@@ -29,6 +29,7 @@ export const useCardCache = create<CardCacheState>((set) => ({
 let pending = new Set<string>();
 const inflight = new Set<string>();
 let scheduled = false;
+let artSeen = 0; // times the table said art arrived (refreshImageless)
 
 export function requestCards(ids: Iterable<string>): void {
   const { cards, missing } = useCardCache.getState();
@@ -46,6 +47,7 @@ async function flush(): Promise<void> {
   scheduled = false;
   const ids = [...pending];
   pending = new Set();
+  const asked = artSeen;
   for (const id of ids) inflight.add(id);
   try {
     for (let i = 0; i < ids.length; i += 1000) {
@@ -65,6 +67,12 @@ async function flush(): Promise<void> {
     console.error("Card batch request failed", err);
   } finally {
     for (const id of ids) inflight.delete(id);
+  }
+  // art arrived while these were on their way (refreshImageless saw none of them): an answer made before it would keep them proxies
+  if (asked !== artSeen) {
+    const { cards } = useCardCache.getState();
+    const stale = ids.filter((id) => cards[id] && !cards[id].has_image);
+    if (stale.length) refreshCards(stale);
   }
 }
 
@@ -86,6 +94,7 @@ export function refreshCards(ids: string[]): void {
 
 /** -- bring my decks -- the table just received art (from a player's own Fyodor): look again at the cards drawn as proxies. */
 export function refreshImageless(): void {
+  artSeen += 1;
   const ids = Object.values(useCardCache.getState().cards).filter((c) => !c.has_image).map((c) => c.id);
   if (ids.length) refreshCards(ids);
 }

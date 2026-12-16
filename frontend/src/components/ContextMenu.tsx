@@ -1,32 +1,69 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent } from "react";
 import { create } from "zustand";
 import { ManaText } from "../cards/ManaText";
+import { useDismiss } from "./dismiss";
 
 /** An activated ability shown as cost + effect (symbols drawn, effect never cut off), with why it is greyed out. */
 export interface AbilityRow { cost: string; effect: string; why?: string }
 
 export type MenuItem =
   | { label: string; onClick?: () => void; submenu?: MenuItem[]; danger?: boolean; disabled?: boolean; hint?: string;
-      ability?: AbilityRow; section?: string }
+      ability?: AbilityRow; section?: string; testid?: string; kbd?: string }
   | "separator";
 
 /** The enabled ability rows, in order: keys 1–9 activate them while the menu is open. */
 const abilityKeys = (items: MenuItem[]) => items.filter((i): i is Exclude<MenuItem, "separator"> => i !== "separator" && !!i.ability && !i.disabled);
 
+/** The row `key` moves to from row `index` (-1: none yet): separators and disabled rows are skipped, the ends wrap; -1 when no row is enabled. */
+export function nextRow(rows: MenuItem[], index: number, key: "ArrowDown" | "ArrowUp"): number {
+  const step = key === "ArrowDown" ? 1 : -1;
+  const n = rows.length;
+  for (let k = 1; k <= n; k++) {
+    const i = (((index < 0 && step < 0 ? 0 : index) + step * k) % n + n) % n;
+    const row = rows[i];
+    if (row && row !== "separator" && !row.disabled) return i;
+  }
+  return -1;
+}
+
+interface OpenMenu { x: number; y: number; title?: string | undefined; items: MenuItem[]; keyboard: boolean; opener: Element | null }
 interface MenuState {
-  menu: { x: number; y: number; title?: string; items: MenuItem[] } | null;
-  open: (x: number, y: number, items: MenuItem[], title?: string) => void;
+  menu: OpenMenu | null;
+  open: (menu: OpenMenu) => void;
   close: () => void;
 }
 
-export const useMenu = create<MenuState>((set) => ({
+export const useMenu = create<MenuState>((set, get) => ({
   menu: null,
-  open: (x, y, items, title) => set({ menu: { x, y, items, title } }),
-  close: () => set({ menu: null }),
+  open: (menu) => set({ menu }),
+  close: () => {
+    const opener = get().menu?.opener;
+    const active = document.activeElement;
+    // focus goes back where the menu came from, unless it already moved on (a click elsewhere)
+    const back = !active || active === document.body || !!active.closest(".ctx-menu");
+    set({ menu: null });
+    if (back && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+  },
 }));
 
-export const openMenu = (e: { clientX: number; clientY: number }, items: MenuItem[], title?: string) =>
-  useMenu.getState().open(e.clientX, e.clientY, items, title);
+/** Where a menu opens: at a pointer, or `below` an element (its bottom left plus 4px). detail 0 is a click from the keyboard. */
+type MenuAt = { clientX: number; clientY: number; detail?: number; type?: string; currentTarget?: unknown } | { below: Element; detail?: number };
+
+export const openMenu = (at: MenuAt, items: MenuItem[], title?: string) => {
+  const keyboard = at.detail === 0 && (!("type" in at) || at.type === "click"); // (a right click's contextmenu event has detail 0 too)
+  // a button pressed from the keyboard has no pointer to open at: the menu opens below the button
+  const below = "below" in at ? at.below : keyboard && at.currentTarget instanceof Element ? at.currentTarget : null;
+  const r = below?.getBoundingClientRect();
+  const x = r ? r.left : "clientX" in at ? at.clientX : 0;
+  const y = r ? r.bottom + 4 : "clientY" in at ? at.clientY : 0;
+  useMenu.getState().open({ x, y, items, title, keyboard, opener: typeof document === "undefined" ? null : document.activeElement });
+};
+
+/** The first enabled row button in a menu's row list. */
+const focusFirst = (list: HTMLElement | null, items: MenuItem[]) => {
+  const i = nextRow(items, -1, "ArrowDown");
+  if (list && i >= 0) list.children[i]?.querySelector("button")?.focus();
+};
 
 export function ContextMenuHost() {
   const menu = useMenu((s) => s.menu);
@@ -34,8 +71,7 @@ export function ContextMenuHost() {
   useEffect(() => {
     if (!menu) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") close();
-      else if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      if (/^[1-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
         const item = abilityKeys(menu.items)[Number(e.key) - 1];
         if (!item) return;
         e.preventDefault();
@@ -56,65 +92,104 @@ export function ContextMenuHost() {
       window.removeEventListener("blur", close);
     };
   }, [menu, close]);
+  useDismiss(!!menu, close); // Escape closes the menu, and only the menu (not a dialog under it)
   if (!menu) return null;
-  return <MenuPanel x={menu.x} y={menu.y} items={menu.items} title={menu.title} onDone={close} />;
+  return <MenuPanel x={menu.x} y={menu.y} items={menu.items} title={menu.title} keyboard={menu.keyboard} onDone={close} />;
 }
 
-function Rows({ items, onDone, openSub, setOpenSub }: { items: MenuItem[]; onDone: () => void; openSub: number | null; setOpenSub: (i: number | null) => void }) {
+/**
+ * A menu's rows, and beside them the submenu of the row that is open. The submenu is a child of the menu, not of its
+ * row: a long submenu scrolls its row list, and a box that scrolls clips whatever is drawn inside it.
+ */
+function Rows({ items, onDone, keyboard }: { items: MenuItem[]; onDone: () => void; keyboard: boolean }) {
+  const list = useRef<HTMLDivElement>(null);
+  const [openSub, setOpenSub] = useState<{ i: number; top: number; keyboard?: boolean } | null>(null);
+  useEffect(() => {
+    if (keyboard) focusFirst(list.current, items);
+  }, [keyboard, items]);
+  const rowAt = (el: EventTarget) => [...(list.current?.children ?? [])].findIndex((c) => c.contains(el as Node));
+  const onKey = (e: KeyEvent) => {
+    const i = rowAt(e.target);
+    const item = items[i];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const to = nextRow(items, i, e.key);
+      if (to >= 0) list.current?.children[to]?.querySelector("button")?.focus();
+    } else if (e.key === "ArrowRight" && item && item !== "separator" && item.submenu && !item.disabled) {
+      setOpenSub({ i, top: topOf(i), keyboard: true });
+    } else return;
+    e.preventDefault();
+    e.stopPropagation(); // (the 3D table pans on arrow keys)
+  };
+  const closeSub = (e: KeyEvent) => {
+    if (e.key !== "ArrowLeft" || !openSub) return;
+    e.preventDefault();
+    e.stopPropagation();
+    list.current?.children[openSub.i]?.querySelector("button")?.focus();
+    setOpenSub(null);
+  };
   const keyed = abilityKeys(items);
+  // how far down its menu row `i` is: its place in the row list (one element per item), less what a long list is scrolled by
+  const topOf = (i: number) => (list.current ? (list.current.children[i] as HTMLElement).offsetTop - list.current.scrollTop : 0);
+  const opened = openSub && items[openSub.i];
   return (
     <>
-      {items.map((item, i) => {
-        if (item === "separator") return <div key={i} className="ctx-sep" />;
-        const prev = items[i - 1];
-        const heading = item.section && (prev === undefined || prev === "separator" || prev.section !== item.section) ? item.section : null;
-        const key = keyed.indexOf(item);
-        return (
-          <div key={i} className="ctx-item-wrap" onPointerEnter={() => setOpenSub(item.submenu ? i : null)}>
-            {heading && <div className="ctx-section">{heading}</div>}
-            <button
-              className={`ctx-item ${item.danger ? "danger" : ""} ${item.ability ? "ctx-ability" : ""}`}
-              disabled={item.disabled}
-              aria-label={item.ability ? item.label : undefined}
-              title={item.ability && item.disabled && item.ability.why ? item.ability.why : undefined}
-              onClick={() => {
-                if (item.submenu) {
-                  setOpenSub(i);
-                  return;
-                }
-                onDone();
-                item.onClick?.();
-              }}
-            >
-              {item.ability ? (
-                <>
-                  <span className="ctx-ab-cost"><ManaText text={item.ability.cost} /></span>
-                  <span className="ctx-ab-effect">
-                    <ManaText text={item.ability.effect} />
-                    {item.disabled && item.ability.why && <span className="ctx-ab-why">{item.ability.why}</span>}
-                  </span>
-                  {key >= 0 && key < 9 && <kbd className="ctx-key" aria-hidden>{key + 1}</kbd>}
-                </>
-              ) : (
-                <>
-                  <span><ManaText text={item.label} /></span>
-                  {item.hint && <span className="ctx-hint">{item.hint}</span>}
-                  {item.submenu && <span className="ctx-arrow">›</span>}
-                </>
-              )}
-            </button>
-            {item.submenu && openSub === i && <SubMenu items={item.submenu} onDone={onDone} />}
-          </div>
-        );
-      })}
+      {/* a submenu closes when its row is scrolled from beside it (not for a scroll that came before the row was opened) */}
+      <div className="ctx-rows" ref={list} onKeyDown={onKey} onScroll={() => openSub && topOf(openSub.i) !== openSub.top && setOpenSub(null)}>
+        {items.map((item, i) => {
+          if (item === "separator") return <div key={i} className="ctx-sep" />;
+          const prev = items[i - 1];
+          const heading = item.section && (prev === undefined || prev === "separator" || prev.section !== item.section) ? item.section : null;
+          const key = keyed.indexOf(item);
+          return (
+            <div key={i} className={`ctx-item-wrap ${openSub?.i === i ? "ctx-open" : ""}`} onPointerEnter={() => setOpenSub(item.submenu ? { i, top: topOf(i) } : null)}>
+              {heading && <div className="ctx-section">{heading}</div>}
+              <button
+                data-testid={item.testid}
+                aria-haspopup={item.submenu ? "menu" : undefined}
+                aria-expanded={item.submenu ? openSub?.i === i : undefined}
+                className={`ctx-item ${item.danger ? "danger" : ""} ${item.ability ? "ctx-ability" : ""}`}
+                disabled={item.disabled}
+                aria-label={item.ability ? item.label : undefined}
+                title={item.ability && item.disabled && item.ability.why ? item.ability.why : undefined}
+                onClick={(e) => {
+                  if (item.submenu) {
+                    setOpenSub({ i, top: topOf(i), keyboard: e.detail === 0 });
+                    return;
+                  }
+                  onDone();
+                  item.onClick?.();
+                }}
+              >
+                {item.ability ? (
+                  <>
+                    <span className="ctx-ab-cost"><ManaText text={item.ability.cost} /></span>
+                    <span className="ctx-ab-effect">
+                      <ManaText text={item.ability.effect} />
+                      {item.disabled && item.ability.why && <span className="ctx-ab-why">{item.ability.why}</span>}
+                    </span>
+                    {key >= 0 && key < 9 && <kbd className="ctx-key" aria-hidden>{key + 1}</kbd>}
+                  </>
+                ) : (
+                  <>
+                    <span><ManaText text={item.label} /></span>
+                    {item.hint && <span className="ctx-hint">{item.hint}</span>}
+                    {item.kbd && <kbd className="ctx-key">{item.kbd}</kbd>}
+                    {item.submenu && <span className="ctx-arrow">›</span>}
+                  </>
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {opened && opened !== "separator" && opened.submenu && <SubMenu key={openSub.i} items={opened.submenu} top={openSub.top} keyboard={!!openSub.keyboard} onDone={onDone} onKeyDown={closeSub} />}
     </>
   );
 }
 
-function MenuPanel({ x, y, items, title, onDone }: { x: number; y: number; items: MenuItem[]; title?: string | undefined; onDone: () => void }) {
+function MenuPanel({ x, y, items, title, keyboard, onDone }: { x: number; y: number; items: MenuItem[]; title?: string | undefined; keyboard: boolean; onDone: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
-  const [openSub, setOpenSub] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -128,15 +203,15 @@ function MenuPanel({ x, y, items, title, onDone }: { x: number; y: number; items
   return (
     <div className="ctx-menu" ref={ref} style={pos} onContextMenu={(e) => e.preventDefault()}>
       {title && <div className="ctx-title">{title}</div>}
-      <Rows items={items} onDone={onDone} openSub={openSub} setOpenSub={setOpenSub} />
+      <Rows items={items} onDone={onDone} keyboard={keyboard} />
     </div>
   );
 }
 
-function SubMenu({ items, onDone }: { items: MenuItem[]; onDone: () => void }) {
+/** A submenu beside its row, `top` down its parent menu: on the other side when the window ends, moved up when it would run off the bottom. */
+function SubMenu({ items, top, keyboard, onDone, onKeyDown }: { items: MenuItem[]; top: number; keyboard: boolean; onDone: () => void; onKeyDown: (e: KeyEvent) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [flip, setFlip] = useState({ x: false, y: 0 });
-  const [openSub, setOpenSub] = useState<number | null>(null);
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -144,12 +219,8 @@ function SubMenu({ items, onDone }: { items: MenuItem[]; onDone: () => void }) {
     setFlip({ x: r.left + el.offsetWidth > window.innerWidth - 4, y: Math.min(0, window.innerHeight - (r.top + el.offsetHeight) - 4) });
   }, [items]);
   return (
-    <div
-      ref={ref}
-      className="ctx-menu ctx-sub"
-      style={{ top: flip.y, ...(flip.x ? { right: "100%" } : { left: "100%" }) }}
-    >
-      <Rows items={items} onDone={onDone} openSub={openSub} setOpenSub={setOpenSub} />
+    <div ref={ref} className={`ctx-menu ctx-sub ${flip.x ? "ctx-flip" : ""}`} style={{ top: top + flip.y }} onKeyDown={onKeyDown}>
+      <Rows items={items} onDone={onDone} keyboard={keyboard} />
     </div>
   );
 }

@@ -66,8 +66,11 @@ def apply(plan: Plan, cards: list[tuple[Any, str]]) -> None:
     log = turn_log_now(plan.state)
     if log is None:
         return
-    hit = [(c, p) for c, p in cards if _qualifies(plan, c, p)]
     batch, _, chosen = log.mirror_open110b.partition("|")
+    if batch != str(plan.rules.batch) and not log.mirror110b:
+        return  # (no effect waiting and none open for this event: nothing to read. Every entry event came here and derived each object)
+    with plan.reading():  # (big boards: one read pass for the objects of the event)
+        hit = [(c, p) for c, p in cards if _qualifies(plan, c, p)]
     if not hit:
         return
     if batch != str(plan.rules.batch):  # a new entry event: the oldest waiting effect is used up (614.5); until the next step it covers the whole event

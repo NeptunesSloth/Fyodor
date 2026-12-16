@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { groupText } from "./logGroups";
 import { Modal } from "../components/Modal";
-import { askText } from "../components/Prompt";
+import { askConfirm, askText } from "../components/Prompt";
 import { toast, toastError } from "../components/Toasts";
 import { api } from "../services/api";
 import { seatToken } from "../services/games";
@@ -51,7 +51,9 @@ export async function fetchHistory(view: GameView): Promise<HistoryItem[]> {
   return [...h.items].reverse();
 }
 
-export const historyText = (it: HistoryItem): string => it.log.map((line) => line.map(partText).join("")).join(" ") || it.type.replace(/_/g, " ");
+const SETTINGS = new Set(["set_prefs", "set_stops", "set_card_automation"]);
+export const historyText = (it: HistoryItem): string =>
+  it.log.map((line) => line.map(partText).join("")).join(" ") || (SETTINGS.has(it.type) ? "changed a setting" : it.type.replace(/_/g, " "));
 
 /**
  * Snapshots (“Before board wipe”) and the event history — for testing lines, replaying a turn,
@@ -89,13 +91,13 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
   const cedh = !!view.game.settings.cedh;
 
   const restore = async (path: string, what: string) => {
-    if (!window.confirm(`Restore the table to ${what}? Everyone's table changes; Undo brings it back.`)) return;
+    if (!(await askConfirm(`Restore the table to ${what}?`, { body: "Everyone's table changes. Undo brings it back.", confirm: "Restore" }))) return;
     await api.post(path, {}, headers()).then(() => { toast("Table restored"); onClose(); }, toastError);
   };
   // -- undo back to here -- every action after ``position`` at once, under the table's undo rules (Redo puts them back one at a time)
   const undoTo = async (position: number) => {
     const n = cursor - position;
-    if (n <= 0 || !window.confirm(`Undo the last ${n} action${n === 1 ? "" : "s"}, back to #${position}?`)) return;
+    if (n <= 0 || !(await askConfirm(`Undo the last ${n} action${n === 1 ? "" : "s"}, back to #${position}?`, { confirm: "Undo" }))) return;
     const as = view.game.mode === "local" ? actingAs : null;
     await api.post(`/games/${gameId}/history/${position}/undo`, { as }, headers()).then(() => { toast(`Undid ${n} action${n === 1 ? "" : "s"}`); onClose(); }, toastError);
   };
@@ -110,7 +112,7 @@ export function HistoryDialog({ onClose }: { onClose: () => void }) {
       {tab === "snapshots" ? (
         <div className="snapshots" data-testid="snapshots">
           {!cedh && (
-            <button className="tt-btn brass" data-testid="take-snapshot" onClick={async () => {
+            <button className="tt-btn" data-testid="take-snapshot" onClick={async () => {
               const name = await askText("Snapshot name", "Before board wipe");
               if (name === null) return;
               await api.post(`/games/${gameId}/snapshots`, { name }, headers()).then(() => refresh(), toastError);

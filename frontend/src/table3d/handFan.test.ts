@@ -73,9 +73,10 @@ describe("another player's hand, held up at their edge", () => {
       for (const card of handFan(seat, 7)) {
         const [bl, br, tr, tl] = fanCorners(card);
         for (const p of [bl!, br!]) expect(along(seat, p.x, p.z)).toBeGreaterThan(MAT_D / 2);
+        for (const p of [bl!, br!]) expect(along(seat, p.x, p.z)).toBeLessThanOrEqual(MAT_D / 2 + 1.13); // (on the wood, before the rail)
         // across the table it leans back toward its owner; in my row it leans over its mat's edge, but held high there
         if (seat.side === "north") for (const p of [tr!, tl!]) expect(along(seat, p.x, p.z)).toBeGreaterThan(MAT_D / 2);
-        else for (const p of [tr!, tl!]) expect(along(seat, p.x, p.z)).toBeGreaterThan(MAT_D / 2 - 0.3);
+        else for (const p of [tr!, tl!]) expect(along(seat, p.x, p.z)).toBeGreaterThan(MAT_D / 2 + (seat.duel ? -0.3 : 0.3)); // (a pod's: its top off its back row)
       }
     }
   });

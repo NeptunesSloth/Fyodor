@@ -27,7 +27,7 @@ function markDone(done: boolean) {
  * First-run guide on the host computer: name, card database, a first deck and how the rest of
  * the pod joins. Nothing here needs an account; it only checks this machine.
  */
-export function Welcome({ health, onClose }: { health: Health | null; onClose: () => void }) {
+export function Welcome({ health, decks, onClose }: { health: Health | null; decks: number; onClose: () => void }) {
   const prefs = usePrefs();
   const profile = prefs.profiles.find((p) => p.id === prefs.active)!;
   const [name, setName] = useState(profile.name);
@@ -58,7 +58,7 @@ export function Welcome({ health, onClose }: { health: Health | null; onClose: (
     <section className="welcome panel" data-testid="welcome" role="dialog" aria-modal="true" aria-labelledby="welcome-title">
       <h2 id="welcome-title">Welcome to the table</h2>
       <ol className="welcome-steps">
-        <li className="done">
+        <li className={name.trim() && name.trim() !== "Player" ? "done" : ""}>
           <b>Who's sitting here?</b>
           <input ref={nameField} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} data-testid="welcome-name" aria-label="Your name"
             onKeyDown={(e) => { if (e.key === "Enter") { finish(); window.location.hash = "#/play"; } }} />
@@ -66,9 +66,13 @@ export function Welcome({ health, onClose }: { health: Health | null; onClose: (
         </li>
         {/* (a guest isn't told about the host's card database: no step, rather than a "not downloaded yet") */}
         {cardDbState(health) !== "not-told" && <CardDatabaseStep available={!!db?.available} cards={db?.oracle_cards ?? 0} />}
-        <li>
-          <b>Bring a deck</b> <a href="#/decks">Import a list or an Archidekt link</a>, or let each player bring their own in the LAN lobby.
-        </li>
+        {lan === "remote" ? (
+          <li><b>Bring a deck:</b> choose or paste it when you take your seat in the lobby.</li>
+        ) : (
+          <li className={decks > 0 ? "done" : ""}>
+            <b>Bring a deck</b> <a href="#/decks" onClick={finish}>Import a list or an Archidekt link</a>, or let each player bring their own in the LAN lobby.
+          </li>
+        )}
         <li className={lan && lan !== "remote" && lan.reachable ? "done" : ""}>
           <b>Invite the pod</b>{" "}
           {lan === "remote" ? (

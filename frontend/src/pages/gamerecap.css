@@ -1,6 +1,7 @@
 /*
  * -- pod history -- a game's elimination order and its final board, shared by the lobby's score sheet and Pod stats.
  * The order reads as one line of places; the final board opens into a small mat per player (life first, then the table).
+ * (The margins are repeated under .pod-stats, whose page reset of p margins would otherwise outrank them.)
  */
 .elim-order {
   list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 2px 16px;
@@ -38,9 +39,9 @@
 .fb-life { font: 600 18px/1 var(--font-display); color: var(--room-bone); }
 .fb-seats li.out .fb-life { color: var(--room-bone-dim); }
 .fb-out { color: #d9a08f; }
-.fb-cmdr { margin: 2px 0 6px; color: var(--accent-2, var(--room-brass-hi)); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.fb-perms, .fb-lands, .fb-zones { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.fb-cmdr, .pod-stats .fb-cmdr { margin: 2px 0 6px; color: var(--accent-2, var(--room-brass-hi)); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fb-perms, .fb-lands, .fb-zones, .pod-stats :is(.fb-perms, .fb-lands, .fb-zones) { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; overflow-wrap: anywhere; }
 .fb-perms { color: var(--room-bone); }
 .fb-lands, .fb-zones, .fb-note { color: var(--room-bone-dim); }
-.fb-zones { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-variant-numeric: tabular-nums; }
-.fb-note { margin: 6px 0; font-size: 12.5px; }
+.fb-zones, .pod-stats .fb-zones { margin-top: 5px; padding-top: 5px; border-top: 1px solid rgba(255, 255, 255, 0.06); font-variant-numeric: tabular-nums; }
+.fb-note, .pod-stats .fb-note { margin: 6px 0; font-size: 12.5px; }

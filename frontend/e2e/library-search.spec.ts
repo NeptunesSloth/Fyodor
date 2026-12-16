@@ -24,12 +24,17 @@ async function game(page: Page, renderer: "2d" | "3d"): Promise<string> {
   return ((await res.json()) as { game: { id: string } }).game.id;
 }
 
-/** The header buttons of the open zone browser that something else covers (by their text). */
+/**
+ * The header buttons of the open zone browser that something else covers (by their text): at the centre or at the middle of an edge,
+ * so a half-covered button counts (the Stack pill sat over the top half of Close, half a pixel from its centre).
+ */
 function headButtonsOnTop(page: Page): Promise<string[]> {
   return page.evaluate(() => [...document.querySelectorAll<HTMLElement>(".zone-browser .zb-head button")]
     .filter((b) => {
       const r = b.getBoundingClientRect();
-      return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) !== b && !b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      const mine = (px: number, py: number) => b.contains(document.elementFromPoint(px, py));
+      return !(mine(x, y) && mine(x, r.top + 2) && mine(x, r.bottom - 2) && mine(r.left + 2, y) && mine(r.right - 2, y));
     })
     .map((b) => b.textContent ?? ""));
 }

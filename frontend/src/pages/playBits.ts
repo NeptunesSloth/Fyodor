@@ -55,8 +55,12 @@ export function lastTable(games: GameSummary[], saves: SaveSummary[] | null, can
   return save ? { kind: "save", save } : null;
 }
 
-/** The saves the shelf shows: every manual save, and only the newest autosave of each game (the list is newest first). */
-export function shelfSaves(saves: SaveSummary[]): SaveSummary[] {
-  const seen = new Set<string>();
+/** The saves the shelf shows: every manual save, and only the newest autosave of each game (the list is newest first), none for a table in `openIds`. */
+export function shelfSaves(saves: SaveSummary[], openIds: Set<string> = new Set()): SaveSummary[] {
+  const seen = new Set(openIds);
   return saves.filter((x) => !x.autosave || (!seen.has(x.game_id) && seen.add(x.game_id)));
 }
+
+/** What the launcher and the Play page both count as ready to resume: the tables this device can open plus the shelf. */
+export const resumeCount = (games: GameSummary[], saves: SaveSummary[] | null, canOpen: (g: GameSummary) => boolean): number =>
+  games.filter(canOpen).length + shelfSaves(saves ?? [], new Set(games.map((g) => g.id))).length;

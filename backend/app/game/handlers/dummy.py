@@ -95,7 +95,10 @@ def add_dummy(state: GameState, a: A.AddDummy) -> None:
     seated = dummies_of(state)
     if len(seated) >= MAX_DUMMIES:
         raise ActionError(f"This table already has {MAX_DUMMIES} target dummies")
-    from app.game.autoseat import MAX_NON_HUMAN, non_human  # -- test opponent -- dummies and opponents share the limit
+    from app.game.autoseat import (  # -- test opponent -- dummies and opponents share the limit
+        MAX_NON_HUMAN,
+        non_human,
+    )
 
     if sum(1 for pid in state.seat_order if non_human(state, pid) and not state.players[pid].left) >= MAX_NON_HUMAN:
         raise ActionError(f"This table already has {MAX_NON_HUMAN} dummies and opponents")

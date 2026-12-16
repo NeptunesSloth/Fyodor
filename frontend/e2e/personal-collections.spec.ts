@@ -11,6 +11,9 @@ test("personal bulk imports survive reload, work offline, and remain the guest's
     await joinLobby(guest.page, code, "Bob");
     await guest.page.getByTestId("choose-deck").click();
     await guest.page.getByRole("tab", { name: "My decks", exact: true }).click();
+    // nothing saved, nothing to export: the button comes with the first saved deck
+    await expect(guest.page.getByText("No personal decks saved yet.")).toBeVisible();
+    await expect(guest.page.getByRole("button", { name: "Export My decks", exact: true })).toHaveCount(0);
     await guest.page.locator('input[type="file"][multiple]').setInputFiles([
       { name: "Offline Goblins.txt", mimeType: "text/plain", buffer: Buffer.from(BOB_DECK) },
       { name: "Private Reserve.txt", mimeType: "text/plain", buffer: Buffer.from("2 Grizzly Bears") },

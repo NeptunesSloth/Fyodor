@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { toast } from "./components/Toasts";
 import { adoptRestoredDecks } from "./services/backups";
 import { syncMyDecks } from "./services/games";
@@ -7,6 +7,7 @@ import { PromptHost } from "./components/Prompt";
 import { Toasts } from "./components/Toasts";
 import { useHashRoute } from "./hooks/useHashRoute";
 import { useApplyPrefs } from "./state/applyPrefs";
+import { NAV, pageTitle, type Destination } from "./nav";
 import { AssetManager } from "./pages/AssetManager";
 import { CardBrowser } from "./pages/CardBrowser";
 import { DeckEditor } from "./pages/DeckEditor";
@@ -18,16 +19,6 @@ import { PodStatsPage } from "./pages/PodStatsPage";
 import { SettingsPanel } from "./pages/SettingsPanel";
 import { TeachPage } from "./pages/TeachPage";
 
-const NAV = [
-  { href: "#/play", label: "Play", key: "play" },
-  { href: "#/decks", label: "Decks", key: "decks" },
-  { href: "#/cards", label: "Cards", key: "cards" },
-  { href: "#/teach", label: "Teach", key: "teach" }, // -- Teach Fyodor -- (pages/TeachPage.tsx)
-  { href: "#/stats", label: "Pod stats", key: "stats" },
-  { href: "#/assets", label: "Assets", key: "assets" },
-  { href: "#/settings", label: "Settings", key: "settings" },
-];
-
 export function App() {
   const route = useHashRoute();
   useApplyPrefs();
@@ -35,6 +26,22 @@ export function App() {
     void adoptRestoredDecks().then((n) => { if (n) toast(`Restored ${n} deck${n > 1 ? "s" : ""} to My decks`); syncMyDecks(); });
   }, []);
   const [section, sub] = route.path;
+  const lost = !!section && !(section === "game" && sub) && !NAV.some((n) => n.key === section);
+  useEffect(() => {
+    if (lost) window.location.replace("#/"); // an unknown address goes Home rather than drawing the launcher under the top bar
+  }, [lost]);
+  useEffect(() => {
+    document.title = pageTitle(section ?? "");
+  }, [section]);
+  // after a page change, focus starts in main unless the page (whose effects ran first) already put it there
+  const main = useRef<HTMLElement>(null);
+  const first = useRef(true);
+  const at = route.path.join("/");
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    if (main.current && !main.current.contains(document.activeElement)) main.current.focus({ preventScroll: true });
+  }, [at]);
+  if (lost) return null;
 
   if (section === "game" && sub) {
     return (
@@ -68,24 +75,28 @@ export function App() {
       page = <AssetManager />;
       break;
     case "settings":
-      page = <div className="page settings-page"><h1>Settings</h1><SettingsPanel /></div>;
+      page = <div className="page settings-page"><h1>Settings</h1><SettingsPanel at={sub} /></div>;
       break;
     default:
       page = <Home />;
   }
 
   const home = !section;
+  const link = (n: Destination) => (
+    <a key={n.key} href={n.href} title={n.title} className={section === n.key ? "active" : ""} aria-current={section === n.key ? "page" : undefined}>
+      {n.label}
+    </a>
+  );
   return (
     <div className={`app ${home ? "app-home" : ""}`}>
+      {!home && <button className="skip-link" onClick={() => main.current?.focus()}>Skip to content</button>}
       {!home && <nav className="topnav">
         <a className="brand" href="#/">Fyodor</a>
-        {NAV.map((n) => (
-          <a key={n.key} href={n.href} className={section === n.key ? "active" : ""}>
-            {n.label}
-          </a>
-        ))}
+        {NAV.filter((n) => n.group === "main").map(link)}
+        <span className="spacer" />
+        {NAV.filter((n) => n.group === "tools").map(link)}
       </nav>}
-      <main className="app-main">{page}</main>
+      <main className="app-main" ref={main} tabIndex={-1}>{page}</main>
       <Toasts />
       <PromptHost />
       <ContextMenuHost />

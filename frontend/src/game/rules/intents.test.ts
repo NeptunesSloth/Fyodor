@@ -5,7 +5,7 @@ import type { CardData } from "../../types/cards";
 import type { GameView } from "../../types/game";
 import { abilityLines, automationOn, canConcede, castOrCount, choose, concede, countRows, divide, dropAsIntent, submitCounts, useCountPrompt, isLand, manaAbilityIndex, next, RESPONSE_CYCLE, send, tapForMana, useXPrompt, submitNumericPrompt } from "./intents";
 import { canSubmitChoice, clickAnswer, dialState, doneLabel, justAnswered, legalClass, paidSymbol } from "./RulesHud";
-import { rulesMenu } from "./rulesMenu";
+import { cardAutomationRow, rulesMenu } from "./rulesMenu";
 import { libraryTopActions } from "../ZonePile";
 import type { MenuItem } from "../../components/ContextMenu";
 
@@ -279,7 +279,8 @@ describe("rules card menu", () => {
 
   it("offers play, cast, activate and the per-card automation", () => {
     const v = view(RULES);
-    expect(labels(rulesMenu(v.cards.c1!, v, "p1"))).toEqual(["Play land", "Automation: AUTO", "—"]);
+    expect(labels(rulesMenu(v.cards.c1!, v, "p1"))).toEqual(["Play land", "—"]);
+    expect(labels(cardAutomationRow(v.cards.c1!, v, "p1"))).toEqual(["Rules for this card: automatic"]); // (cardMenu's last row)
     expect(labels(rulesMenu(v.cards.c2!, v, "p1"))[0]).toBe("Cast");
     const looter = rulesMenu(v.cards.c3!, v, "p1");
     expect(labels(looter)[0]).toBe("Activate: {T}: Draw a card, then discard a card.");
@@ -952,6 +953,7 @@ describe("decision answers", () => {
     // a cost of exactly two objects ("Sacrifice two other artifacts and/or creatures", 601.2h): none (cancel) or both, never one
     expect([0, 1, 2].map((n) => canSubmitChoice(n, 0, 2, 2))).toEqual([true, false, true]);
     expect(doneLabel(2, 0, 2)).toBe("Done (2)");
+    expect(doneLabel(0, 0, 0)).toBe("Continue"); // nothing to pick (an empty "Done (none)" prompt before turn 1)
     void choose("d1", []);
     expect(sent).toEqual([{ type: "choose", decision_id: "d1", option_ids: [] }]);
   });
@@ -1085,6 +1087,14 @@ describe("turn dial state", () => {
     expect(dialState(view({ ...OUT, conceded: ["p1"], paused: true }), "p1")).toEqual(out);
     expect(dialState(view({ ...OUT, conceded: ["p1"], priority: "p1" }), "p1")).toEqual(out); // never offered PASS
     expect(dialState(view({ ...OUT, conceded: ["p2"] }), "p1")).toMatchObject({ auto: true, watching: false }); // someone else is out
+  });
+
+  it("says the pod is deciding opening hands, with no pass button", () => {
+    const pre = (finished: boolean) => ({ ...view({ ...OUT, priority: "p1" }), pregame: { finished, seats: { p1: { status: "deciding", mulligans: 0, to_bottom: 0, kept: null }, p2: { status: "kept", mulligans: 0, to_bottom: 0, kept: 7 } } } }) as unknown as GameView;
+    expect(dialState(pre(false), "p1")).toEqual({ auto: true, watching: false, mine: false, status: "Opening hands · waiting for 1" });
+    expect(dialState(pre(true), "p1")).toMatchObject({ mine: true, status: "Your priority" });
+    const manual = { ...view(undefined), pregame: pre(false).pregame } as unknown as GameView;
+    expect(dialState(manual, "p1")).toMatchObject({ auto: false, mine: false, status: "Opening hands · waiting for 1" }); // (no rules: no rules dial)
   });
 
   it("shows spectators the turn without controls", () => {

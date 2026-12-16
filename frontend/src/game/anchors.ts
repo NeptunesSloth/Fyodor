@@ -25,7 +25,7 @@ function fixedControls(): ClientBox[] {
 }
 const overlaps = (a: ClientBox, b: ClientBox) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
-/** `avoid`: more boxes it should keep off (the 3D table's stack cards, which no DOM selector finds). */
+/** `avoid`: more boxes it should keep off (the 3D table's stack cards and seat chips, which no DOM selector finds). */
 export function placeAnchored(node: HTMLElement, box: ClientBox | null, avoid: ClientBox[] = []): void {
   // off screen (the 3D camera turned away): hide rather than point at nothing from the edge
   if (!box || box.right < 0 || box.bottom < TOP_CHROME || box.left > window.innerWidth || box.top > window.innerHeight) {
@@ -33,19 +33,42 @@ export function placeAnchored(node: HTMLElement, box: ClientBox | null, avoid: C
     return;
   }
   const w = node.offsetWidth;
-  const h = node.offsetHeight;
+  const spot = anchorSpot(box, w, node.offsetHeight, [...fixedControls(), ...avoid], window.innerWidth, window.innerHeight);
   const cx = (box.left + box.right) / 2;
-  const x = Math.max(8, Math.min(window.innerWidth - w - 8, cx - w / 2));
-  const fit = (top: number) => Math.max(TOP_CHROME, Math.min(window.innerHeight - h - 8, top));
-  const clear = (top: number) => ![...fixedControls(), ...avoid].some((o) => overlaps({ left: x, top, right: x + w, bottom: top + h }, o));
+  node.style.transform = `translate(${Math.round(spot.x)}px, ${Math.round(spot.y)}px)`;
+  node.style.setProperty("--notch-x", `${Math.round(Math.max(NOTCH, Math.min(w - NOTCH, cx - spot.x)))}px`);
+  node.dataset.side = spot.below ? "below" : "above";
+  node.style.visibility = "visible";
+}
+
+/** How far in from the toolbar's ends its notch may point (px). */
+const NOTCH = 14;
+
+/**
+ * Where the toolbar (`w` x `h`) goes for a card at `box` in a `vw` x `vh` window: above it, centred; else above it, slid
+ * left or right just clear of what is in the way (while the notch still reaches the card); else below it; and above
+ * it, as before, when nothing fits.
+ */
+export function anchorSpot(box: ClientBox, w: number, h: number, obstacles: ClientBox[], vw: number, vh: number): { x: number; y: number; below: boolean } {
+  const cx = (box.left + box.right) / 2;
+  const inX = (x: number) => Math.max(8, Math.min(vw - w - 8, x));
+  const x = inX(cx - w / 2);
+  const fit = (top: number) => Math.max(TOP_CHROME, Math.min(vh - h - 8, top));
+  const bar = (left: number, top: number) => ({ left, top, right: left + w, bottom: top + h });
+  const clear = (left: number, top: number) => !obstacles.some((o) => overlaps(bar(left, top), o));
   const above = fit(box.top - h - GAP);
   const under = fit(box.bottom + GAP);
-  const below = box.top - h - GAP < TOP_CHROME || (!clear(above) && clear(under));
-  const y = below ? under : above;
-  node.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
-  node.style.setProperty("--notch-x", `${Math.round(Math.max(14, Math.min(w - 14, cx - x)))}px`);
-  node.dataset.side = below ? "below" : "above";
-  node.style.visibility = "visible";
+  const roomAbove = box.top - h - GAP >= TOP_CHROME;
+  if (roomAbove && clear(x, above)) return { x, y: above, below: false };
+  if (roomAbove) {
+    // slid just clear of each box in its way, nearest first
+    const slides = obstacles.filter((o) => overlaps(bar(x, above), o)).flatMap((o) => [o.left - w - 1, o.right + 1])
+      .filter((l) => l === inX(l) && cx >= l + NOTCH && cx <= l + w - NOTCH && clear(l, above))
+      .sort((a, b) => Math.abs(a - x) - Math.abs(b - x));
+    if (slides.length) return { x: slides[0]!, y: above, below: false };
+  }
+  const below = !roomAbove || clear(x, under);
+  return { x, y: below ? under : above, below };
 }
 
 /** The 2D table: the card's box straight from the DOM. */

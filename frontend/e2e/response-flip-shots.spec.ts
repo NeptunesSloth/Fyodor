@@ -182,7 +182,8 @@ for (const renderer of ["2d", "3d"] as const) {
     await page.waitForTimeout(1500);
     await shot(page, `flip-${renderer}-6-settled`);
     // (a second flip within 30 s is refused: backend/tests/test_response_call.py)
-    // Alice: Concede → "Concede and flip the table"
+    // Alice: More, Concede… → "Concede and flip the table"
+    await page.getByTestId("table-menu").click();
     await page.getByTestId("concede").click();
     await expect(page.getByTestId("concede-flip")).toBeVisible();
     await shot(page, `flip-${renderer}-7-concede-option`);

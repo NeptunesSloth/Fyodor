@@ -298,7 +298,7 @@ class Services:
             return  # nothing to save before the host starts the game; a practice table is never saved (ELIMINATION_HUB.md)
         state = room.session.state
         saved = self.saves.save(state, room.session.history, name=f"{state.name} (autosave)", autosave=True,
-                                extras={"table_snapshots": room.session.table_snapshots,
+                                extras={"table_snapshots": room.session.table_snapshots, "host_seat": room.host_seat,
                                         **turn_clock.save_extras(room.session, turn_clock_driver.now())})
         if room.id in self.hub.rooms:
             self.hub.persist(room)

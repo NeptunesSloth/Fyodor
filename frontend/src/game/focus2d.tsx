@@ -63,14 +63,14 @@ export function FocusKeys2D() {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || !open) return;
       const s = useGame.getState();
-      if (s.focus === open.seat) s.setLayout({ focus: open.back });
+      if (s.focus === open.seat) { s.setLayout({ focus: open.back }); e.preventDefault(); } // the table's cancel key leaves it be
       open = null;
     };
     window.addEventListener("fyodor:camera", onCam);
-    window.addEventListener("keydown", onEsc);
+    window.addEventListener("keydown", onEsc, true); // before the cancel key, after the open layers (dismiss.ts)
     return () => {
       window.removeEventListener("fyodor:camera", onCam);
-      window.removeEventListener("keydown", onEsc);
+      window.removeEventListener("keydown", onEsc, true);
     };
   }, []);
   return null;

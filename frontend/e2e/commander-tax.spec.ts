@@ -42,8 +42,15 @@ test("commander tax buttons, and a partner gets its own slot and counter", async
   // the zone's name opens the Command zone browser, as Library / Graveyard / Exile do (clicking the commander previews it)
   await page.getByTestId("command-browse-p1").click();
   const browser = page.locator(".zone-browser");
-  await expect(browser.locator(".zb-head b")).toHaveText("Command");
+  await expect(browser.locator(".zb-head b")).toHaveText("Your command zone");
   await expect(browser.locator(".zb-head .hint")).toHaveText("2 cards");
   await browser.getByRole("button", { name: "Close" }).click();
   await expect(browser).toHaveCount(0);
+
+  // a drawer names whose pile it is
+  await page.locator('[data-drop="p2:graveyard"]').click();
+  await expect(browser.locator(".zb-head b")).toHaveText("Bob's graveyard");
+  await page.keyboard.press("Escape");
+  await page.locator('[data-drop="p1:graveyard"]').click();
+  await expect(browser.locator(".zb-head b")).toHaveText("Your graveyard");
 });

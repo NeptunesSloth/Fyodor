@@ -17,6 +17,12 @@ export function inviteStep(status: ShareStatus, pressed: boolean, replacing = fa
   return status.state === "failed" ? "failed" : "button";
 }
 
+/** How far a typed table password is from the minimum, in words ("" once it is long enough or nothing is typed yet). */
+export function passwordShortBy(length: number, min = 8): string {
+  const n = min - length;
+  return length > 0 && n > 0 ? `${n} more character${n > 1 ? "s" : ""}` : "";
+}
+
 /** Setting a new password changes it for the whole table, not only the link. */
 export const NEW_PASSWORD_NOTE = "A new password is needed by everyone who joins from now on, on this network too. Players already seated keep their seats.";
 
@@ -60,7 +66,10 @@ export function InternetInviteView({ status, pressed, password, busy, onPress, o
       <h3 id="net-invite-title"><Icon name="globe" size={15} />Invite over the internet</h3>
       {step === "unavailable" && <p className="net-note">{status.reason}</p>}
       {step === "button" && (
-        <button type="button" className="tt-btn brass" disabled={busy} onClick={onPress}>Invite over the internet</button>
+        <>
+          <p className="net-note">Makes a link for friends anywhere. It needs a table password; the first time it downloads a helper (about 55 MB).</p>
+          <button type="button" className="tt-btn brass" disabled={busy} onClick={onPress}>Make an internet link</button>
+        </>
       )}
       {step === "existing" && (
         <>
@@ -76,10 +85,11 @@ export function InternetInviteView({ status, pressed, password, busy, onPress, o
         <form className="net-form" onSubmit={(e) => { e.preventDefault(); onStart(); }}>
           {replacing && status.has_password && <p className="net-note">{NEW_PASSWORD_NOTE}</p>}
           <label className="field">
-            {replacing && status.has_password ? "New table password (friends need it to join)" : "Table password (friends need it to join)"}
+            {replacing && status.has_password ? "New table password, 8 or more characters (friends need it to join)" : "Table password, 8 or more characters (friends need it to join)"}
             <input type={reveal ? "text" : "password"} value={password} minLength={8} maxLength={100} required autoFocus autoComplete="new-password"
               onChange={(e) => onPassword(e.target.value)} />
           </label>
+          <p className="net-note" aria-live="polite">{passwordShortBy(password.length)}</p>
           <button type="button" className="tt-btn ghost" aria-pressed={reveal} onClick={onReveal}>
             <Icon name={reveal ? "lock" : "hand"} size={14} />{reveal ? "Hide password" : "Show password"}
           </button>

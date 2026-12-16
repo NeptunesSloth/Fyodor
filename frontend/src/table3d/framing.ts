@@ -9,7 +9,7 @@
  */
 import * as THREE from "three";
 import { FAN_MAX, fanCorners, handFan } from "./handFan";
-import { BUTTON_R, buttonRowZ, DUEL_VIEW, HEART, heartSpot, heartTilt, MAT_D, MAT_W, PLATE, plaqueSpot, screenX, STRIP_X, COIN, COMMAND_WELL, COMMAND_X, TAX_STACK, taxSpot, toWorld, type Seat, type TableSize } from "./layout";
+import { buttonRow, DUEL_VIEW, heartSize, heartSpot, heartTilt, MAT_D, MAT_W, PLATE, plaqueSpot, screenX, STRIP_X, COIN, COMMAND_WELL, COMMAND_X, TAX_STACK, taxSpot, toWorld, type Seat, type TableSize } from "./layout";
 
 /** The part of the canvas (normalized device coordinates, −1..1) the framed area must fit in. */
 export interface FrameRect { left: number; right: number; bottom: number; top: number }
@@ -114,14 +114,18 @@ export function seatPoints(seat: Seat, opts: { buttons?: boolean; piles?: boolea
     // edge raised; and the plate on its left (as I see it), a box standing as tall as the heart
     const [lx, lz] = heartSpot(seat);
     const t = heartTilt(seat);
+    const HEART = heartSize(seat);
     const half = (HEART.h / 2) * Math.cos(t);
     const toMe = Math.cos(seat.rot) >= 0 ? 1 : -1; // mat-local +z is toward me for my row
     for (const dx of [-HEART.w / 2, HEART.w / 2]) local.push([lx + dx, HEART.y, lz + toMe * half], [lx + dx, HEART.y + HEART.h * Math.sin(t), lz - toMe * half]);
   }
   // my buttons' row (table3d/seatProps.ts): in 1v1 from under my command zone to past my heart
-  const row = buttonRowZ(seat.duel) + BUTTON_R + 0.1;
+  const b = buttonRow(seat.duel);
+  const row = b.z + b.r + 0.1;
+  // (the pod row: seven medallions ending a little right of the mat's middle, seatProps.ts)
+  const x0 = 0.7 - (6 * b.pitch + b.divide);
   if (seat.duel && opts.buttons) local.push([-(STRIP_X + 0.7), 0, row], [hx, 0, row]);
-  else if (opts.buttons) local.push([-4.9, 0, row], [1.05, 0, row]);
+  else if (opts.buttons) local.push([x0 - b.r, 0, row], [0.7 + b.r, 0, row]);
   const out = local.map(([lx, y, lz]) => {
     const [x, z] = toWorld(seat, lx, lz);
     return new THREE.Vector3(x, y, z);
@@ -140,6 +144,7 @@ export function seatPoints(seat: Seat, opts: { buttons?: boolean; piles?: boolea
 export function plateCorners(seat: Seat, elevation: number): THREE.Vector3[] {
   const [px, pz] = plaqueSpot(seat);
   const [x, z] = toWorld(seat, px, pz);
+  const HEART = heartSize(seat);
   const mid = new THREE.Vector3(x, HEART.y + Math.sin(heartTilt(seat)) * HEART.h * 0.5, z);
   const up = new THREE.Vector3(0, Math.cos(elevation), -Math.sin(elevation)).multiplyScalar(PLATE.h / 2);
   return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sy]) => mid.clone().add(new THREE.Vector3((sx! * PLATE.w) / 2, 0, 0)).addScaledVector(up, sy!));

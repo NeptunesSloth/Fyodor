@@ -9,6 +9,8 @@ export interface SettingsSection {
   blurb: string;
   /** Only on the host computer (the one running Fyodor). */
   hostOnly?: boolean;
+  /** Acts on the host computer for the whole pod, not on this browser (listed under "On the host computer"). */
+  host?: true;
 }
 
 export const SETTINGS_SECTIONS: SettingsSection[] = [
@@ -20,11 +22,11 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   { id: "st-profile", title: "Profile", blurb: "Who you are at the table. Kept in this browser: there are no accounts." },
   { id: "st-display", title: "Display & accessibility", blurb: "Size, contrast and motion." },
   { id: "st-keys", title: "Keys", blurb: "Click a key, then press the new one. Esc keeps the old key." },
-  { id: "card-data", title: "Card database", blurb: "The cards Fyodor knows, kept on the host computer so it plays offline." },
-  { id: "backups", title: "Backup & restore", blurb: "Decks, saves, live tables, pod stats, macros and custom sleeves and playmats." },
-  { id: "st-share", title: "Deck sharing", blurb: "Let friends on this network browse and copy your decks.", hostOnly: true },
-  { id: "st-update", title: "Update Fyodor", blurb: "Install a newer Fyodor from an update zip, on a computer without Internet too.", hostOnly: true },
-  { id: "st-diag", title: "Diagnostics", blurb: "A troubleshooting file for when something goes wrong.", hostOnly: true },
+  { id: "card-data", title: "Card database", blurb: "The cards Fyodor knows, kept on the host computer so it plays offline.", host: true },
+  { id: "backups", title: "Backup & restore", blurb: "Decks, saves, live tables, pod stats, macros and custom sleeves and playmats.", host: true },
+  { id: "st-share", title: "Deck sharing", blurb: "Let friends on this network browse and copy your decks.", hostOnly: true, host: true },
+  { id: "st-update", title: "Update Fyodor", blurb: "Install a newer Fyodor from an update zip, on a computer without Internet too.", hostOnly: true, host: true },
+  { id: "st-diag", title: "Diagnostics", blurb: "A troubleshooting file for when something goes wrong.", hostOnly: true, host: true },
 ];
 
 /** The sections shown on this computer, in page order. */

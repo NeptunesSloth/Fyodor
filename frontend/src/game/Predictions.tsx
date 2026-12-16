@@ -64,7 +64,7 @@ export function PredictionsDialog({ gameId, spectator, resultKey, onClose }: {
       <>
         <span className="hint">Fake points, just for fun. Nothing here touches the game.</span>
         <span className="spacer" />
-        <button className="tt-btn brass" onClick={onClose}>Close</button>
+        <button className="tt-btn" onClick={onClose}>Close</button>
       </>
     }>
       {!v ? <p className="hint">Loading…</p> : (

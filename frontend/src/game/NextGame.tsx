@@ -60,7 +60,7 @@ export function NextGameDialog({ gameId, onClose }: { gameId: string; onClose: (
       <>
         <span className="hint">This game and the lobby don't change now. A rematch with the same decks keeps your current deck.</span>
         <span className="spacer" />
-        <button className="tt-btn brass" onClick={onClose}>Done</button>
+        <button className="tt-btn" onClick={onClose}>Done</button>
       </>
     }>
       <div className="next-game" data-testid="next-game">

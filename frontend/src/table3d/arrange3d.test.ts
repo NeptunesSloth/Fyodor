@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ArrangedBoards, arrangeMat, orderFromRest, reorderMat, TILE_MAX, TILE_MIN, TILE_SQUASH, toArrange } from "./arrange3d";
+import { ArrangedBoards, arrangeMat, orderFromRest, reorderMat, TILE_MAX, TILE_MAX_POD, TILE_MIN, TILE_SQUASH, toArrange } from "./arrange3d";
 import { MAT_D, MAT_W, seats, toLocal } from "./layout";
 import { TILE_RATIO, type ArrangeCard } from "../game/arrange";
 import { CARD_H, CARD_W } from "./layout";
@@ -51,6 +51,24 @@ describe("arranged 3D mats", () => {
     expect(crowd.spots.get("c0")!.w).toBeGreaterThanOrEqual(TILE_MIN - 1e-6);
   });
 
+  it("gives a pod's mats bigger tiles (seen from farther off), still on the felt", () => {
+    const five = [card("c1", "creature"), card("c2", "creature"), card("a1", "other"), card("l1", "land"), card("l2", "land")];
+    expect(arrangeMat(five, false, null, TILE_MAX_POD).spots.get("c1")!.w).toBeCloseTo(TILE_MAX_POD, 1);
+    const board = (c: number, o: number, l: number) => [
+      ...Array.from({ length: c }, (_, i) => card(`c${i}`, "creature")),
+      ...Array.from({ length: o }, (_, i) => card(`o${i}`, "other", { key: `O${i}` })),
+      ...Array.from({ length: l }, (_, i) => card(`l${i}`, "land", { key: "F" })),
+    ];
+    expect(arrangeMat(board(6, 5, 1), false, null, TILE_MAX_POD).spots.get("c0")!.w).toBeCloseTo(TILE_MAX_POD, 1);
+    const thirty = arrangeMat([...board(14, 8, 0), ...Array.from({ length: 8 }, (_, i) => card(`L${i}`, "land", { key: `L${i}` }))], false, null, TILE_MAX_POD);
+    expect(thirty.spots.get("c0")!.w).toBeGreaterThanOrEqual(1.9);
+    expect(arrangeMat(board(60, 0, 0), false, null, TILE_MAX_POD).spots.get("c0")!.w).toBeGreaterThanOrEqual(TILE_MIN - 1e-6);
+    for (const m of [thirty, arrangeMat(board(60, 0, 0), false, null, TILE_MAX_POD)]) for (const s of m.spots.values()) {
+      expect(Math.abs(s.lx) + s.w / 2).toBeLessThanOrEqual(MAT_W / 2 + 1e-6);
+      expect(Math.abs(s.lz) + (s.w * TILE_RATIO) / 2).toBeLessThanOrEqual(MAT_D / 2 + 1e-6);
+    }
+  });
+
   it("stacks ranks so a pile's top card and a host lie over what is under them", () => {
     const m = arrangeMat([card("f1", "land", { key: "F" }), card("f2", "land", { key: "F" }), card("eq", "other", { host: "bear" }), card("bear", "creature")], false);
     expect(m.spots.get("f2")!.rank).toBeGreaterThan(m.spots.get("f1")!.rank);
@@ -93,6 +111,9 @@ describe("arranged 3D boards: every board reads upright from my seat", () => {
     // the three Forests are one stack
     const tops = b.piles("p1");
     expect([...tops.values()]).toEqual([3]);
+    expect(spots.get("p1-bear")!.w).toBeGreaterThan(TILE_MAX); // a pod's tiles are bigger
+    const duel = new ArrangedBoards().layout(view(), seats(["p1", "p2"], "p1"), "p1", src);
+    expect(duel.get("p1-bear")!.w).toBeLessThanOrEqual(TILE_MAX + 1e-6);
   });
 
   it("tucks my Aura on an opponent's creature under it on their mat, not on mine (game/attachments.ts guests)", () => {

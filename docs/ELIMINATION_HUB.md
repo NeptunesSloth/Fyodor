@@ -5,8 +5,8 @@ sandbox, fake-point predictions) extend this hub later: `SPECTATOR_ACTIVITIES_MI
 
 ## What is built
 
-- **Hub** (`frontend/src/game/Eliminated.tsx`): after the ELIMINATED moment, Practice table, Opening hands,
-  Deck Lab, Keep watching, the Game log, and links to Pod stats and the Card browser (new tabs, so the live seat stays put).
+- **Hub** (`frontend/src/game/Eliminated.tsx`): after the ELIMINATED moment, Keep watching (first; Escape does the same),
+  Practice table, Opening hands, Deck Lab, Damage sandbox, Next game, the Game log, and links to Pod stats and the Card browser (new tabs, so the live seat stays put).
   The "You're out · Things to do" pill brings the hub back.
 - **Spectate:** the eliminated seat keeps its ordinary per-seat view, which shows other players exactly what a
   spectator sees (`tests/test_elimination_hub.py` checks REST and WebSocket payloads).

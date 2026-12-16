@@ -71,6 +71,11 @@ export function screenX(seat: Pick<Seat, "rot">, sx: number): number {
 
 /** The life heart (table3d/seatProps.ts): its size, how high its bottom edge floats over the felt, and how far it is tipped up from flat. */
 export const HEART = { w: 1.1, h: 1.1 * (232 / 256), y: 0.13 };
+/** Three or more seats: the heart 1.5 times a duel's (the largest that keeps it 2px clear of its mat on screen). */
+export const POD_HEART = { w: 1.65, h: 1.65 * (232 / 256), y: 0.13 };
+export function heartSize(seat: Pick<Seat, "duel">): typeof HEART {
+  return seat.duel ? HEART : POD_HEART;
+}
 export function heartTilt(seat: Pick<Seat, "duel">): number {
   // 1v1, seen low: tipped up less, so it stands shorter between my mat and my hand
   return seat.duel ? 0.45 : 0.7;
@@ -109,13 +114,13 @@ export function duelOut(seat: Pick<Seat, "duel" | "side">): number {
 export function heartSpot(seat: Seat): [number, number] {
   const x = screenX(seat, HEART_X);
   if (seat.duel) return [x, MAT_D / 2 + duelOut(seat)];
-  return [x, -MAT_D / 2 - (seat.side === "south" ? AISLE - 1.15 : AISLE - 0.75)];
+  return [x, -MAT_D / 2 - (seat.side === "south" ? AISLE - 1.1 : AISLE - 0.65)];
 }
 
 /** Where a seat's plate (portrait, name, trackers) sits, mat-local: its middle, just left of its heart (as I see it). */
 export function plaqueSpot(seat: Seat): [number, number] {
   const [hx, hz] = heartSpot(seat);
-  return [hx - screenX(seat, HEART.w / 2 + PLATE.gap + PLATE.w / 2), hz];
+  return [hx - screenX(seat, heartSize(seat).w / 2 + PLATE.gap + PLATE.w / 2), hz];
 }
 
 /**
@@ -214,10 +219,9 @@ export function onBattlefield(lx: number, lz: number): boolean {
 export type PileZone = "library" | "graveyard" | "exile" | "command";
 
 /**
- * The zone wells (table3d/zoneWells.ts): each pile lies in a shallow leather-lined well set into the wood, a little
- * larger than a card; the command zone's is deeper. Under each well (as I see it) its brass nameplate, which carries
- * the zone's name and a number: for the library, graveyard and exile how many cards are in it, for the command zone
- * its commander's tax to pay ("+4").
+ * The zone wells (table3d/zoneWells.ts): each pile lies in a frame in the seat's colour on the wood, a little larger
+ * than a card; the command zone's is deeper. The zone's glyph shows in the well while it is empty, and on the band under
+ * it (as I see it) once filled; no count is drawn on the table. The band keeps the nameplate's room (NAMEPLATE).
  */
 export const WELL = { w: CARD_W + 0.28, h: CARD_H + 0.28 };
 export const COMMAND_WELL = { w: CARD_W + 0.28, h: CARD_H + 0.36 };
@@ -344,13 +348,16 @@ export function taxReadoutSpot(seat: Pick<Seat, "side" | "rot" | "duel">, slot =
 
 /**
  * My seat's buttons (table3d/seatProps.ts): the row's middle past my mat's near edge (on the wood before the rail, clear
- * of the command slot's card above it on screen by at least 8 px at any screen size), and a medallion's radius.
+ * of the command slot's card above it on screen by at least 8 px at any screen size), a medallion's radius, one
+ * medallion every `pitch`, the two groups `divide` apart. Three or more seats are seen from farther off: bigger discs,
+ * tipped up over the wood between my mat's felt hem and the rail.
  */
-export function buttonRowZ(duel: boolean | undefined): number {
-  // (1v1's own edge has room to spare; at three or more seats the wood before the rail is only 0.68 deep)
-  return MAT_D / 2 + (duel ? 1.05 : 0.44);
+export function buttonRow(duel: boolean | undefined): { z: number; r: number; pitch: number; divide: number } {
+  return duel ? { z: MAT_D / 2 + 1.05, r: 0.26, pitch: 0.64, divide: 0.36 } : { z: MAT_D / 2 + 0.66, r: 0.45, pitch: 1.1, divide: 0.6 };
 }
-export const BUTTON_R = 0.26;
+export function buttonRowZ(duel: boolean | undefined): number {
+  return buttonRow(duel).z;
+}
 
 /** Which pile (if any) a mat-local point is on (a partner's slot is the command zone too), on this seat's mat when given. */
 export function pileAt(lx: number, lz: number, seat?: Pick<Seat, "side">): PileZone | null {

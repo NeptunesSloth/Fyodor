@@ -38,10 +38,15 @@ export type HotkeyId =
   | "combat_filter"
   | "attack_all";
 
+/** Settings → Keys lists the shortcuts under these headings, in this order. */
+export const HOTKEY_GROUPS = ["Turn", "Cards", "Table", "View"] as const;
+export type HotkeyGroup = (typeof HOTKEY_GROUPS)[number];
+
 export interface Hotkey {
   id: HotkeyId;
   keys: string[];
   label: string;
+  group: HotkeyGroup;
 }
 
 /** Shift+P at a table with rules automation: what the dial's End turn does (manual tables: the response checks' auto-pass, above). */
@@ -51,41 +56,41 @@ export const AUTO_PASS_RULES = "End turn: pass to the next turn (in your turn yo
 export const hotkeyLabel = (h: Hotkey, automated: boolean): string => (h.id === "auto_pass" && automated ? AUTO_PASS_RULES : h.label);
 
 export const HOTKEYS: Hotkey[] = [
-  { id: "undo", keys: ["ctrl+z"], label: "Undo" },
-  { id: "redo", keys: ["ctrl+shift+z", "ctrl+y"], label: "Redo" },
-  { id: "tap", keys: ["t", " "], label: "Tap / untap selected or hovered" },
-  { id: "draw", keys: ["d"], label: "Draw a card" },
-  { id: "next_step", keys: ["n"], label: "Next step" },
-  { id: "next_turn", keys: ["shift+n"], label: "Next turn" },
-  { id: "untap_all", keys: ["u"], label: "Untap all your permanents" },
-  { id: "turn_over", keys: ["f"], label: "Turn over (double-faced card)" },
-  { id: "to_graveyard", keys: ["delete", "backspace"], label: "Put selected into their owner's graveyard" },
-  { id: "cancel", keys: ["escape"], label: "Clear selection / close views" },
-  { id: "help", keys: ["shift+?", "?"], label: "Show shortcuts" },
-  { id: "respond", keys: ["r"], label: "I have a response! Hold the game for your answer while someone else has priority (again: cancel); in a response check: Respond" },
-  { id: "pass", keys: ["p"], label: "Pass priority (manual play: the dial's main button)" },
-  { id: "resolve_all", keys: ["shift+ "], label: "Resolve all: keep passing until the stack is empty (stops for a decision or a card you could cast)" },
-  { id: "auto_pass", keys: ["shift+p"], label: "Auto-pass the response checks for the rest of this turn" },
-  { id: "hud", keys: ["h"], label: "Hide / show player counters & tools" },
-  { id: "cam_seat", keys: ["1"], label: "Look from your seat (2D: the whole table)" },
-  { id: "cam_player", keys: ["2", "3", "4", "5", "6"], label: "Look at the next players' boards, in seat order" },
-  { id: "cam_table", keys: ["0"], label: "Look over the whole table" },
-  { id: "cam_focus", keys: ["c"], label: "Focus the hovered card: 3D zooms to it, 2D looks at its board (C or Esc to return)" },
-  { id: "cam_stack", keys: ["k"], label: "Focus the stack (K or Esc to return)" },
-  { id: "cam_combat", keys: ["x"], label: "Focus the current combat (X or Esc to return)" },
-  { id: "cam_reset", keys: ["home"], label: "3D table: back to your seat" },
-  { id: "cam_names", keys: ["v"], label: "3D table: show / hide the names of all cards on the table" },
+  { id: "undo", keys: ["ctrl+z"], label: "Undo", group: "Turn" },
+  { id: "redo", keys: ["ctrl+shift+z", "ctrl+y"], label: "Redo", group: "Turn" },
+  { id: "tap", keys: ["t", " "], label: "Tap / untap selected or hovered", group: "Cards" },
+  { id: "draw", keys: ["d"], label: "Draw a card", group: "Cards" },
+  { id: "next_step", keys: ["n"], label: "Next step", group: "Turn" },
+  { id: "next_turn", keys: ["shift+n"], label: "Next turn", group: "Turn" },
+  { id: "untap_all", keys: ["u"], label: "Untap all your permanents", group: "Cards" },
+  { id: "turn_over", keys: ["f"], label: "Turn over (double-faced card)", group: "Cards" },
+  { id: "to_graveyard", keys: ["delete", "backspace"], label: "Put selected into their owner's graveyard", group: "Cards" },
+  { id: "cancel", keys: ["escape"], label: "Clear selection / close views", group: "Table" },
+  { id: "help", keys: ["shift+?", "?"], label: "Show shortcuts", group: "Table" },
+  { id: "respond", keys: ["r"], label: "I have a response! Hold the game for your answer while someone else has priority (again: cancel); in a response check: Respond", group: "Turn" },
+  { id: "pass", keys: ["p"], label: "Pass priority (manual play: the dial's main button)", group: "Turn" },
+  { id: "resolve_all", keys: ["shift+ "], label: "Resolve all: keep passing until the stack is empty (stops for a decision or a card you could cast)", group: "Turn" },
+  { id: "auto_pass", keys: ["shift+p"], label: "Auto-pass the response checks for the rest of this turn", group: "Turn" },
+  { id: "hud", keys: ["h"], label: "Hide / show player counters & tools", group: "Table" },
+  { id: "cam_seat", keys: ["1"], label: "Look from your seat (2D: the whole table)", group: "View" },
+  { id: "cam_player", keys: ["2", "3", "4", "5", "6"], label: "Look at the next players' boards, in seat order", group: "View" },
+  { id: "cam_table", keys: ["0"], label: "Look over the whole table", group: "View" },
+  { id: "cam_focus", keys: ["c"], label: "Focus the hovered card: 3D zooms to it, 2D looks at its board (C or Esc to return)", group: "View" },
+  { id: "cam_stack", keys: ["k"], label: "Focus the stack (K or Esc to return)", group: "View" },
+  { id: "cam_combat", keys: ["x"], label: "Focus the current combat (X or Esc to return)", group: "View" },
+  { id: "cam_reset", keys: ["home"], label: "3D table: back to your seat", group: "View" },
+  { id: "cam_names", keys: ["v"], label: "3D table: show / hide the names of all cards on the table", group: "View" },
   {
     id: "cam_pan", keys: ["arrowleft", "arrowright", "arrowup", "arrowdown", "shift+arrowleft", "shift+arrowright", "shift+arrowup", "shift+arrowdown"],
-    label: "3D table: move the view across the table (Shift: faster; while choosing targets the arrows pick them)",
+    label: "3D table: move the view across the table (Shift: faster; while choosing targets the arrows pick them)", group: "View",
   },
-  { id: "ping", keys: ["g"], label: "Ping what the pointer is on, for everyone (or Alt+click)" },
-  { id: "hand_sort", keys: ["s"], label: "Sort your hand: as drawn → mana value → colour → type → name" },
-  { id: "hand_browse", keys: ["shift+h"], label: "Your whole hand as a grid: filter, sort, drag or double-click to play (open / close)" },
-  { id: "dice", keys: ["shift+r"], label: "Roll dice: open / close the roll panel (Enter rolls)" },
-  { id: "token_math", keys: ["shift+t"], label: "Token math: Scute Swarm, landfall, copies and token doublers worked out (open / close)" },
-  { id: "combat_filter", keys: ["b"], label: "Combat filter: all permanents → creatures only → can attack / block (dims the rest)" },
-  { id: "attack_all", keys: ["a"], label: "Declaring attackers: attack with everything that can (again: at the next defender, then none)" },
+  { id: "ping", keys: ["g"], label: "Ping what the pointer is on, for everyone (or Alt+click)", group: "Table" },
+  { id: "hand_sort", keys: ["s"], label: "Sort your hand: as drawn → mana value → colour → type → name", group: "Cards" },
+  { id: "hand_browse", keys: ["shift+h"], label: "Your whole hand as a grid: filter, sort, drag or double-click to play (open / close)", group: "Cards" },
+  { id: "dice", keys: ["shift+r"], label: "Roll dice: open / close the roll panel (Enter rolls)", group: "Table" },
+  { id: "token_math", keys: ["shift+t"], label: "Token math: Scute Swarm, landfall, copies and token doublers worked out (open / close)", group: "Table" },
+  { id: "combat_filter", keys: ["b"], label: "Combat filter: all permanents → creatures only → can attack / block (dims the rest)", group: "Table" },
+  { id: "attack_all", keys: ["a"], label: "Declaring attackers: attack with everything that can (again: at the next defender, then none)", group: "Turn" },
 ];
 
 export function comboOf(e: Pick<KeyboardEvent, "key" | "ctrlKey" | "metaKey" | "shiftKey">): string {
@@ -124,13 +129,14 @@ export function bookmarkSlot(e: Pick<KeyboardEvent, "code" | "ctrlKey" | "metaKe
   return { slot: Number(m[1]), save: e.shiftKey };
 }
 
-/** Every key bound to more than one action (must be empty). */
+/** Every key bound to more than one action, in the words the list uses ("N: Draw a card / Next step"; must be empty). */
 export function collisions(list: Hotkey[] = HOTKEYS): string[] {
   const seen = new Map<string, string>();
   const out: string[] = [];
   for (const h of list) for (const k of h.keys) {
-    if (seen.has(k)) out.push(`${k}: ${seen.get(k)} / ${h.id}`);
-    seen.set(k, h.id);
+    const name = h.label || h.id;
+    if (seen.has(k)) out.push(`${keyCap(k)}: ${seen.get(k)} / ${name}`);
+    seen.set(k, name);
   }
   return out;
 }

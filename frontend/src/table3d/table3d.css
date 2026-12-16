@@ -15,7 +15,7 @@ main.table > .table3d.table3d { position: absolute; z-index: 0; inset: 0; overfl
 
 .t3d-cams button.on { color: var(--text); background: rgba(255, 236, 200, 0.07); box-shadow: inset 0 -2px 0 var(--frame-hi); }
 .cam-key {
-  margin-left: 4px; padding: 0 4px; font: 600 10.5px/1.5 var(--font-ui); color: var(--text-dim);
+  margin-left: 4px; padding: 0 4px; font: 600 11px/1.5 var(--font-ui); color: var(--text-dim);
   background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line-2); border-radius: 3px;
 }
 .cam-player { display: inline-flex; align-items: center; gap: 6px; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -55,6 +55,11 @@ main.table.is-3d > .hand.hand {
 /* -- playtest (nov 16) -- the 3D fan is centred by CSS and leans outward, wider than the 2D row the tools are placed beside: "Hand 7"
    covered its first card. Here the tools stand in the bottom left corner, over the Hand-sort pill. */
 .table.is-3d > .hand .hand-tools { right: auto; left: 12px; align-items: flex-start; }
+/* the corner column over the hand tools: Emote and Flip, the combat pill (drawn only on this table), then the reactions
+   shortcut: offsets assume the hand-tools column is Hand N plus the mana row (58px); one flex column for the corner if a third row is added */
+.game-screen:has(main.table.is-3d) .signal-bar { bottom: 118px; } /* (Flip and Emote live in the tool tray: Signals.tsx TrayButtons) */
+.game-screen:has(main.table.is-3d) .combat-pill { bottom: 156px; }
+.game-screen:has(main.table.is-3d) .signal-feed { bottom: 194px; }
 .table.is-3d > .hand .hand-cards {
   --w: clamp(112px, 8.4vw, 184px);
   --overlap: calc(var(--w) * clamp(0.12, calc((var(--n) - 3) * 0.07), 0.6));
@@ -117,13 +122,19 @@ main.table.is-3d > .hand .hand-cards[data-mode="strip"] > .hand-card:focus-withi
 /* the name of each selected battlefield card, under it (faces are too small to read from the seat) */
 .t3d-tags { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
 .t3d-tag {
-  position: absolute; left: 0; top: 0; visibility: hidden; max-width: 180px;
-  padding: 3px 9px; border-radius: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  font: 600 12px/1.2 var(--font-ui); color: var(--text);
+  position: absolute; left: 0; top: 0; visibility: hidden; /* (max-width: its card's width, Table3D) */
+  padding: 2px 4px; border-radius: 4px; white-space: normal; overflow-wrap: break-word; text-align: center;
+  /* a word longer than its card widens the tag rather than breaking ("Counterspell", not "Counters / pell"; hyphens: auto does
+     nothing in Chromium on Linux). shortcut: no cap, so a freak one-word name makes a wide tag; cap it in Table3D if one shows up */
+  min-width: min-content;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  font: 600 11px/1.15 var(--font-ui); color: var(--text);
   background: var(--hud-surface); box-shadow: 0 0 0 1px var(--frame-hi), 0 2px 8px rgba(0, 0, 0, 0.5); /* brass, like the selected edge */
 }
 
 /* the camera strip shows only the current view until the pointer or keyboard focus comes to it
    (the number keys switch views without it) */
-.t3d-cams:not(:hover):not(:has(:focus-visible)) button:not(.on) { display: none; }
+.t3d-cams:not(:hover):not(:has(:focus-visible)) button:not(.on):not(.back) { display: none; }
+/* the view the strip has no button for (a close-up, or a view moved by hand), beside Seat, the way back */
+.cam-now { align-self: center; padding: 0 8px; font: 600 12px var(--font-ui); color: var(--text-dim); white-space: nowrap; }
 .t3d-cams:not(:hover):not(:has(:focus-visible)) .cam-key { display: none; }

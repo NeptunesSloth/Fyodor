@@ -3,7 +3,7 @@ import { Icon } from "../components/Icon";
 import { sleeveStyle, useSleeve } from "./appearance";
 import { openMenu, type MenuItem } from "../components/ContextMenu";
 import { askNumber, askText } from "../components/Prompt";
-import { useCardView, useGame, useLibrary, useZoneIds } from "../state/gameStore";
+import { playerName, useCardView, useGame, useLibrary, useZoneIds } from "../state/gameStore";
 import { isVisible, splitZone, type GameView, type ZoneName } from "../types/game";
 import { useCardCache } from "../state/cardCache";
 import { draw, moveCards, send } from "./actions";
@@ -186,6 +186,9 @@ export function LibraryPile({ player, me, name }: { player: string; me: string; 
       data-drop={key}
       data-library=""
       title={out ? `${player === me ? "Your" : `${name}'s`} library` : "Click for library actions · double-click to draw"}
+      role="button" tabIndex={0} aria-haspopup="menu"
+      aria-label={`${player === me ? "Your" : `${name}'s`} library: ${count} ${count === 1 ? "card" : "cards"}. Library actions`}
+      onKeyDown={onKey((e) => openMenu({ below: e.currentTarget, detail: 0 }, libraryMenu(player, me, name), `${player === me ? "Your" : `${name}'s`} library (${count})`))}
       onClick={(e) => openMenu(e, libraryMenu(player, me, name), `${player === me ? "Your" : `${name}'s`} library (${count})`)}
       onDoubleClick={(e) => {
         e.stopPropagation();
@@ -203,7 +206,7 @@ export function LibraryPile({ player, me, name }: { player: string; me: string; 
         </span>
       )}
       <span className="pile-count">{count}</span>
-      <span className="pile-label">Library</span>
+      <PileLabel rail="Library" strip="Lib" />
       {beingSearched.length > 0 && <span className="pile-flag">searching</span>}
       {castable > 0 && <span className="pile-castable" data-testid="pile-castable" title="You may cast or play the top card now (click for how)">castable</span>}
     </div>
@@ -213,7 +216,7 @@ export function LibraryPile({ player, me, name }: { player: string; me: string; 
 /** Right-click menu of a face-up pile (graveyard, exile…). */
 export function pileMenu(player: string, zone: ZoneName, ids: string[]): MenuItem[] {
   const label = LABEL[zone] ?? zone;
-  const open = () => useGame.getState().openBrowser({ zone: `${player}:${zone}`, title: label });
+  const open = () => useGame.getState().openBrowser({ zone: `${player}:${zone}` });
   const items: MenuItem[] = [{ label: `View ${label.toLowerCase()} (${ids.length})`, onClick: open }];
   if (ids.length) {
     items.push({ label: "Shuffle into library", onClick: async () => {
@@ -229,6 +232,18 @@ export function pileMenu(player: string, zone: ZoneName, ids: string[]): MenuIte
 
 export const PILE_LABEL = LABEL;
 
+/** A pile's short name: the rail's and the opponents' strip's (a 34px square holds "Lib"). */
+function PileLabel({ rail, strip }: { rail: string; strip: string }) {
+  return <span className="pile-label"><span className="pl-rail">{rail}</span><span className="pl-strip">{strip}</span></span>;
+}
+
+/** Enter or Space on a pile does what a click does (a keyboard player can open it). */
+const onKey = (run: (e: React.KeyboardEvent<HTMLDivElement>) => void) => (e: React.KeyboardEvent<HTMLDivElement>) => {
+  if (e.target !== e.currentTarget || (e.key !== "Enter" && e.key !== " ")) return;
+  e.preventDefault();
+  run(e);
+};
+
 /** Graveyard / exile / other face-up piles: shows the top card; click opens the zone browser. */
 export function Pile({ player, zone }: { player: string; zone: ZoneName }) {
   const hover = useHoverCard();
@@ -238,13 +253,17 @@ export function Pile({ player, zone }: { player: string; zone: ZoneName }) {
   const top = useCardView(topId ?? "");
   const over = useDrag((s) => s.drag?.overZone === key);
   const label = LABEL[zone] ?? zone;
+  const owner = useGame((s) => playerName(s.view, player));
   const castable = useGame((s) => castableIn(s.view, key)); // (an exile, and -- playtest nov 16 -- a graveyard's flashback or escape cards)
-  const open = () => useGame.getState().openBrowser({ zone: key, title: label });
+  const open = () => useGame.getState().openBrowser({ zone: key });
   return (
     <div
       className={`pile ${zone} ${over ? "drop-over" : ""}`}
       data-drop={key}
       title={label}
+      role="button" tabIndex={0}
+      aria-label={`${owner}'s ${label.toLowerCase()}: ${ids.length} ${ids.length === 1 ? "card" : "cards"}. Open it`}
+      onKeyDown={onKey(open)}
       onClick={open}
       onContextMenu={(e) => {
         e.preventDefault();
@@ -258,7 +277,7 @@ export function Pile({ player, zone }: { player: string; zone: ZoneName }) {
     >
       <div className="pile-card">{top ? <GameCardFace card={top} /> : <div className="pile-empty" />}</div>
       <span className="pile-count">{ids.length}</span>
-      <span className="pile-label">{label}</span>
+      <PileLabel rail={zone === "graveyard" ? "Grave" : label} strip={zone === "graveyard" ? "Grave" : label} />
       {castable > 0 && <span className="pile-castable" data-testid="pile-castable" title="Cards here you may cast or play now">{castable} castable</span>}
     </div>
   );
@@ -279,7 +298,7 @@ export function CommandZone({ player, me }: { player: string; me: string }) {
   const others = ids.filter((id) => !list.some((c) => c.instance_id === id));
   const label = LABEL.command!;
   // the zone browser, as Library / Graveyard / Exile open theirs (clicking the commander itself still previews it)
-  const open = () => useGame.getState().openBrowser({ zone: key, title: label });
+  const open = () => useGame.getState().openBrowser({ zone: key });
   const onCard = (e: { target: EventTarget }) => (e.target as HTMLElement).closest(".command-card, .tax-btn") != null;
   return (
     <div className={`command-zone ${over ? "drop-over" : ""} ${list.length > 1 ? "partners" : ""}`} data-drop={key}
@@ -305,7 +324,7 @@ export function CommandZone({ player, me }: { player: string; me: string }) {
       <button type="button" className="pile-label command-label" data-testid={`command-browse-${player}`}
         aria-label={`${label} zone: ${ids.length} ${ids.length === 1 ? "card" : "cards"}. Open it`}
         onClick={(e) => { e.stopPropagation(); open(); }}>
-        {label}
+        Cmdr{/* ("Command" at 11px is wider than the rail's column; the aria-label says it in full) */}
       </button>
     </div>
   );

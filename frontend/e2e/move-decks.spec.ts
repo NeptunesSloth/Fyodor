@@ -19,8 +19,8 @@ test("back up, restore the file, and the restore asks for a restart", async ({ p
   const file = await (await download).path();
   expect(file).toBeTruthy();
 
-  page.once("dialog", (d) => void d.accept());
   await section.locator('input[type="file"]').setInputFiles(file!);
+  await page.getByTestId("confirm-yes").click(); // the restore question comes after the file is chosen
   const restart = section.getByTestId("restart-now");
   await expect(restart).toBeVisible();
   await restart.click();

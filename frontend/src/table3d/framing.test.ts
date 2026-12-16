@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { describe, expect, it } from "vitest";
 import { depthStep, fitCamera, ndcBox, nearFarFor, offDice, offMat, plateCorners, propSpots, PROP_TOP, seatElevation, seatPoints, tableLens, tablePoints, tableRect, viewDir, type FrameRect } from "./framing";
 import { FAN_MAX, fanCorners, handFan } from "./handFan";
-import { BUTTON_R, buttonRowZ, CARD_H, CARD_W, commandSlot, HEART, heartSpot, heartTilt, MAT_D, MAT_W, OWN_EDGE, seatCamera, seats, STRIP_X, tableSize, COIN, nameplateSpot, plateDepth, taxSpot, toWorld, type Seat } from "./layout";
+import { buttonRow, CARD_H, CARD_W, commandSlot, heartSize, heartSpot, heartTilt, MAT_D, MAT_W, OWN_EDGE, seatCamera, seats, STRIP_X, tableSize, COIN, nameplateSpot, plateDepth, taxSpot, toWorld, type Seat } from "./layout";
 
 /** The old lens, before the aspect fix and the long lens: the baseline the old seat camera is measured with. */
 function oldLens(w: number, h: number): THREE.PerspectiveCamera {
@@ -150,6 +150,7 @@ describe("3D table framing", () => {
       // my heart stands below my mat on screen (its raised far edge never covers the felt)
       const [lx, lz] = heartSpot(mine);
       const t = heartTilt(mine);
+      const HEART = heartSize(mine);
       const [tx, tz] = toWorld(mine, lx, lz - (HEART.h / 2) * Math.cos(t));
       const [, topY] = px(cam, new THREE.Vector3(tx, HEART.y + HEART.h * Math.sin(t), tz), screen.w, screen.h);
       const [ex, ez] = toWorld(mine, lx, MAT_D / 2);
@@ -177,7 +178,7 @@ describe("3D table framing", () => {
   });
 
   it("every seat count: each heart and plate is framed whole, off every mat on screen", () => {
-    for (const [n, w, h] of [[2, 1280, 594], [3, 1280, 675], [4, 1920, 1034], [5, 1920, 1034], [6, 1920, 1034]] as const) {
+    for (const [n, w, h] of [[2, 1280, 594], [3, 1280, 675], [4, 1920, 1034], [4, 1366, 722], [5, 1920, 1034], [6, 1920, 1034]] as const) {
       const { s, cam } = seatView(n, w, h, n === 2 ? SCREENS[0]!.chrome : []);
       const screenBox = (pts: THREE.Vector3[]) => {
         const p = pts.map((v) => px(cam, v, w, h));
@@ -190,6 +191,7 @@ describe("3D table framing", () => {
       for (const seat of s) {
         const [hx, hz] = heartSpot(seat);
         const t = heartTilt(seat);
+        const HEART = heartSize(seat);
         const half = (HEART.h / 2) * Math.cos(t);
         const box = screenBox([
           ...[[hx - HEART.w / 2, HEART.y, hz - half], [hx + HEART.w / 2, HEART.y + HEART.h * Math.sin(t), hz + half], [hx - HEART.w / 2, HEART.y + HEART.h * Math.sin(t), hz - half], [hx + HEART.w / 2, HEART.y, hz + half]].map(([lx, y, lz]) => {
@@ -256,7 +258,7 @@ describe("the seat view's corner by my command zone is not crowded", () => {
         const cardNear = at(sx, 0.02, sz + CARD_H / 2);
         const cardFar = at(sx, 0.02, sz - CARD_H / 2);
         // the buttons' row: its far edge, as if a medallion lay right under the card
-        if (n === 2) expect(at(sx, 0.08, buttonRowZ(true) - BUTTON_R) - cardNear).toBeGreaterThanOrEqual(8);
+        if (n === 2) expect(at(sx, 0.08, buttonRow(true).z - buttonRow(true).r) - cardNear).toBeGreaterThanOrEqual(8);
         void cardFar;
         // the tax column beside it: its coins (a full stack) and its tag clear of the command card's edge on screen, and
         // of the buttons' row
@@ -271,7 +273,7 @@ describe("the seat view's corner by my command zone is not crowded", () => {
         // players the row is far off to the right)
         if (n === 2) {
           const [gx, gz] = nameplateSpot(mine, commandSlot(mine, 0), "command");
-          expect(at(sx, 0.08, buttonRowZ(true) - BUTTON_R) - at(gx, 0, gz + plateDepth(mine) / 2)).toBeGreaterThanOrEqual(4); // (the row starts well right of it)
+          expect(at(sx, 0.08, buttonRow(true).z - buttonRow(true).r) - at(gx, 0, gz + plateDepth(mine) / 2)).toBeGreaterThanOrEqual(4); // (the row starts well right of it)
         }
       });
     }
@@ -283,7 +285,11 @@ describe("my seat's medallions lie on the wood, never in the rail", () => {
   // multiplayer mat's own edge (tableSize: OWN_EDGE of table there)
   it("at three or more seats: the buttons' row and my tax medallion end before the rail", () => {
     const railAt = MAT_D / 2 + OWN_EDGE + 0.05 - 0.62;
-    expect(buttonRowZ(false) + BUTTON_R).toBeLessThanOrEqual(railAt);
+    expect(buttonRow(false).z + buttonRow(false).r).toBeLessThanOrEqual(railAt);
+    // the pod row's two ends (seatProps.ts: seven medallions ending 0.7 right of the mat's middle) lie inside the mat's width
+    const b = buttonRow(false);
+    expect(0.7 - (6 * b.pitch + b.divide) - b.r).toBeGreaterThanOrEqual(-MAT_W / 2);
+    expect(0.7 + b.r).toBeLessThanOrEqual(MAT_W / 2);
     const [, mine] = [0, seats(["a", "b", "c", "d"], "a").find((s) => s.player === "a")!];
     expect(nameplateSpot(mine, commandSlot(mine, 0), "command")[1] + plateDepth(mine) / 2).toBeLessThanOrEqual(railAt);
     expect(taxSpot(mine, 0)[1] + COIN.r).toBeLessThanOrEqual(railAt);
@@ -305,6 +311,7 @@ const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.t
 function heartPoints(seat: Seat): THREE.Vector3[] {
   const [lx, lz] = heartSpot(seat);
   const t = heartTilt(seat);
+  const HEART = heartSize(seat);
   const half = (HEART.h / 2) * Math.cos(t);
   const toMe = Math.cos(seat.rot) >= 0 ? 1 : -1;
   return [-HEART.w / 2, HEART.w / 2].flatMap((dx) => [

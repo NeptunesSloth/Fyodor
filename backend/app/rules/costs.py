@@ -284,9 +284,8 @@ def _selector(phrase: str, *, zone: str, other: bool = False) -> str | None:
         if not sel.card or sel.zones not in ((), ("hand",)) or sel.controller or sel.owner:
             return None
         sel = replace(sel, zones=("hand",), zone_owner="you")
-    elif zone == "graveyard":
-        if not sel.card or sel.zones != ("graveyard",) or sel.zone_owner != "you" or sel.controller or sel.owner:
-            return None
+    elif zone == "graveyard" and (not sel.card or sel.zones != ("graveyard",) or sel.zone_owner != "you" or sel.controller or sel.owner):
+        return None
     if other:
         sel = replace(sel, other=True)
     return sel.key()

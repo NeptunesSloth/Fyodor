@@ -4,6 +4,7 @@
  * blocks, spawn test cards for it.
  */
 import type { MenuItem } from "../components/ContextMenu";
+import { askConfirm } from "../components/Prompt";
 import type { Action, DummyBlocks, GameView, PlayerView } from "../types/game";
 
 /** How the dummy blocks with automation on (the server's setting: app/game/dummy.py); in the Sandbox start and Solo tools. */
@@ -81,7 +82,10 @@ export function dummyMenu(view: GameView | null | undefined, isHost: boolean, se
     const out = dummyIsOut(view, d);
     return [
       { label: `${out ? "Restore" : "Reset"} ${several ? d.name : "dummy"}…`, hint: `${d.life} life`,
-        onClick: () => { if (window.confirm(`Reset ${d.name}: life back to the start, poison and commander damage cleared, its permanents removed${out ? ", back in the game" : ""}?`)) void send({ type: "reset_dummy", player: d.id }); } },
+        onClick: async () => {
+          const ok = await askConfirm(`${out ? "Restore" : "Reset"} ${d.name}?`, { body: `Life goes back to the start, poison and commander damage are cleared and its permanents are removed${out ? ", and it is back in the game" : ""}.`, confirm: out ? "Restore" : "Reset" });
+          if (ok) void send({ type: "reset_dummy", player: d.id });
+        } },
       { label: several ? `${d.name} blocks` : "Dummy blocks", hint: auto ? DUMMY_BLOCKS.find(([k]) => k === blocks)?.[1] : "with automation on",
         submenu: DUMMY_BLOCKS.map(([k, label]): MenuItem => k === blocks
           ? { label, hint: "current", disabled: true }
