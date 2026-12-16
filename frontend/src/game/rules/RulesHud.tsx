@@ -18,7 +18,6 @@ import { ManaText } from "../../cards/ManaText";
 import { RememberedAnswers } from "./RememberedAnswers";
 import { ChoiceWheel } from "./ChoiceWheel";
 import { RepeatButton } from "./RepeatPanel";
-import { PhaseDial } from "./PhaseDial";
 import { prettyPrompt } from "./promptWords";
 import { PassStopBanner, resolveAll } from "./PassStopBanner";
 import { ResolvingIndicator } from "./ResolvingIndicator";
@@ -315,7 +314,7 @@ export function resolvingStatus(left: number): string {
 }
 
 /**
- * The turn & priority dial, bottom right (Arena / Moxgate): whose turn and which step, who the game
+ * The turn & priority block, bottom right (Arena / Moxgate): whose turn and which step (a tick per step), who the game
  * is waiting for, and one big button that says what passing will do. With the rules engine off it
  * drives the steps by hand. The server decides; the dial only shows and asks.
  */
@@ -340,6 +339,8 @@ export function TurnDial() {
   // out of the game (conceded or lost, 800.4a): they watch like everyone else; nothing here moves the game for them
   const out = isOut(view, me);
   const prefs = rules?.prefs;
+  const colorOf = (pid: string) => view.players.find((p) => p.id === pid)?.color;
+  const waitsOn = auto && !over ? rules?.decision?.player ?? rules?.priority : undefined;
   const stack = view.stack.length > 0;
   const top = stack ? view.cards[view.stack[view.stack.length - 1]!] : undefined;
   const topName = top && "name" in top ? top.name : "the top of the stack";
@@ -354,9 +355,10 @@ export function TurnDial() {
       <ResolvingIndicator />
       <ResponseShout />
       <PassStopBanner mine={auto && mine} />
-      <section className={`turn-dial plaque ${mine ? "mine" : ""}${out ? " out" : ""}${folded ? " folded" : ""}`} data-testid={auto ? "priority-bar" : out ? "turn-dial-out" : "turn-dial"} aria-label="Turn and priority">
+      {/* colour here always means a player: --turn whose turn it is, --me my own button, --prio who the game waits for */}
+      <section className={`turn-dial ${mine ? "mine" : ""}${waitsOn && !mine ? " waits" : ""}${out ? " out" : ""}${folded ? " folded" : ""}`}
+        style={{ ["--turn" as string]: active?.color, ["--me" as string]: colorOf(me), ["--prio" as string]: waitsOn && colorOf(waitsOn) }} data-testid={auto ? "priority-bar" : out ? "turn-dial-out" : "turn-dial"} aria-label="Turn and priority">
         <div className="td-top">
-          <PhaseDial step={step} turn={turn.number} color={active?.color} />
           <div className="td-read">
             <header className="td-head" data-testid="turn-tracker">
               <span className="td-seat" style={{ ["--player-color" as string]: active?.color }} aria-hidden><PlayerInitial p={active} size={12} /></span>
@@ -379,7 +381,7 @@ export function TurnDial() {
               {!watching && <NudgeButton view={view} me={me} />}
             </div>
             {!watching && <RememberedAnswers yields={prefs?.yields ?? []} view={view} />}
-            <ol className="td-track sr-only" aria-label="Steps of the turn">
+            <ol className="td-track" aria-label="Steps of the turn">
               {STEP_GROUPS.map((g) => {
                 const here = g.steps.includes(step);
                 return (

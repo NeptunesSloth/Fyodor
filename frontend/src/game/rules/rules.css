@@ -68,32 +68,18 @@ details.auto-pill { height: auto; min-height: 30px; }
 .auto-switches { display: flex; flex-direction: column; gap: 8px; margin-top: 4px; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text); cursor: pointer; }
 
-/* The turn & priority dial: a brass-edged plaque, bottom right (Arena / Moxgate). */
-.turn-dial-wrap { position: fixed; z-index: 55; right: 16px; bottom: calc(var(--hand-h, 150px) + 16px); width: 316px; }
+/* The turn & priority block, bottom right (Arena's button and phase ladder): flat graphite, and the only colour on it is a player's
+   seat colour (--turn: whose turn; --me: my button; --prio: who the game waits for), always beside the words that say so. */
+.turn-dial-wrap { position: fixed; z-index: 55; right: 16px; bottom: calc(var(--hand-h, 150px) + 16px); width: 248px; }
 .game-screen:has(main.table.is-3d) .turn-dial-wrap { bottom: 58px; }
-/* the open log drawer (bottom right, 340px wide: game.css) stays readable: the dial moves to its left, both tables */
+/* the open log drawer (bottom right, 340px wide: game.css) stays readable: the block moves to its left, both tables */
 .game-screen:has(.log-drawer.open) .turn-dial-wrap { right: calc(12px + 340px + 12px); }
-.turn-dial { --cut: 10px; display: flex; flex-direction: column; gap: 7px; padding: 10px 14px 12px 10px; }
-/* the brass phase dial (PhaseDial.tsx) beside what it says: whose turn, the step, who the game waits for */
-.td-top { display: flex; align-items: center; gap: 10px; }
-.td-read { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.phase-dial { width: 128px; height: 128px; flex: none; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6)); }
-.phase-dial .pd-arc { fill: none; stroke: rgba(201, 154, 74, 0.32); stroke-width: 4; stroke-linecap: round; }
-.phase-dial .pd-arc.done { stroke: rgba(201, 154, 74, 0.62); }
-.phase-dial .pd-arc.here { stroke: #e9c27a; stroke-width: 5; }
-.phase-dial .pd-pip { fill: #4a3720; stroke: #120c07; stroke-width: 0.8; }
-.phase-dial .pd-pip.done { fill: #b88a42; }
-.phase-dial .pd-pip.on { fill: #ffe7b0; stroke: #7a4a12; stroke-width: 1; }
-.phase-dial .pd-glow { mix-blend-mode: screen; opacity: 0.9; }
-.phase-dial .pd-label { font: 700 10px/1 var(--font-display); letter-spacing: 0.06em; fill: #b39466; }
-.phase-dial .pd-label.here { fill: #fbe6b4; }
-.phase-dial .pd-turn { font-family: var(--font-display); font-weight: 700; fill: #e8cf98; letter-spacing: 0.04em; }
-.phase-dial .pd-needle { transform-origin: 70px 70px; transition: transform 420ms cubic-bezier(0.34, 1.4, 0.5, 1); }
-body.reduced-motion .phase-dial .pd-needle { transition: none; }
+.turn-dial { display: flex; flex-direction: column; gap: 7px; padding: 10px 12px 11px; color: var(--text); background: #1d1e21; border-radius: 6px; }
+.td-read { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .td-head { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-dim); }
 .td-seat {
   width: 20px; height: 20px; border-radius: 50%; flex: none; display: inline-flex; align-items: center; justify-content: center;
-  font: 700 11px/1 var(--font-display); color: var(--text); background: var(--steel-lo); border: 2px solid var(--player-color, var(--frame));
+  font: 700 11px/1 var(--font-ui); color: var(--text); background: #111214; border: 2px solid var(--player-color, #77787d);
 }
 /* (-- playtest nov 16 -- "Turn 1 · your t…" was always cut at 1920: it may take a second line, and only a very long name is clamped) */
 .td-turn { flex: 1; min-width: 0; overflow: hidden; line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
@@ -102,241 +88,56 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
   all: unset; flex: none; width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
   border-radius: 4px; color: var(--text-dim);
 }
-.td-fold:hover { color: var(--text); background: rgba(255, 236, 200, 0.08); }
+.td-fold:hover { color: var(--text); background: rgba(255, 255, 255, 0.08); }
 .td-fold:focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
-/* folded: the step, whose priority and the pass button, in a strip a third of the full dial's height */
-.turn-dial-wrap.folded { width: 272px; }
-.turn-dial.folded { gap: 5px; padding: 7px 10px 9px 8px; }
-.turn-dial.folded .phase-dial { width: 52px; height: 52px; }
-.turn-dial.folded .phase-dial :is(.pd-label, .pd-turn) { display: none; }
-.turn-dial.folded .td-phase { font-size: 17px; }
+/* folded: the step, whose priority and the pass button */
+.turn-dial-wrap.folded { width: 220px; }
+.turn-dial.folded { gap: 5px; padding: 7px 10px 9px; }
+.turn-dial.folded .td-phase { font-size: 16px; }
 .turn-dial.folded .td-status { font-size: 12px; margin: 0; }
 .turn-dial.folded .td-read { gap: 2px; }
-.turn-dial.folded :is(.td-more, .td-hint) { display: none; }
-.turn-dial.folded .td-pass { min-height: 34px; padding: 4px 30px; font-size: 13px; margin-top: 0; }
+.turn-dial.folded :is(.td-more, .td-hint, .td-track, .td-toggles) { display: none; }
+.turn-dial.folded .td-pass { min-height: 34px; font-size: 13px; }
 .td-steps { display: flex; gap: 2px; }
 .td-step { min-height: 22px; padding: 1px 8px; font-size: 11.5px; }
-.td-phase {
-  all: unset; cursor: pointer; font: 700 23px/1.05 var(--font-display); color: #f6e7c4; letter-spacing: 0.03em;
-  text-shadow: 0 1px 0 #000, 0 0 14px rgba(255, 190, 90, 0.25);
-}
+.td-phase { all: unset; cursor: pointer; font: 700 19px/1.1 var(--font-ui); color: var(--text); }
 .td-phase:disabled { cursor: default; }
 .td-phase:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
-.td-track { list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: 2.3fr 2fr 4fr 2fr 1.5fr; gap: 5px; }
-.td-track li { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+/* a tick per step, in the turn's five parts; their names are read out (the step's own name is the big line above) */
+.td-track { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; gap: 7px; }
+.td-track li { flex: 1 1 auto; min-width: 0; }
 .td-ticks { display: flex; gap: 2px; }
-.td-ticks i { flex: 1; height: 4px; border-radius: 1px; background: rgba(255, 236, 200, 0.12); }
-.td-ticks i.done { background: color-mix(in srgb, var(--frame) 70%, transparent); }
-.td-ticks i.on { background: var(--frame-hi); height: 6px; margin-top: -1px; }
-.td-group { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.td-track li.here .td-group { color: var(--text); font-weight: 600; }
-.td-status { margin: 2px 0 0; font-size: 13px; color: var(--text-dim); }
-/* out of the game: the dial only tells the turn, quieter (nothing on it is theirs to press) */
+.td-ticks i { flex: 1; min-width: 9px; height: 5px; background: #3b3d42; }
+.td-ticks i.done { background: #77787d; }
+.td-ticks i.on { background: var(--turn, var(--text)); height: 9px; margin-top: -2px; }
+.td-group { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.td-status { margin: 0; font-size: 13px; color: var(--text-dim); }
+/* out of the game: the block only tells the turn, quieter (nothing on it is theirs to press) */
 .turn-dial.out .td-phase { color: var(--text-dim); }
-.turn-dial.mine .td-status { color: var(--select); font-weight: 600; }
+.turn-dial.mine .td-status { color: var(--me, var(--text)); font-weight: 600; }
 .turn-dial.mine .td-status::before { content: "● "; }
+.turn-dial.waits .td-status::before { content: "● "; color: var(--prio, currentColor); }
 .td-pass {
-  /* a struck brass bell plate: engraved capitals, a rivet each end, sinking when pressed (Inscryption's bell) */
-  position: relative; min-height: 46px; margin-top: 2px; padding: 6px 34px; cursor: pointer; border-radius: 23px;
-  font: 700 15px/1 var(--font-display); letter-spacing: 0.02em;
-  color: var(--accent-ink); text-shadow: 0 1px 0 rgba(255, 244, 214, 0.4);
-  background: /* the table theme's brass: its accent face, rivets and edge */
-    radial-gradient(circle at 17px 50%, var(--accent-2) 0 2px, var(--frame) 2.6px 3.4px, transparent 3.6px),
-    radial-gradient(circle at calc(100% - 17px) 50%, var(--accent-2) 0 2px, var(--frame) 2.6px 3.4px, transparent 3.6px),
-    var(--accent-grad);
-  border: 1px solid var(--frame);
-  box-shadow: 0 4px 0 #4a3010, 0 7px 14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 252, 235, 0.8), inset 0 -2px 3px rgba(80, 50, 10, 0.5);
-  transition: transform 90ms ease-out, box-shadow 90ms ease-out, filter 120ms ease-out;
+  /* shortcut: dark ink on the seat colour assumes the six stock colours (all light), compute the ink when a table picks a dark one */
+  position: relative; min-height: 44px; padding: 6px 30px; cursor: pointer; border: 0; border-radius: 5px;
+  font: 650 15px/1 var(--font-ui); color: #14110b; background: var(--me, var(--text));
+  transition: transform 90ms ease-out, filter 120ms ease-out;
 }
-.td-pass::after { content: "P"; position: absolute; right: 30px; top: 50%; translate: 0 -50%; font: 600 10px/1 var(--font-ui); letter-spacing: 0; opacity: 0.55; }
+.td-pass::after { content: "P"; position: absolute; right: 12px; top: 50%; translate: 0 -50%; font: 600 10px/1 var(--font-ui); opacity: 0.55; }
 .td-pass:hover { filter: brightness(1.08); }
-.td-pass:active { transform: translateY(3px); box-shadow: 0 1px 0 #4a3010, 0 3px 8px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 252, 235, 0.6), inset 0 -1px 2px rgba(80, 50, 10, 0.5); }
+.td-pass:active { transform: translateY(1px); }
 .td-pass:disabled { filter: grayscale(0.7) brightness(0.7); cursor: default; }
 .td-pass:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
 .td-hint { margin: 0; font-size: 11.5px; color: var(--text-dim); }
 .td-more { display: flex; gap: 4px; flex-wrap: wrap; }
 .td-more .tt-btn, .td-cancel { min-height: 26px; padding: 2px 10px; font-size: 12px; }
-.td-toggles { display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid rgba(255, 236, 200, 0.08); padding-top: 7px; }
+.td-toggles { display: flex; flex-wrap: wrap; gap: 4px 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); padding-top: 7px; }
 .td-toggle { all: unset; cursor: pointer; font-size: 12px; color: var(--text-dim); white-space: nowrap; min-height: 24px; display: inline-flex; align-items: center; gap: 4px; }
 .td-toggle:hover { color: var(--text); }
 .td-toggle::before { content: "○"; }
 .td-toggle.on { color: var(--text); }
-.td-toggle.on::before { content: "●"; color: var(--frame-hi); }
+.td-toggle.on::before { content: "●"; }
 .td-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
-
-/* The stack as a chain (shared with the manual stack panel; styles in game.css) */
-/* top right, clear of the turn dial below; on the 2D table the opponents give up this column while it shows (game.css) */
-.rules-stack-wrap { position: fixed; z-index: 54; right: 14px; top: 54px; width: 320px; }
-.rules-stack { --cut: 10px; max-height: min(40vh, calc(100vh - 150px - var(--hand-h, 150px) - 250px)); min-height: 0; overflow: auto; padding: 12px 12px 10px; font-size: 12.5px; }
-.game-screen:has(main.table.is-3d) .rules-stack-wrap { top: 58px; }
-.game-screen:has(main.table.is-3d) .rules-stack { max-height: 52vh; }
-
-/* Prompts: one steel plaque docked above your hand, by the turn dial (where your eyes already are), as small as the
-   choice allows; the question first, then the answers. One answer is the main one when there is one (Yes, Pay), the
-   rest are quiet; a long list scrolls inside the plaque instead of covering the table. */
-.decision-panel {
-  --dw: min(620px, calc(100vw - 32px));
-  position: fixed; z-index: 60; left: 50%; bottom: calc(var(--hand-h, 150px) + 14px); transform: translateX(-50%);
-  width: var(--dw); max-height: min(46vh, 440px); overflow: auto; overscroll-behavior: contain;
-  padding: 14px 18px 14px; color: var(--text);
-}
-/* over your mat, between your rail (left) and the turn dial (right): centred there, never under the dial */
-@media (min-width: 721px) {
-  .decision-panel:not(.waiting):not(.payment) {
-    --dw: min(620px, calc(100vw - 354px));
-    left: clamp(calc(16px + var(--dw) / 2), calc(50vw - 56px), calc(100vw - 322px - var(--dw) / 2));
-  }
-}
-/* (.frame comes from theme.css, which loads after this file: the plaque's own look needs both classes) */
-.decision-panel.frame {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 46px), var(--hud-surface);
-  border: 1px solid var(--frame); border-top-color: var(--frame-hi); border-radius: 5px;
-  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.55), inset 0 0 0 2px var(--frame-inner), 0 18px 40px rgba(0, 0, 0, 0.6);
-  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--frame) 55%, transparent) transparent;
-}
-.decision-panel.waiting {
-  top: auto; bottom: calc(var(--hand-h, 150px) + 14px); width: auto; max-width: calc(100vw - 32px);
-  padding: 7px 14px; color: var(--text-dim); font-size: 12.5px;
-  background: var(--hud-surface); border: 1px solid var(--hud-edge); border-radius: 3px; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
-}
-/* choosing a target: the table is the answer, so the plaque is ice-edged like the highlighted targets */
-.decision-panel.frame.targeting { border-color: color-mix(in srgb, var(--select) 70%, var(--frame)); }
-.decision-prompt { font: 600 15px/1.4 var(--font-ui); color: var(--room-bone); margin: 0 0 10px; text-wrap: balance; }
-.decision-hint { font-size: 12px; color: var(--select); margin: -6px 0 10px; }
-/* -- round 5 (replicate) -- the count chooser: one row per count, its cost per payment, − / number / + */
-.count-rows { flex-direction: column; align-items: stretch; margin-bottom: 10px; }
-.count-row { display: flex; align-items: center; gap: 6px; }
-.count-row .count-label { flex: 1; min-width: 0; color: var(--room-bone); font: 500 14px/1.3 var(--font-ui); }
-.count-row .tt-btn { min-width: 32px; }
-.count-row .count-input { width: 64px; text-align: center; }
-.decision-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
-.decision-options .tt-btn { min-height: 32px; padding: 3px 12px; }
-.decision-options .tt-btn.ghost { border-color: var(--line-2); background: rgba(0, 0, 0, 0.25); color: var(--room-bone-dim); }
-.decision-options .decision-note { margin-left: 6px; color: var(--room-bone-dim); font-size: 0.86em; }
-.decision-options .tt-btn.on { color: var(--accent-2); border-color: var(--frame-hi); background: color-mix(in srgb, var(--frame) 16%, var(--steel-lo)); }
-/* the answers that end the choice go last, at the right: Cancel quiet, Done (or Name it, Choose) in brass */
-.decision-options > [data-testid="option-cancel"] { order: 9; margin-left: auto; }
-.decision-options > .tt-btn.brass { order: 10; min-width: 96px; font-weight: 650; }
-.decision-options > [data-testid="option-cancel"] + .tt-btn.brass, .decision-options > .tt-btn.brass:only-of-type { margin-left: auto; }
-.decision-options > .tt-btn.ghost[data-testid="option-cancel"] { border-color: transparent; background: transparent; }
-/* a target list keeps Cancel in its top corner, so the list itself is all that grows */
-.decision-panel.targeting .decision-options > [data-testid="option-cancel"] { position: absolute; top: 9px; right: 10px; min-height: 28px; }
-.decision-panel.targeting .decision-prompt { padding-right: 70px; }
-.decision-options > .tt-btn.ghost[data-testid="option-cancel"]:hover { color: var(--room-bone); }
-/* a yes-or-no question, or a cost you may pay: the first answer (Yes, Pay) is the main one */
-.decision-panel:is([data-kind="confirm"], [data-display="optional_cost"]) .decision-options > .tt-btn:first-child {
-  min-width: 96px; color: var(--accent-ink); background: var(--accent-grad); border-color: var(--frame-hi); font-weight: 650;
-}
-.decision-panel:is([data-kind="confirm"], [data-display="optional_cost"]) .decision-options > .tt-btn:first-child:hover { filter: brightness(1.07); }
-.decision-panel:is([data-kind="confirm"], [data-display="optional_cost"]) .decision-options > .tt-btn:not(:first-child) { background: transparent; border-color: var(--line-2); }
-/* a choice between modes (long sentences): one per line, read left to right */
-.decision-options[data-modes] > .tt-btn:not(.brass):not([data-testid="option-cancel"]) {
-  flex: 1 1 100%; justify-content: flex-start; text-align: left; white-space: normal; line-height: 1.35; padding: 7px 12px;
-}
-/* a target list: each player's objects in a row behind their seat chip */
-.decision-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; flex: 1 1 100%; padding: 4px 0; }
-.decision-group + .decision-group { border-top: 1px solid rgba(255, 236, 200, 0.06); }
-.decision-group .tt-btn { min-height: 28px; padding: 2px 10px; font-size: 12.5px; }
-.decision-who {
-  width: 22px; height: 22px; flex: none; margin-right: 4px; display: inline-grid; place-items: center; border-radius: 50%;
-  font: 700 11px/1 var(--font-display); color: var(--text); background: var(--steel-lo); border: 2px solid var(--player-color, var(--frame));
-}
-.decision-remember { display: flex; gap: 12px; align-items: center; color: var(--text-dim); font-size: 12px; margin-top: 0; order: 8; height: 30px; padding: 0 8px; }
-.decision-remember label { display: inline-flex; gap: 5px; align-items: center; cursor: pointer; }
-.decision-remember label:first-child { color: var(--text); font-size: 13px; }
-.decision-remember input { accent-color: var(--frame-hi); width: 15px; height: 15px; margin: 0; }
-/* -- "Always do this" -- the turn dial's list of remembered answers (RememberedAnswers.tsx): a quiet text button */
-.td-remembered { flex: none; border: 0; background: none; padding: 2px 4px; color: var(--text-dim); font-size: 11px; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
-.td-remembered:hover, .td-remembered:focus-visible { color: var(--frame-hi); }
-.decision-keys { flex-basis: 100%; order: 9; font-size: 11.5px; color: var(--text-dim); }
-.decision-combat, .decision-reconcile { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
-/* -- playtest (nov 16) -- 200 hasty Pestermite copies made the attackers list 12 000px tall and put All attack / No attack under
-   all of it: the plaque scrolls, its declare buttons stay at its bottom edge (and paint over the plaque's padding under them, so no
-   row shows through below) */
-.decision-combat > .decision-options {
-  position: sticky; bottom: 0; z-index: 1; padding: 8px 0 2px;
-  background: linear-gradient(180deg, transparent, var(--steel-lo) 8px); box-shadow: 0 14px 0 var(--steel-lo);
-}
-.decision-combat > [data-testid="declare-blockers"] { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 -8px 10px var(--steel-lo), 0 14px 0 var(--steel-lo); }
-/* Ordering (603.3b): compact rows that scroll inside the plaque; the buttons below them never scroll away or cover a row */
-.decision-panel[data-kind="order"] { display: flex; flex-direction: column; overflow: hidden; }
-.decision-panel[data-kind="order"] > .decision-prompt { flex: none; }
-.order-choice { display: flex; flex-direction: column; gap: 8px; min-height: 0; flex: 1 1 auto; }
-.order-list {
-  list-style: none; margin: 0; padding: 0 2px 0 0; min-height: 0; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain;
-  display: flex; flex-direction: column; gap: 3px; scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--frame) 55%, transparent) transparent;
-}
-.order-row {
-  width: 100%; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 8px 3px 4px; text-align: left; cursor: pointer;
-  color: var(--room-bone-dim); background: rgba(0, 0, 0, 0.25); border: 1px solid var(--line-2); border-radius: 3px; font: inherit; font-size: 12.5px;
-}
-.order-row:hover { color: var(--room-bone); border-color: var(--frame); }
-.order-row:focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
-.order-row.on { color: var(--text); border-color: var(--frame-hi); background: color-mix(in srgb, var(--frame) 16%, var(--steel-lo)); }
-.order-pos {
-  width: 20px; height: 20px; flex: none; display: inline-grid; place-items: center; border-radius: 50%; border: 1px solid var(--line-2);
-  font: 700 11px/1 var(--font-display); font-variant-numeric: tabular-nums; color: var(--accent-2);
-}
-.order-row.on .order-pos { border-color: var(--frame-hi); background: var(--steel-lo); }
-.order-art { width: 38px; height: 28px; flex: none; border-radius: 2px; background: var(--steel-lo) center 22% / 140% auto no-repeat; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.6); }
-.order-what { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
-.order-name { color: var(--text); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.order-count { color: var(--accent-2); font-variant-numeric: tabular-nums; }
-.order-text { color: var(--room-bone-dim); font-size: 12px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.order-foot { flex: none; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
-.order-foot .tt-btn { min-height: 32px; padding: 3px 12px; }
-.order-foot .tt-btn.brass { min-width: 96px; font-weight: 650; }
-.order-remember { margin-right: auto; display: inline-flex; align-items: center; gap: 6px; color: var(--text-dim); font-size: 12px; cursor: pointer; }
-.saved-orders { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
-.saved-order { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12.5px; color: var(--text-dim); }
-.saved-order .tt-btn, .saved-orders > .tt-btn { min-height: 24px; padding: 1px 8px; }
-.saved-orders > .tt-btn { align-self: flex-end; }
-.combat-row, .reconcile-q { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); }
-.combat-row > span:first-child, .reconcile-q > span:first-child { flex: 1 1 180px; }
-.combat-row .tt-btn, .reconcile-q .tt-btn { min-height: 26px; padding: 2px 10px; font-size: 12.5px; }
-.combat-row .combat-must { font-style: normal; font-size: 12px; color: var(--text-dim); } /* a requirement says it attacks (508.1d) */
-.combat-row .combat-count { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--text-dim); } /* how many of a token stack attack */
-.combat-row .combat-count input { width: 7ch; min-height: 26px; font-variant-numeric: tabular-nums; }
-.decision-combat > .tt-btn.brass, .decision-reconcile > .tt-btn.brass { align-self: flex-end; min-width: 120px; min-height: 32px; font-weight: 650; }
-
-/* Mana payment */
-.decision-panel.payment { width: min(460px, calc(100vw - 32px)); top: 14%; bottom: auto; max-height: 72vh; }
-.pay-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
-.pay-title { font-family: var(--font-display); font-size: 22px; letter-spacing: 0.02em; color: var(--text); }
-.pay-cost { font-size: 22px; }
-.pay-what { text-align: center; color: var(--text-dim); margin: 2px 0 12px; }
-.pay-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; min-height: 40px; }
-.pay-thumb { width: 54px; border-radius: 4px; transition: transform 0.12s; }
-.pay-thumb:hover { transform: translateY(-3px); }
-.pay-thumb.picked { box-shadow: 0 0 0 2px var(--select), 0 0 12px var(--select-glow); }
-.pay-row.alt .pay-thumb { opacity: 0.75; }
-.pay-pool { font-size: 12px; color: var(--text-dim); }
-.pay-check {
-  margin-left: auto; width: 30px; height: 30px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center;
-  background: var(--ok-grad); color: #fff; font-weight: 800; box-shadow: 0 0 10px rgba(100, 200, 120, 0.4);
-}
-.pay-always { font-size: 12.5px; color: var(--text-dim); margin-bottom: 12px; }
-.pay-actions { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
-.pay-actions .act-btn { min-width: 0; }
-.pay-actions + .decision-hint { margin-top: 10px; } /* -- auto pay (nov 18) -- why it can't, under the buttons */
-/* -- playtest (nov 17) -- backing out: plain blackened steel, quieter than the brass Pay (its cross and label say what it does) */
-.pay-actions .act-btn.cancel { color: var(--text-dim); font-weight: 500; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05); }
-.pay-actions .act-btn.cancel:hover:not(:disabled) { color: var(--text); border-color: var(--frame-hi); filter: none; }
-
-/* AUTOMATION ERROR */
-.auto-error {
-  position: fixed; z-index: 61; left: 50%; top: 64px; transform: translateX(-50%);
-  width: min(560px, calc(100vw - 32px)); padding: 12px 14px; color: var(--text);
-  background: rgba(38, 20, 18, 0.97); border: 1px solid #8a3b36; border-radius: 6px; box-shadow: var(--shadow);
-}
-.auto-error-title { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.01em; color: #ffb4ad; font-size: 12px; margin-bottom: 6px; }
-.auto-error .tt-btn { min-height: 26px; padding: 2px 10px; font-size: 12.5px; margin-right: 6px; }
-
-/* Legal-action highlights: restrained edges, never a glow on everything. */
-.rules-playable { outline: 1px solid var(--accent); outline-offset: 1px; box-shadow: 0 0 10px var(--accent-glow); }
-.rules-activatable { outline: 1px dashed var(--accent); outline-offset: 1px; }
-.rules-committed { outline: 2px dashed var(--select); outline-offset: 2px; box-shadow: 0 0 12px var(--select-glow); cursor: pointer; }
-.pay-paid { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 3px; font-size: 13px; }
 .pay-paid li { color: var(--text); }
 .pay-remaining { margin-left: auto; font-weight: 600; }
 .rules-mana-source { outline: 2px solid #5fbf7a; outline-offset: 2px; box-shadow: 0 0 14px rgba(95, 191, 122, 0.55); cursor: pointer; }
@@ -347,9 +148,8 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 /* short screens (laptops): a compact dial */
 @media (max-height: 820px) {
   .turn-dial { gap: 4px; padding: 9px 12px; }
-  .td-phase { font-size: 18px; }
+  .td-phase { font-size: 17px; }
   .td-pass { min-height: 36px; font-size: 14.5px; }
-  .td-group { font-size: 11px; letter-spacing: -0.01em; }
 }
 
 @media (max-width: 720px) {
@@ -359,8 +159,8 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 }
 
 /* an open zone browser stops short of the turn dial, so its close button (top right) is never under it */
-.game-screen:has(.turn-dial-wrap) main.table > .zone-browser { right: calc(16px + 316px + 12px); }
-.game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: calc(12px + 340px + 12px + 316px + 12px); }
+.game-screen:has(.turn-dial-wrap) main.table > .zone-browser { right: calc(16px + 248px + 12px); }
+.game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: calc(12px + 340px + 12px + 248px + 12px); }
 @media (max-width: 720px) {
   /* no room beside the full-width dial at the bottom: the browser opens at the top of the table instead, under the Stack pill
      (.stack-widget: fixed in that corner 8px below the bar, 27px tall, painted over the table and so over the browser's Close) */
