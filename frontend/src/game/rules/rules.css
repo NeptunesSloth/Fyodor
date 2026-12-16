@@ -138,6 +138,15 @@ details.auto-pill { height: auto; min-height: 30px; }
 .td-toggle.on { color: var(--text); }
 .td-toggle.on::before { content: "●"; }
 .td-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+/* -- your turn -- (game/TurnBanner.tsx) one line at the top of the table as my turn starts, in my seat colour; never takes a click; below where toasts open, under the top bar */
+.turn-banner {
+  position: fixed; z-index: 70; top: 116px; left: 50%; translate: -50% 0; margin: 0; padding: 9px 26px; border-radius: 5px; pointer-events: none;
+  font: 700 19px/1 var(--font-ui); white-space: nowrap; color: #14110b; background: var(--seat, var(--text)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduced-motion) .turn-banner { animation: turn-banner 900ms var(--ease-out) both; }
+}
+@keyframes turn-banner { 0% { opacity: 0; translate: -50% -8px; } 16%, 80% { opacity: 1; translate: -50% 0; } 100% { opacity: 0; translate: -50% 0; } }
 .pay-paid li { color: var(--text); }
 .pay-remaining { margin-left: auto; font-weight: 600; }
 .rules-mana-source { outline: 2px solid #5fbf7a; outline-offset: 2px; box-shadow: 0 0 14px rgba(95, 191, 122, 0.55); cursor: pointer; }

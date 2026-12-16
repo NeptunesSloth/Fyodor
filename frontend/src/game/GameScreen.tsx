@@ -42,6 +42,7 @@ import { RevealNotice } from "./RevealNotice";
 import { DrawNotice } from "./DrawNotice";
 import { TableImporter } from "./TableImporter";
 import { ExileCastables } from "./ExileCastablesRow";
+import { TurnBanner } from "./TurnBanner";
 import { useTurnAlert } from "./turnAlert";
 import { HotSeatCover } from "./HotSeatCover";
 import { nextHandSort, HAND_SORT_LABEL } from "./handSort";
@@ -118,6 +119,7 @@ export function GameScreen() {
       <TopBar />
       {/* the turn dial is fixed bottom-right, but early in the tab order: it is the game's main control */}
       <TurnDial />
+      <TurnBanner />
       <div className="game-body">
         <main className={`table ${three ? "is-3d" : ""}`}>
           {/* -- day and night -- first, so the 2D night tint lies over the felt and under every card */}
