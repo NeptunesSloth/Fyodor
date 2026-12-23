@@ -133,9 +133,19 @@ body.hud-minimal .seat-add { display: none; }
 }
 /* turn and priority are said in words, never by colour alone */
 .t3d-seat-flags { position: absolute; left: 50%; bottom: calc(100% - 2px); transform: translateX(-50%); display: flex; gap: 4px; white-space: nowrap; }
-/* the turn and priority tabs: the seat's own colour (colour means a player), the word says which */
-.t3d-flag { font: 700 10.5px/1 var(--font-ui); padding: 4px 9px 4px; border-radius: 3px 3px 0 0; color: #14110b; background: var(--player-color, var(--text)); }
+.t3d-flag {
+  font: 700 10.5px/1 var(--font-display); padding: 4px 9px 4px; border-radius: 3px 3px 0 0;
+  color: #2a1a08; background: linear-gradient(180deg, #f8e2a2, #d7ae63 55%, #a8803f);
+  box-shadow: inset 0 1px 0 rgba(255, 250, 230, 0.75), inset 0 -1px 0 rgba(60, 38, 12, 0.6), 0 -1px 3px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.45);
+}
 .seat-2d .t3d-flag { font-size: 11px; }
+/* priority: deep blue enamel set in a brass rim, the turn tab's family (blue still says "priority", as everywhere) */
+.t3d-flag.prio {
+  color: #eef6fb; background: linear-gradient(180deg, #3b7aa3, #23557a 55%, #173e5c);
+  box-shadow: inset 0 0 0 1px #d7ae63, inset 0 2px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(4, 18, 32, 0.6), 0 -1px 3px rgba(0, 0, 0, 0.45);
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.55);
+}
 /* the 3D table's plaques: every one the same size whatever the name (Table3D scales them all alike to the table, and
    --plate-k is that scale, so the smallest text stays readable on screen); the turn and priority tabs at the plaque's
    top right (a tab above it would lie over the mat's edge), the hand count and counters under them, the plaque as wide
