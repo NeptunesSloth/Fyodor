@@ -16,6 +16,7 @@ import { dropFromHand } from "./handDrop";
 import { legalClass } from "./rules/RulesHud";
 import { customOrder, moveInOrder, saveCustomOrder, sortHand, type HandFacts } from "./handSort";
 import { isOut } from "./outOfGame";
+import { poolSymbols } from "./manaPool";
 import type { CardData } from "../types/cards";
 import { useHoverCard } from "./hoverCard";
 import { handCardWidth, handLayout, handMargins, handRoom, stripRange } from "./handLayout";
@@ -154,7 +155,7 @@ export function Hand({ player, me, compact = false }: { player: string; me: stri
             onClick={() => toggleHandBrowser(me)}>
             Hand <b>{ids.length}</b>
           </button>
-          <ManaReady />
+          <ManaReady player={player} />
           {range && (
             <div className="hand-scroll" role="group" aria-label="Scroll your hand">
               <button type="button" className="hand-scroll-btn" aria-label="Scroll hand left" data-testid="hand-scroll-left"
@@ -171,17 +172,27 @@ export function Hand({ player, me, compact = false }: { player: string; me: stri
 }
 
 /** -- mana readout -- what my untapped sources make now (the server's count: Cabal Coffers its Swamps, mana creatures that can tap). */
-function ManaReady() {
+function ManaReady({ player }: { player: string }) {
   const r = useGame((s) => (s.view?.rules && !s.view.rules.paused ? s.view.rules.mana_ready : undefined));
-  if (!r?.count) return null;
-  const extra = r.count - r.symbols.length;
-  const words = r.symbols.map((m) => (m === "any" ? "any colour" : m)).join(" ");
+  // (a string: a fresh array from a selector would render forever)
+  const floating = useGame((s) => poolSymbols(s.view?.players.find((p) => p.id === player)).join(" "));
+  const pool = floating ? floating.split(" ") : [];
+  if (!r?.count && !pool.length) return null;
+  const symbols = r?.count ? r.symbols : [];
+  const extra = (r?.count ?? 0) - symbols.length;
+  const words = symbols.map((m) => (m === "any" ? "any colour" : m)).join(" ");
+  const label = [pool.length ? `${pool.length} mana in your pool: ${floating}` : "", r?.count ? `${r.count} mana available: ${words}${extra > 0 ? ` and ${extra} more` : ""}` : ""].filter(Boolean).join("; ");
   return (
-    <span className="mana-ready" data-testid="mana-ready" role="note" aria-label={`${r.count} mana available: ${words}${extra > 0 ? ` and ${extra} more` : ""}`}
-      title="What your untapped lands and mana sources can make now. Point at a card you can cast to see which ones it would tap.">
-      <b>{r.count}</b> available:
-      {r.symbols.map((m, i) => (m === "any" ? <span key={i} className="mr-any" aria-hidden title="Any colour">✦</span> : <ManaSymbol key={i} sym={m} />))}
-      {extra > 0 && <span aria-hidden>+{extra}</span>}
+    <span className="mana-ready" data-testid="mana-ready" role="note" aria-label={label}
+      title="In pool: mana you have made and not spent yet. Available: what your untapped lands and mana sources can make now. Point at a card you can cast to see which ones it would tap.">
+      {pool.length > 0 && <span className="mr-part" data-testid="mana-floating"><b>{pool.length}</b> in pool:{pool.map((m, i) => <ManaSymbol key={i} sym={m} />)}</span>}
+      {r?.count ? (
+        <span className="mr-part">
+          <b>{r.count}</b> available:
+          {symbols.map((m, i) => (m === "any" ? <span key={i} className="mr-any" aria-hidden title="Any colour">✦</span> : <ManaSymbol key={i} sym={m} />))}
+          {extra > 0 && <span aria-hidden>+{extra}</span>}
+        </span>
+      ) : null}
     </span>
   );
 }

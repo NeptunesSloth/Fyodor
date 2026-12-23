@@ -8,6 +8,8 @@ import { Icon } from "../components/Icon";
 import { LETHAL_COMMANDER } from "./commanderDamage";
 import { CommanderMatrixToggle } from "./CommanderDamageViews";
 import { PlayerInitial } from "./PlayerInitial";
+import { ManaSymbol } from "../cards/ManaText";
+import { MANA } from "./manaPool";
 
 const LIFE_STEPS = [-10, -5, -1, 1, 5, 10];
 /** Colorblind-safe seat markers: a distinct shape per seat alongside the color. */
@@ -233,7 +235,6 @@ export function playerMenu(p: PlayerView): MenuItem[] {
   return items;
 }
 
-const MANA = ["W", "U", "B", "R", "G", "C"] as const;
 
 /** Temporary mana pool: click +1, right-click −1, the × clears. Nothing is spent automatically. */
 function ManaPool({ player, mana, units }: { player: string; mana: Record<string, number>; units: ManaUnit[] }) {
@@ -248,13 +249,13 @@ function ManaPool({ player, mana, units }: { player: string; mana: Record<string
       {MANA.map((c) => (
         <button key={c} className={`mana-pip ${c.toLowerCase()} ${mana[c] ? "on" : ""}`} title={`${c}: click +1, right-click −1`}
           onClick={() => add(c, 1)} onContextMenu={(e) => { e.preventDefault(); if (mana[c]) add(c, -1); }}>
-          {c}<b>{mana[c] ?? 0}</b>
+          <ManaSymbol sym={c} /><b>{mana[c] ?? 0}</b>
         </button>
       ))}
       {units.map((u) => (
         <span key={u.id} className={`mana-unit ${u.sym.toLowerCase()}`} data-testid={`mana-unit-${player}`}
           title={[u.note || "Remembers where it came from", u.tags.length ? `Source: ${u.tags.join(" ")}` : ""].filter(Boolean).join(" — ")}>
-          {u.sym}
+          <ManaSymbol sym={u.sym} />
         </span>
       ))}
       <button className="mana-clear" title="Clear mana pool" onClick={() => { if (total) void send({ type: "clear_mana", player }); setOpen(false); }}>×</button>
