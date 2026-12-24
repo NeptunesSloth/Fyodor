@@ -35,6 +35,10 @@ def _just_passed(state: GameState) -> bool:
     return state.passed_at == state.seq
 
 
+def _same_request(asked: dict[str, Any], again: dict[str, Any]) -> bool:
+    return {k: v for k, v in asked.items() if k != "ts"} == {k: v for k, v in again.items() if k != "ts"}
+
+
 def wrap(state: GameState, a: Any) -> Any:
     """Turn a resolve / step / turn request into a response check when the helper is on."""
     if not isinstance(a, A.Phase | A.NextTurn | A.ResolveTop) or a.force or not enabled(state):
@@ -43,6 +47,9 @@ def wrap(state: GameState, a: Any) -> Any:
         return a
     if not _others(state, a.actor) or _just_passed(state):
         return a
+    w = state.response
+    if w is not None and w.opener == a.actor and w.intent is not None and _same_request(w.intent, a.model_dump(mode="json")):
+        return a  # asked twice: pressing the same button again goes ahead (a fresh wait each press had players stuck)
     kind: Literal["resolve", "phase", "turn"]
     if isinstance(a, A.ResolveTop):
         stack = state.zones.get(STACK, [])

@@ -48,7 +48,8 @@ export function ResponseBar() {
         </>
       )}
       {(mine || w.responder === me) && (
-        <button className="tt-btn ghost" data-testid="proceed" onClick={() => void send({ type: "response_close", apply_intent: w.has_intent })}>
+        <button className={`tt-btn ${mine && w.has_intent && !w.responder ? "" : "ghost"}`} data-testid="proceed"
+          title={mine && w.has_intent && !w.responder ? "Don't wait: do it now. Pressing the same button again does this too." : undefined} onClick={() => void send({ type: "response_close", apply_intent: w.has_intent })}>
           {w.has_intent && !w.responder ? "Go ahead anyway" : "Close"}
         </button>
       )}

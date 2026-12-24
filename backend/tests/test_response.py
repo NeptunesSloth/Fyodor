@@ -129,3 +129,20 @@ def test_each_request_asks_again_after_an_applied_one(s):
     act(s, "p3", type="response_pass")
     act(s, "p1", type="phase", to="next")
     assert s.state.response is not None and s.state.turn.phase == "upkeep"
+
+
+def test_asking_the_same_thing_twice_goes_ahead(s):
+    act(s, "p1", type="phase", to="next")
+    assert s.state.response is not None and s.state.turn.phase == "untap"
+    act(s, "p1", type="phase", to="next")  # pressed again while Bob and Cara haven't answered
+    assert s.state.response is None and s.state.turn.phase == "upkeep"
+    # a different request, or someone else's, still asks
+    act(s, "p1", type="phase", to="next")
+    act(s, "p1", type="next_turn")
+    assert s.state.response.kind == "turn" and s.state.turn.phase == "upkeep"
+    act(s, "p2", type="next_turn")
+    assert s.state.response.opener == "p2" and s.state.turn.active_player == "p1"
+    # after a response the request is on hold: pressing again asks afresh
+    act(s, "p3", type="response_respond")
+    act(s, "p2", type="next_turn")
+    assert s.state.response.intent is not None and s.state.turn.active_player == "p1"
