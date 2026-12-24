@@ -98,3 +98,19 @@ export function slide(cards: SlideCard[], halfW: number, halfD: number, maxSecon
   }
   return { tracks, frames, rest };
 }
+
+/** A thrown card's time in the air, as a share of its whole slide: it lands, then slides the rest on the felt. */
+const AIR = 0.55;
+
+/**
+ * How a flicked card is drawn while it travels, at `frame` of `frames`: off the felt in an arc, nose up, and a hard
+ * throw turns once flat before it lands. Drawing only: where it goes and stops is the slide above. `speed` is the
+ * release speed (world units a second); `from` the slowest speed that counts as a flick.
+ */
+export function tossPose(speed: number, from: number, frame: number, frames: number): { lift: number; tilt: number; spin: number } {
+  const air = frames > 0 ? Math.min(1, frame / (frames * AIR)) : 1;
+  if (air >= 1) return { lift: 0, tilt: 0, spin: 0 };
+  const power = Math.min(1, Math.max(0, (speed - from) / 12));
+  const arc = Math.sin(Math.PI * air);
+  return { lift: (0.25 + 1.1 * power) * arc, tilt: -(0.15 + 0.45 * power) * arc, spin: power > 0.6 ? 2 * Math.PI * air : 0 };
+}

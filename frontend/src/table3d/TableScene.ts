@@ -50,7 +50,7 @@ import { DiceTray, prewarmDice } from "./dice";
 import { DiceHud } from "./diceHud";
 import { CannonRig, fireCannon } from "./cannon3d";
 import { rollerEnv } from "./diceEnv";
-import { slide, SLIDE_FPS, type SlideCard } from "./cardPhysics";
+import { slide, SLIDE_FPS, tossPose, type SlideCard } from "./cardPhysics";
 import { SeatProps } from "./seatProps";
 import { CARD_BACK_URL, checkCardBack, onCardBack } from "../cards/cardBack";
 import { TableMotion } from "./motion3d";
@@ -365,7 +365,11 @@ export class TableScene {
   private goalCam = new THREE.PerspectiveCamera();
   private drag: { ids: string[]; anchor: string; start: [number, number]; grab: THREE.Vector3; offsets: Map<string, THREE.Vector3>; active: boolean; trail: { t: number; x: number; z: number }[] } | null = null;
   /** A flicked card sliding across its mat (and anything it knocked), played back from table3d/cardPhysics.ts. */
-  private sliding: { seat: Seat; start: number; frames: number; tracks: Map<string, Float32Array>; done?: () => void } | null = null;
+  private sliding: {
+    seat: Seat; start: number; frames: number; tracks: Map<string, Float32Array>; done?: () => void;
+    /** The cards thrown (not the ones they knock) and how fast: drawn in the air first (cardPhysics.ts tossPose). */
+    toss?: { ids: string[]; speed: number; rest?: Map<string, { y: number; rot: number }> };
+  } | null = null;
   /** -- camera -- a right press (an orbit once it moves; a menu if it never does) and a middle-drag pan. */
   private rightPress: { id: number; x: number; y: number; adj: CamAdjust; moved: boolean } | null = null;
   private lastRightUp = 0;
@@ -2845,7 +2849,7 @@ export class TableScene {
     if (!moves.length) return false;
     useGame.getState().setPending(final);
     void send({ type: "set_position", moves });
-    this.sliding = { seat, start: now, frames: result.frames, tracks: result.tracks };
+    this.sliding = { seat, start: now, frames: result.frames, tracks: result.tracks, toss: { ids, speed: Math.hypot(lv[0]!, lv[1]!) } };
     this.syncCards();
     return true;
   }
@@ -2923,7 +2927,7 @@ export class TableScene {
     });
     const gameId = view.game.id;
     this.sliding = {
-      seat: mat.frame, start: performance.now(), frames: result.frames, tracks,
+      seat: mat.frame, start: performance.now(), frames: result.frames, tracks, toss: { ids, speed: Math.hypot(ux - ox, uz - oz) },
       done: () => {
         saveBoardOrder(gameId, zone, order);
         useBoardOrderTick.getState().bump();
@@ -3084,6 +3088,18 @@ export class TableScene {
         const [wx, wz] = toWorld(sl.seat, track[i]!, track[i + 1]!);
         c.target.x = wx;
         c.target.z = wz;
+      }
+      if (sl.toss) {
+        // (a move landing mid-flight puts them back on the felt: every frame lifts them again from where they rest)
+        const rest = sl.toss.rest ??= new Map(sl.toss.ids.flatMap((id) => { const c = this.cards.get(id); return c ? [[id, { y: c.target.y, rot: c.rot }]] : []; }));
+        const pose = tossPose(sl.toss.speed, FLICK_SPEED, Math.min(f, sl.frames), sl.frames);
+        for (const [id, at] of rest) {
+          const c = this.cards.get(id);
+          if (!c) continue;
+          c.target.y = at.y + pose.lift;
+          c.tilt = pose.tilt;
+          c.rot = at.rot + pose.spin;
+        }
       }
       if (f >= sl.frames) {
         this.sliding = null;

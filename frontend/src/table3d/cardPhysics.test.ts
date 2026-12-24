@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { slide, type SlideCard } from "./cardPhysics";
+import { slide, type SlideCard, tossPose } from "./cardPhysics";
 
 const card = (id: string, x: number, z: number, extra: Partial<SlideCard> = {}): SlideCard => ({ id, x, z, w: 0.84, d: 1.17, ...extra });
 const HW = 5.7;
@@ -30,5 +30,21 @@ describe("card physics (cannon-es flicks)", () => {
   it("stops at the edge of the mat", () => {
     const { rest } = slide([card("a", 3, 0, { vx: 40 })], HW, HD);
     expect(rest.get("a")![0]).toBeLessThanOrEqual(HW - 0.42 + 1e-3);
+  });
+});
+
+describe("a thrown card in the air (drawing only)", () => {
+  it("leaves the felt in an arc and is flat on it again well before the slide ends", () => {
+    expect(tossPose(10, 4.5, 0, 200)).toEqual({ lift: 0, tilt: -0, spin: 0 });
+    const mid = tossPose(10, 4.5, 55, 200);
+    expect(mid.lift).toBeGreaterThan(0.5);
+    expect(mid.tilt).toBeLessThan(0);
+    expect(tossPose(10, 4.5, 120, 200)).toEqual({ lift: 0, tilt: 0, spin: 0 });
+    expect(tossPose(10, 4.5, 200, 200)).toEqual({ lift: 0, tilt: 0, spin: 0 }); // (reduced motion plays the last frame)
+  });
+  it("a harder throw goes higher, and only a hard one turns over flat", () => {
+    expect(tossPose(16, 4.5, 55, 200).lift).toBeGreaterThan(tossPose(6, 4.5, 55, 200).lift);
+    expect(tossPose(6, 4.5, 55, 200).spin).toBe(0);
+    expect(tossPose(16, 4.5, 55, 200).spin).toBeCloseTo(Math.PI);
   });
 });
