@@ -18,7 +18,7 @@ import { useGame } from "../state/gameStore";
 import { usePrefs } from "../state/prefs";
 import { isVisible, type CardStats, type GameCard, type GameView, type LibraryView, type ZoneName } from "../types/game";
 import { counterShort, isKeyword } from "../game/counters";
-import { changeLife, draw, send, tapCards, targetsFor } from "../game/actions";
+import { changeLife, draw, moveCards, send, tapCards, targetsFor } from "../game/actions";
 import { Batcher, runSeatAction, TypedCount, type SeatActionId } from "../game/seatActions";
 import { isOut } from "../game/outOfGame";
 import { cardMenu } from "../game/cardMenu";
@@ -50,7 +50,7 @@ import { DiceTray, prewarmDice } from "./dice";
 import { DiceHud } from "./diceHud";
 import { CannonRig, fireCannon } from "./cannon3d";
 import { rollerEnv } from "./diceEnv";
-import { slide, SLIDE_FPS, tossPose, type SlideCard } from "./cardPhysics";
+import { slide, SLIDE_FPS, throwLanding, tossPose, type SlideCard } from "./cardPhysics";
 import { SeatProps } from "./seatProps";
 import { CARD_BACK_URL, checkCardBack, onCardBack } from "../cards/cardBack";
 import { TableMotion } from "./motion3d";
@@ -2812,6 +2812,7 @@ export class TableScene {
     const seat = this.seatList.find((s) => s.player === this.me);
     if (!view || !seat || !ids.length) return false;
     if (ids.some((id) => guests(view).has(id))) return false; // -- attached elsewhere -- it lies on another mat: an exact drop (game/drop.ts)
+    if (ids.length === 1 && this.throwAcross(ids[0]!, vx, vz)) return true;
     if (this.arranged) return this.flickArranged(ids, vx, vz);
     const now = performance.now();
     const d = { ids };
@@ -2850,6 +2851,37 @@ export class TableScene {
     useGame.getState().setPending(final);
     void send({ type: "set_position", moves });
     this.sliding = { seat, start: now, frames: result.frames, tracks: result.tracks, toss: { ids, speed: Math.hypot(lv[0]!, lv[1]!) } };
+    this.syncCards();
+    return true;
+  }
+
+  /**
+   * One card of mine thrown hard at another player's mat lands there: the same move as dropping it on their
+   * battlefield by hand (it becomes theirs; Undo takes it back), flown there instead of placed. A dragged group, an
+   * attachment and a slower flick stay on my mat (table3d/cardPhysics.ts throwLanding).
+   */
+  private throwAcross(id: string, vx: number, vz: number): boolean {
+    const view = this.view;
+    const c = this.cards.get(id);
+    const card = view?.cards[id];
+    const mine = this.seatList.find((s) => s.player === this.me);
+    if (!view || !c || !card || !mine || card.zone !== `${this.me}:battlefield` || ("attached_to" in card && card.attached_to)) return false;
+    const land = throwLanding([c.target.x, c.target.z], [vx, vz], this.seatList.filter((s) => s.player !== this.me));
+    if (!land) return false;
+    const [fx, fz] = toLocal(mine, c.target.x, c.target.z);
+    const [tx, tz] = toLocal(mine, ...toWorld(land.seat, land.at[0], land.at[1]));
+    const frames = Math.round(0.9 * SLIDE_FPS);
+    const track = new Float32Array((frames + 1) * 2);
+    for (let i = 0; i <= frames; i++) {
+      const k = 1 - (1 - i / frames) ** 2; // fast off the hand, slowing as it comes down
+      track[i * 2] = fx + (tx - fx) * k;
+      track[i * 2 + 1] = fz + (tz - fz) * k;
+    }
+    const [x, y] = localToVirtual(land.at[0], land.at[1]);
+    void moveCards([id], "battlefield", { player: land.seat.player, x: Math.round(x), y: Math.round(y) });
+    const to = view.players.find((p) => p.id === land.seat.player)?.name ?? "another player";
+    toast(`${isVisible(card) ? card.name : "Card"} thrown to ${to}'s battlefield (Undo takes it back)`, "info");
+    this.sliding = { seat: mine, start: performance.now(), frames, tracks: new Map([[id, track]]), toss: { ids: [id], speed: Math.hypot(vx, vz) } };
     this.syncCards();
     return true;
   }
@@ -3104,6 +3136,7 @@ export class TableScene {
       if (f >= sl.frames) {
         this.sliding = null;
         sl.done?.();
+        if (sl.toss) this.syncCards(); // back to where (and how) the table has them: a card thrown to another mat faces its new owner
       }
     }
     let n = 0;

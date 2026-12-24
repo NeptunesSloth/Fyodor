@@ -8,6 +8,7 @@
  * Coordinates are the mat's own (world units, x to the owner's right, z toward the owner): table3d/layout.ts.
  */
 import * as CANNON from "cannon-es";
+import { CARD_H, CARD_W, MAT_D, MAT_W, toLocal, type Seat } from "./layout";
 
 export interface SlideCard {
   id: string;
@@ -113,4 +114,31 @@ export function tossPose(speed: number, from: number, frame: number, frames: num
   const power = Math.min(1, Math.max(0, (speed - from) / 12));
   const arc = Math.sin(Math.PI * air);
   return { lift: (0.25 + 1.1 * power) * arc, tilt: -(0.15 + 0.45 * power) * arc, spin: power > 0.6 ? 2 * Math.PI * air : 0 };
+}
+
+/** The slowest release that can leave your own mat (world units a second): well above an ordinary flick. */
+export const THROW_SPEED = 12;
+
+/**
+ * A hard throw aimed at another player's mat: whose, and where on it the card comes down (that mat's own
+ * coordinates). Null: it stays on the mat it was thrown from (too slow, or nothing that way within reach).
+ * `from` and `v` are in world units; `mats` are the other players' mats.
+ */
+export function throwLanding(from: [number, number], v: [number, number], mats: Seat[]): { seat: Seat; at: [number, number] } | null {
+  const speed = Math.hypot(v[0], v[1]);
+  if (speed < THROW_SPEED) return null;
+  const reach = speed * 1.2;
+  const ux = v[0] / speed, uz = v[1] / speed;
+  const clamp = (n: number, half: number) => Math.max(-half, Math.min(half, n));
+  for (let d = 0.5; d <= reach; d += 0.5) {
+    for (const seat of mats) {
+      const [lx, lz] = toLocal(seat, from[0] + ux * d, from[1] + uz * d);
+      if (Math.abs(lx) > MAT_W / 2 || Math.abs(lz) > MAT_D / 2) continue;
+      // a little further in than the edge it crossed, if the throw has that in it, and never past the far edge
+      const e = Math.min(reach, d + 2.5);
+      const [ex, ez] = toLocal(seat, from[0] + ux * e, from[1] + uz * e);
+      return { seat, at: [clamp(ex, MAT_W / 2 - CARD_W / 2), clamp(ez, MAT_D / 2 - CARD_H / 2)] };
+    }
+  }
+  return null;
 }

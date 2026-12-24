@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { slide, type SlideCard, tossPose } from "./cardPhysics";
+import { slide, type SlideCard, throwLanding, tossPose, THROW_SPEED } from "./cardPhysics";
+import { MAT_D, MAT_W, seats, toWorld } from "./layout";
 
 const card = (id: string, x: number, z: number, extra: Partial<SlideCard> = {}): SlideCard => ({ id, x, z, w: 0.84, d: 1.17, ...extra });
 const HW = 5.7;
@@ -46,5 +47,31 @@ describe("a thrown card in the air (drawing only)", () => {
     expect(tossPose(16, 4.5, 55, 200).lift).toBeGreaterThan(tossPose(6, 4.5, 55, 200).lift);
     expect(tossPose(6, 4.5, 55, 200).spin).toBe(0);
     expect(tossPose(16, 4.5, 55, 200).spin).toBeCloseTo(Math.PI);
+  });
+});
+
+describe("a hard throw at another mat", () => {
+  const table = seats(["p1", "p2", "p3", "p4"], "p1");
+  const mine = table.find((s) => s.player === "p1")!;
+  const others = table.filter((s) => s !== mine);
+  const from = toWorld(mine, 0, 0);
+  const toward = (seat: (typeof table)[number], speed: number): [number, number] => {
+    const d = Math.hypot(seat.x - from[0], seat.z - from[1]);
+    return [((seat.x - from[0]) / d) * speed, ((seat.z - from[1]) / d) * speed];
+  };
+  it("lands on the mat it was aimed at, inside its edges", () => {
+    for (const seat of others) {
+      const land = throwLanding(from, toward(seat, 40), others);
+      expect(land?.seat.player).toBe(seat.player);
+      expect(Math.abs(land!.at[0])).toBeLessThanOrEqual(MAT_W / 2);
+      expect(Math.abs(land!.at[1])).toBeLessThanOrEqual(MAT_D / 2);
+    }
+  });
+  it("an ordinary flick, a throw too weak to get there, and one aimed at no mat all stay home", () => {
+    const seat = others[0]!;
+    expect(throwLanding(from, toward(seat, THROW_SPEED - 1), others)).toBeNull();
+    expect(throwLanding(from, toward(seat, THROW_SPEED), [{ ...seat, x: seat.x * 50 + 500, z: seat.z * 50 + 500 }])).toBeNull();
+    const [bx, bz] = toWorld(mine, 0, 1); // straight back toward my own seat: off the table
+    expect(throwLanding(from, [(bx - from[0]) * 40, (bz - from[1]) * 40], others)).toBeNull();
   });
 });
