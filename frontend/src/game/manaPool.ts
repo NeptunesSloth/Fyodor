@@ -7,3 +7,10 @@ export function poolSymbols(p: Pick<PlayerView, "mana" | "mana_units"> | undefin
   if (!p) return [];
   return [...MANA.flatMap((c) => Array<string>(Math.max(0, p.mana?.[c] ?? 0)).fill(c)), ...(p.mana_units ?? []).map((u) => u.sym)];
 }
+
+/** Symbols as counts, in the order each first appears: R R G R -> [R, 3], [G, 1]. */
+export function grouped(symbols: readonly string[]): [string, number][] {
+  const n = new Map<string, number>();
+  for (const s of symbols) n.set(s, (n.get(s) ?? 0) + 1);
+  return [...n];
+}

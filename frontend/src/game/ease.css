@@ -26,6 +26,7 @@
   color: var(--text); background: var(--hud-surface, rgba(16, 14, 12, 0.92)); border: 1px solid var(--frame, #6b5a3a); max-width: 260px; flex-wrap: wrap; }
 .mana-ready .mr-part { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .mana-ready .mr-part + .mr-part { flex-basis: 100%; } /* pool and sources: a line each */
+.mana-ready .mr-count { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
 .mana-ready b { font: 700 14px var(--font-display, inherit); color: var(--accent-2, #e0b860); }
 .mana-ready .mana { width: 15px; height: 15px; font-size: 10px; }
 .mana-ready .mr-any { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; font-size: 9px;
