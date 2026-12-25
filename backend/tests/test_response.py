@@ -131,18 +131,41 @@ def test_each_request_asks_again_after_an_applied_one(s):
     assert s.state.response is not None and s.state.turn.phase == "upkeep"
 
 
+def later(s, seconds=2.0):
+    """The check has been open a while (the opener's repeat is a second decision, not a held key)."""
+    s.state.response.opened -= seconds
+
+
 def test_asking_the_same_thing_twice_goes_ahead(s):
     act(s, "p1", type="phase", to="next")
     assert s.state.response is not None and s.state.turn.phase == "untap"
+    later(s)
     act(s, "p1", type="phase", to="next")  # pressed again while Bob and Cara haven't answered
     assert s.state.response is None and s.state.turn.phase == "upkeep"
     # a different request, or someone else's, still asks
     act(s, "p1", type="phase", to="next")
+    later(s)
     act(s, "p1", type="next_turn")
     assert s.state.response.kind == "turn" and s.state.turn.phase == "upkeep"
+    later(s)
     act(s, "p2", type="next_turn")
     assert s.state.response.opener == "p2" and s.state.turn.active_player == "p1"
     # after a response the request is on hold: pressing again asks afresh
     act(s, "p3", type="response_respond")
+    later(s)
     act(s, "p2", type="next_turn")
     assert s.state.response.intent is not None and s.state.turn.active_player == "p1"
+
+
+def test_a_held_key_or_double_click_never_goes_ahead(s):
+    for _ in range(6):  # the same request over and over within the second
+        act(s, "p1", type="phase", to="next")
+    w = s.state.response
+    assert s.state.turn.phase == "untap" and w.waiting == ["p2", "p3"]
+    first = w.opened
+    act(s, "p2", type="response_pass")
+    act(s, "p1", type="phase", to="next")
+    assert s.state.response.opened == first  # repeats don't push the wait back either
+    later(s)
+    act(s, "p1", type="phase", to="next")
+    assert s.state.response is None and s.state.turn.phase == "upkeep"

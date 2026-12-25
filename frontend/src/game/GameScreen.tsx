@@ -236,10 +236,10 @@ function useShortcuts() {
           void draw(me, 1);
           break;
         case "next_step":
-          if (!dialState(view, me).watching) void send({ type: "phase", to: "next" }); // out of the game: no step controls
+          if (!e.repeat && !dialState(view, me).watching) void send({ type: "phase", to: "next" }); // out of the game: no step controls; a held key is one press
           break;
         case "next_turn":
-          if (!dialState(view, me).watching) void send({ type: "next_turn" });
+          if (!e.repeat && !dialState(view, me).watching) void send({ type: "next_turn" });
           break;
         case "untap_all":
           void send({ type: "untap_all", player: me });

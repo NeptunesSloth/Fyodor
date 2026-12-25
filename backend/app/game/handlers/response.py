@@ -39,6 +39,16 @@ def _same_request(asked: dict[str, Any], again: dict[str, Any]) -> bool:
     return {k: v for k, v in asked.items() if k != "ts"} == {k: v for k, v in again.items() if k != "ts"}
 
 
+# A repeat sooner than this is a held key or a double-click, not a second decision: it asks again, it never goes ahead.
+REPEAT_AFTER = 1.0
+
+
+def _asked_already(state: GameState, a: Any) -> bool:
+    """Is this the opener's own pending request, sent again?"""
+    w = state.response
+    return w is not None and w.opener == a.actor and w.intent is not None and _same_request(w.intent, a.model_dump(mode="json"))
+
+
 def wrap(state: GameState, a: Any) -> Any:
     """Turn a resolve / step / turn request into a response check when the helper is on."""
     if not isinstance(a, A.Phase | A.NextTurn | A.ResolveTop) or a.force or not enabled(state):
@@ -47,8 +57,7 @@ def wrap(state: GameState, a: Any) -> Any:
         return a
     if not _others(state, a.actor) or _just_passed(state):
         return a
-    w = state.response
-    if w is not None and w.opener == a.actor and w.intent is not None and _same_request(w.intent, a.model_dump(mode="json")):
+    if _asked_already(state, a) and a.ts - state.response.opened >= REPEAT_AFTER:  # type: ignore[union-attr]
         return a  # asked twice: pressing the same button again goes ahead (a fresh wait each press had players stuck)
     kind: Literal["resolve", "phase", "turn"]
     if isinstance(a, A.ResolveTop):
@@ -68,14 +77,16 @@ def wrap(state: GameState, a: Any) -> Any:
     return A.ResponseOpen(actor=a.actor, ts=a.ts, kind=kind, text=what, intent=a.model_dump(mode="json"))
 
 
-def _open(state: GameState, actor: str, kind: str, what: str, intent: dict[str, Any] | None) -> None:
+def _open(state: GameState, actor: str, kind: str, what: str, intent: dict[str, Any] | None, opened: float = 0.0) -> None:
     waiting = _others(state, actor)
     state.response = ResponseWindow(id=f"r{state.seq}", kind=kind, opener=actor, text=what,  # type: ignore[arg-type]
-                                    waiting=waiting, intent=intent)
+                                    waiting=waiting, intent=intent, opened=opened)
 
 
 def open_window(state: GameState, a: A.ResponseOpen) -> None:
-    _open(state, a.actor, a.kind, a.text, a.intent)
+    w = state.response
+    again = w is not None and w.opener == a.actor and w.intent is not None and a.intent is not None and _same_request(w.intent, a.intent)
+    _open(state, a.actor, a.kind, a.text, a.intent, w.opened if again and w is not None else a.ts)
     log(state, a.actor, a.ts, [pname(state, a.actor), text(f" wants to {a.text} — any responses?")], kind="minor")
     if not state.response or not state.response.waiting:
         _complete(state, a.actor, a.ts)

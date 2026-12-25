@@ -437,6 +437,7 @@ class ResponseWindow(BaseModel):
     waiting: list[str] = Field(default_factory=list)  # players who haven't passed yet
     passed: list[str] = Field(default_factory=list)
     responder: str | None = None  # someone pressed RESPOND and is about to act
+    opened: float = 0.0  # when it was first asked (a repeat of the same request keeps it): the opener's own repeat goes ahead only after a pause
     intent: dict[str, Any] | None = None  # resolved action applied when everyone has passed
 
 

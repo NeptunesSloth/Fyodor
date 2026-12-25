@@ -2866,7 +2866,7 @@ export class TableScene {
     const card = view?.cards[id];
     const mine = this.seatList.find((s) => s.player === this.me);
     if (!view || !c || !card || !mine || card.zone !== `${this.me}:battlefield` || ("attached_to" in card && card.attached_to)) return false;
-    const land = throwLanding([c.target.x, c.target.z], [vx, vz], this.seatList.filter((s) => s.player !== this.me));
+    const land = throwLanding([c.target.x, c.target.z], [vx, vz], mine, this.seatList.filter((s) => s.player !== this.me));
     if (!land) return false;
     const [fx, fz] = toLocal(mine, c.target.x, c.target.z);
     const [tx, tz] = toLocal(mine, ...toWorld(land.seat, land.at[0], land.at[1]));
