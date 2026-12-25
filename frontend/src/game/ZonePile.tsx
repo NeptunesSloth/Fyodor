@@ -17,6 +17,14 @@ import { commanderDealt, dealtText } from "./commanderDamage";
 import { isOut } from "./outOfGame";
 import { taxMedallionUrl, taxSentence, whenIconFontReady } from "./seatIcons";
 import { useHoverCard } from "./hoverCard";
+import { ZONE_GLYPH_PATHS, type ZoneGlyphId } from "./zoneGlyphs";
+
+/** An empty pile: its zone's glyph tooled faintly into the well (as on the 3D table), so three empty boxes can be told apart. */
+function EmptyPile({ zone }: { zone: string }) {
+  const glyph = ZONE_GLYPH_PATHS[zone as ZoneGlyphId];
+  return <div className="pile-empty">{glyph && <svg viewBox="0 0 512 512" aria-hidden><path d={glyph.d} /></svg>}</div>;
+}
+
 
 const LABEL: Partial<Record<ZoneName, string>> = {
   library: "Library",
@@ -199,7 +207,7 @@ export function LibraryPile({ player, me, name }: { player: string; me: string; 
         openMenu(e, libraryMenu(player, me, name), `${player === me ? "Your" : `${name}'s`} library (${count})`);
       }}
     >
-      <div className="pile-card">{top && !top.hidden ? <GameCardFace card={top} /> : count ? <div className={`card-face card-back ${sleeve ? "sleeved" : ""}`} style={sleeveStyle(sleeve)} /> : <div className="pile-empty" />}</div>
+      <div className="pile-card">{top && !top.hidden ? <GameCardFace card={top} /> : count ? <div className={`card-face card-back ${sleeve ? "sleeved" : ""}`} style={sleeveStyle(sleeve)} /> : <EmptyPile zone="library" />}</div>
       {top && !top.hidden && (
         <span className={`pile-known ${top.revealed ? "revealed" : ""}`} title={top.revealed ? "Revealed to everyone" : "Only known to you (you looked at it)"}>
           {top.revealed ? "revealed" : "👁 only you"}
@@ -275,7 +283,7 @@ export function Pile({ player, zone }: { player: string; zone: ZoneName }) {
       }}
       {...(topId ? hover(topId) : {})}
     >
-      <div className="pile-card">{top ? <GameCardFace card={top} /> : <div className="pile-empty" />}</div>
+      <div className="pile-card">{top ? <GameCardFace card={top} /> : <EmptyPile zone={zone} />}</div>
       <span className="pile-count">{ids.length}</span>
       <PileLabel rail={zone === "graveyard" ? "Grave" : label} strip={zone === "graveyard" ? "Grave" : label} />
       {castable > 0 && <span className="pile-castable" data-testid="pile-castable" title="Cards here you may cast or play now">{castable} castable</span>}

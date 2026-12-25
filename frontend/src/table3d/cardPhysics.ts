@@ -116,17 +116,24 @@ export function tossPose(speed: number, from: number, frame: number, frames: num
   return { lift: (0.25 + 1.1 * power) * arc, tilt: -(0.15 + 0.45 * power) * arc, spin: power > 0.6 ? 2 * Math.PI * air : 0 };
 }
 
-/** The slowest release that can leave your own mat (world units a second): well above an ordinary flick. */
-export const THROW_SPEED = 12;
+/**
+ * The slowest release that can leave your own mat (world units a second). A brisk drag is 10 to 20 and reordering a
+ * row by a flick is in that range: a throw is a deliberate, much faster fling.
+ */
+export const THROW_SPEED = 40;
 
 /**
  * A hard throw aimed at another player's mat: whose, and where on it the card comes down (that mat's own
  * coordinates). Null: it stays on the mat it was thrown from (too slow, or nothing that way within reach).
- * `from` and `v` are in world units; `mats` are the other players' mats.
+ * `from` and `v` are in world units; `home` is the thrower's own mat, `mats` the other players'. A throw goes away
+ * from the thrower, across the table: along their own row is how a row is reordered, never a throw (so the player
+ * beside them is out of reach).
  */
-export function throwLanding(from: [number, number], v: [number, number], mats: Seat[]): { seat: Seat; at: [number, number] } | null {
+export function throwLanding(from: [number, number], v: [number, number], home: Seat, mats: Seat[]): { seat: Seat; at: [number, number] } | null {
   const speed = Math.hypot(v[0], v[1]);
   if (speed < THROW_SPEED) return null;
+  const away = toLocal(home, home.x, home.z)[1] - toLocal(home, home.x + v[0], home.z + v[1])[1]; // (local z points at the owner)
+  if (away < speed / 2) return null; // more than 60° off straight away
   const reach = speed * 1.2;
   const ux = v[0] / speed, uz = v[1] / speed;
   const clamp = (n: number, half: number) => Math.max(-half, Math.min(half, n));

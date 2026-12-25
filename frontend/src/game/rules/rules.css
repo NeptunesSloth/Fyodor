@@ -85,7 +85,7 @@ details.auto-pill { height: auto; min-height: 30px; }
 .phase-dial .pd-pip.done { fill: #b88a42; }
 .phase-dial .pd-pip.on { fill: #ffe7b0; stroke: #7a4a12; stroke-width: 1; }
 .phase-dial .pd-glow { mix-blend-mode: screen; opacity: 0.9; }
-.phase-dial .pd-label { font: 700 10px/1 var(--font-display); letter-spacing: 0.06em; fill: #b39466; }
+.phase-dial .pd-label { font: 700 12px/1 var(--font-display); letter-spacing: 0.04em; fill: #b39466; } /* (viewBox units: about 9px on the 104px dial) */
 .phase-dial .pd-label.here { fill: #fbe6b4; }
 .phase-dial .pd-turn { font-family: var(--font-display); font-weight: 700; fill: #e8cf98; letter-spacing: 0.04em; }
 .phase-dial .pd-needle { transform-origin: 70px 70px; transition: transform 420ms cubic-bezier(0.34, 1.4, 0.5, 1); }

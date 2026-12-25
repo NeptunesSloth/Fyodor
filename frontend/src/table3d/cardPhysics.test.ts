@@ -54,24 +54,39 @@ describe("a hard throw at another mat", () => {
   const table = seats(["p1", "p2", "p3", "p4"], "p1");
   const mine = table.find((s) => s.player === "p1")!;
   const others = table.filter((s) => s !== mine);
+  const across = others.filter((s) => s.rot !== mine.rot);
+  const beside = others.filter((s) => s.rot === mine.rot);
   const from = toWorld(mine, 0, 0);
   const toward = (seat: (typeof table)[number], speed: number): [number, number] => {
     const d = Math.hypot(seat.x - from[0], seat.z - from[1]);
     return [((seat.x - from[0]) / d) * speed, ((seat.z - from[1]) / d) * speed];
   };
-  it("lands on the mat it was aimed at, inside its edges", () => {
-    for (const seat of others) {
-      const land = throwLanding(from, toward(seat, 40), others);
+  it("lands on the mat across the table it was aimed at, inside its edges", () => {
+    expect(across.length).toBe(2);
+    for (const seat of across) {
+      const land = throwLanding(from, toward(seat, THROW_SPEED + 10), mine, others);
       expect(land?.seat.player).toBe(seat.player);
       expect(Math.abs(land!.at[0])).toBeLessThanOrEqual(MAT_W / 2);
       expect(Math.abs(land!.at[1])).toBeLessThanOrEqual(MAT_D / 2);
     }
   });
-  it("an ordinary flick, a throw too weak to get there, and one aimed at no mat all stay home", () => {
-    const seat = others[0]!;
-    expect(throwLanding(from, toward(seat, THROW_SPEED - 1), others)).toBeNull();
-    expect(throwLanding(from, toward(seat, THROW_SPEED), [{ ...seat, x: seat.x * 50 + 500, z: seat.z * 50 + 500 }])).toBeNull();
+  it("a brisk drag, a throw aimed at no mat and one back at my own seat all stay home", () => {
+    const seat = across[0]!;
+    expect(throwLanding(from, toward(seat, 20), mine, others)).toBeNull();
+    expect(throwLanding(from, toward(seat, THROW_SPEED + 10), mine, [{ ...seat, x: seat.x * 50 + 500, z: seat.z * 50 + 500 }])).toBeNull();
     const [bx, bz] = toWorld(mine, 0, 1); // straight back toward my own seat: off the table
-    expect(throwLanding(from, [(bx - from[0]) * 40, (bz - from[1]) * 40], others)).toBeNull();
+    expect(throwLanding(from, [(bx - from[0]) * 80, (bz - from[1]) * 80], mine, others)).toBeNull();
+  });
+  it("along my own row is a reorder, never a throw: however hard, from anywhere in the row", () => {
+    expect(beside.length).toBe(1);
+    for (const lx of [-MAT_W / 2 + 1, 0, MAT_W / 2 - 1]) {
+      for (const dir of [-1, 1]) {
+        for (const speed of [12, THROW_SPEED, 200]) {
+          const at = toWorld(mine, lx, 0);
+          const [ax, az] = toWorld(mine, lx + dir, 0);
+          expect(throwLanding(at, [(ax - at[0]) * speed, (az - at[1]) * speed], mine, others)).toBeNull();
+        }
+      }
+    }
   });
 });

@@ -2866,7 +2866,7 @@ export class TableScene {
     const card = view?.cards[id];
     const mine = this.seatList.find((s) => s.player === this.me);
     if (!view || !c || !card || !mine || card.zone !== `${this.me}:battlefield` || ("attached_to" in card && card.attached_to)) return false;
-    const land = throwLanding([c.target.x, c.target.z], [vx, vz], this.seatList.filter((s) => s.player !== this.me));
+    const land = throwLanding([c.target.x, c.target.z], [vx, vz], mine, this.seatList.filter((s) => s.player !== this.me));
     if (!land) return false;
     const [fx, fz] = toLocal(mine, c.target.x, c.target.z);
     const [tx, tz] = toLocal(mine, ...toWorld(land.seat, land.at[0], land.at[1]));
@@ -2878,9 +2878,11 @@ export class TableScene {
       track[i * 2 + 1] = fz + (tz - fz) * k;
     }
     const [x, y] = localToVirtual(land.at[0], land.at[1]);
-    void moveCards([id], "battlefield", { player: land.seat.player, x: Math.round(x), y: Math.round(y) });
     const to = view.players.find((p) => p.id === land.seat.player)?.name ?? "another player";
-    toast(`${isVisible(card) ? card.name : "Card"} thrown to ${to}'s battlefield (Undo takes it back)`, "info");
+    const what = isVisible(card) ? card.name : "Card";
+    // (said only once the table has taken the move: refused, the card comes back and the refusal says why)
+    void moveCards([id], "battlefield", { player: land.seat.player, x: Math.round(x), y: Math.round(y) })
+      .then((ok) => { if (ok) toast(`${what} thrown to ${to}'s battlefield (Undo takes it back)`, "info"); });
     this.sliding = { seat: mine, start: performance.now(), frames, tracks: new Map([[id, track]]), toss: { ids: [id], speed: Math.hypot(vx, vz) } };
     this.syncCards();
     return true;
