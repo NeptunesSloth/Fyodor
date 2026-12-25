@@ -975,13 +975,11 @@ main.table:not(.is-3d) { isolation: isolate; background: var(--wood-2); }
 main.table:not(.is-3d)::before {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; will-change: transform;
   background:
-    radial-gradient(ellipse 75% 65% at 50% 44%, rgba(255, 206, 150, 0.20), transparent 72%), /* the lamp */
-    radial-gradient(ellipse 120% 105% at 50% 50%, transparent 60%, rgba(0, 0, 0, 0.5) 100%),
-    /* long grain: stretched noise, light and dark, so it reads as planks of wood and not as stripes */
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='480'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .11' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1.6 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='600' height='480' filter='url(%23g)' opacity='.55'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='360'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.006 .3' numOctaves='3' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .85 0 0 0 0 .65 1.4 0 0 0 -.62'/%3E%3C/filter%3E%3Crect width='520' height='360' filter='url(%23g)' opacity='.22'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(0deg, transparent 0 239px, rgba(0, 0, 0, 0.4) 239px 241px, rgba(255, 226, 190, 0.05) 241px 242px), /* plank seams */
-    linear-gradient(180deg, color-mix(in srgb, var(--wood) 82%, #a06a3c), var(--wood));
+    radial-gradient(ellipse 65% 55% at 50% 48%, rgba(255, 196, 130, 0.10), transparent 70%),
+    radial-gradient(ellipse 110% 95% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.6) 100%),
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 1px, transparent 1px 6px, rgba(255, 222, 186, 0.025) 6px 8px, transparent 8px 21px),
+    repeating-linear-gradient(0deg, transparent 0 239px, rgba(0, 0, 0, 0.35) 239px 241px),
+    linear-gradient(180deg, var(--wood), var(--wood-2));
 }
 main.table:not(.is-3d) .opponents { border-bottom: 0; }
 main.table:not(.is-3d) .opponents > .player-area + .player-area { border-left: 0; }

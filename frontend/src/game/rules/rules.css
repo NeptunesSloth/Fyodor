@@ -74,14 +74,6 @@ details.auto-pill { height: auto; min-height: 30px; }
 /* the open log drawer (bottom right, 340px wide: game.css) stays readable: the dial moves to its left, both tables */
 .game-screen:has(.log-drawer.open) .turn-dial-wrap { right: calc(12px + 340px + 12px); }
 .turn-dial { --cut: 10px; display: flex; flex-direction: column; gap: 7px; padding: 10px 14px 12px 10px; }
-/* a wooden tray on the table, the seat plates' wood (seat.css), darkened so its text keeps its contrast: not a black panel over it */
-.turn-dial.plaque {
-  background:
-    linear-gradient(180deg, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.6)),
-    linear-gradient(160deg, rgba(255, 228, 176, 0.16), rgba(255, 228, 176, 0) 38%),
-    repeating-linear-gradient(176deg, rgba(0, 0, 0, 0.13) 0 1px, rgba(0, 0, 0, 0) 1px 4px, rgba(255, 214, 160, 0.05) 4px 5px, rgba(0, 0, 0, 0) 5px 9px),
-    linear-gradient(90deg, var(--wood-2), var(--wood) 30%, var(--wood) 70%, var(--wood-2));
-}
 /* the brass phase dial (PhaseDial.tsx) beside what it says: whose turn, the step, who the game waits for */
 .td-top { display: flex; align-items: center; gap: 10px; }
 .td-read { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
