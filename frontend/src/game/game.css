@@ -262,6 +262,8 @@ main.table:not(.is-3d) .player-area.mine .area-side { margin-bottom: -60px; }
 .pile { position: relative; cursor: pointer; text-align: center; border-radius: 6px; padding-bottom: 14px; touch-action: none; }
 .pile-card { position: relative; }
 .pile-empty { aspect-ratio: 63 / 88; border-radius: 5%; border: 1px dashed rgba(255,255,255,0.18); }
+.pile-empty { display: flex; align-items: center; justify-content: center; }
+.pile-empty svg { width: 52%; fill: rgba(255, 236, 200, 0.16); }
 .pile-count {
   position: absolute; top: 4px; left: 50%; transform: translateX(-50%); font-weight: 750; font-size: 12px;
   background: rgba(0, 0, 0, 0.78); padding: 0 6px; border-radius: 999px; pointer-events: none;

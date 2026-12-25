@@ -22,22 +22,37 @@ export function turnBanner(view: GameView | null, me: string): { key: string; te
   return { key: `${view.game.id}:${view.turn.number}:${active.id}`, text: "Your turn", color: active.color };
 }
 
+/** What the banner has seen: the game on screen and the latest turn of mine in it. */
+export interface Seen { game: string | null; turn: number }
+
+/**
+ * Is this a turn of mine to announce? Not the game as I opened it (or switched to it) with my turn under way, and not a
+ * turn I was already told about (Undo back into it). `key` is turnBanner's, null when it isn't my turn.
+ */
+export function announces(seen: Seen | undefined, game: string | null, key: string | null): { announce: boolean; seen: Seen } {
+  const turn = key ? Number(key.split(":")[1]) : -1;
+  if (!seen || seen.game !== game) return { announce: false, seen: { game, turn } };
+  if (turn <= seen.turn) return { announce: false, seen };
+  return { announce: true, seen: { game, turn } };
+}
+
 export function TurnBanner() {
   const read = (s: { view: GameView | null; actingAs: string | null }) => turnBanner(s.view, s.view ? perspective(s.view, s.actingAs) : "");
   const key = useGame((s) => read(s)?.key ?? null); // (a string: a fresh object from a selector would render forever)
-  const seen = useRef<string | null | undefined>(undefined);
+  const game = useGame((s) => s.view?.game.id ?? null);
+  const seen = useRef<Seen | undefined>(undefined);
   const [shown, setShown] = useState<{ text: string; color?: string } | null>(null);
   useEffect(() => {
-    const first = seen.current === undefined; // (the game as I opened it: a turn already under way isn't announced)
-    seen.current = key;
+    const next = announces(seen.current, game, key);
+    seen.current = next.seen;
     const now = read(useGame.getState());
-    if (first || !now) return;
+    if (!next.announce || !now) return;
     setShown({ text: now.text, color: now.color });
     // (in the background the turn alert plays it: game/turnAlert.ts)
     if (usePrefs.getState().turnAlert && !document.hidden && document.hasFocus()) play("turn");
     const t = window.setTimeout(() => setShown(null), SHOW_MS);
     return () => window.clearTimeout(t);
-  }, [key]);
+  }, [key, game]);
   if (!shown) return null;
   return <p className="turn-banner" role="status" data-testid="turn-banner" style={{ ["--seat" as string]: shown.color }}>{shown.text}</p>;
 }

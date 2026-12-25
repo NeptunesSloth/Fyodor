@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { GameView } from "../types/game";
-import { turnBanner } from "./TurnBanner";
+import { announces, turnBanner } from "./TurnBanner";
 
 const view = (over: Record<string, unknown> = {}) => ({
   viewer: "p1", seat_order: ["p1", "p2"], game: { id: "g", mode: "lan", night: null },
@@ -21,5 +21,29 @@ describe("the your-turn banner", () => {
   });
   it("leaves a hot-seat table to its own hand-over cover", () => {
     expect(turnBanner(view({ game: { id: "g", mode: "local", night: null } }), "p1")).toBeNull();
+  });
+});
+
+describe("which turns are announced", () => {
+  it("not the game as I opened it, then each new turn of mine once", () => {
+    let s = announces(undefined, "g", "g:3:p1"); // opened mid-turn
+    expect(s.announce).toBe(false);
+    s = announces(s.seen, "g", null); // someone else's turn
+    expect(s.announce).toBe(false);
+    s = announces(s.seen, "g", "g:5:p1");
+    expect(s.announce).toBe(true);
+  });
+  it("opened on someone else's turn, my first turn is announced", () => {
+    const s = announces(undefined, "g", null);
+    expect(announces(s.seen, "g", "g:2:p1").announce).toBe(true);
+  });
+  it("Undo back into a turn I was told about, and another game on the same screen, say nothing", () => {
+    let s = announces(announces(undefined, "g", null).seen, "g", "g:5:p1");
+    s = announces(s.seen, "g", null);
+    expect(announces(s.seen, "g", "g:5:p1").announce).toBe(false); // undone back into turn 5
+    expect(announces(s.seen, "g", "g:3:p1").announce).toBe(false); // or an earlier one
+    const other = announces(s.seen, "h", "h:9:p1"); // a different game, my turn under way
+    expect(other.announce).toBe(false);
+    expect(announces(other.seen, "h", "h:11:p1").announce).toBe(true);
   });
 });

@@ -5,7 +5,9 @@ export const MANA = ["W", "U", "B", "R", "G", "C"] as const;
 /** The mana floating in a player's pool, one symbol each: the counted colours in WUBRGC order, then the remembered units. */
 export function poolSymbols(p: Pick<PlayerView, "mana" | "mana_units"> | undefined): string[] {
   if (!p) return [];
-  return [...MANA.flatMap((c) => Array<string>(Math.max(0, p.mana?.[c] ?? 0)).fill(c)), ...(p.mana_units ?? []).map((u) => u.sym)];
+  // (the server keeps snow as "S" too: any key it holds is in the pool, the six known ones first)
+  const keys = [...MANA, ...Object.keys(p.mana ?? {}).filter((k) => !(MANA as readonly string[]).includes(k)).sort()];
+  return [...keys.flatMap((c) => Array<string>(Math.max(0, p.mana?.[c] ?? 0)).fill(c)), ...(p.mana_units ?? []).map((u) => u.sym)];
 }
 
 /** Symbols as counts, in the order each first appears: R R G R -> [R, 3], [G, 1]. */

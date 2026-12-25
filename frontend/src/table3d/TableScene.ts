@@ -2878,9 +2878,11 @@ export class TableScene {
       track[i * 2 + 1] = fz + (tz - fz) * k;
     }
     const [x, y] = localToVirtual(land.at[0], land.at[1]);
-    void moveCards([id], "battlefield", { player: land.seat.player, x: Math.round(x), y: Math.round(y) });
     const to = view.players.find((p) => p.id === land.seat.player)?.name ?? "another player";
-    toast(`${isVisible(card) ? card.name : "Card"} thrown to ${to}'s battlefield (Undo takes it back)`, "info");
+    const what = isVisible(card) ? card.name : "Card";
+    // (said only once the table has taken the move: refused, the card comes back and the refusal says why)
+    void moveCards([id], "battlefield", { player: land.seat.player, x: Math.round(x), y: Math.round(y) })
+      .then((ok) => { if (ok) toast(`${what} thrown to ${to}'s battlefield (Undo takes it back)`, "info"); });
     this.sliding = { seat: mine, start: performance.now(), frames, tracks: new Map([[id, track]]), toss: { ids: [id], speed: Math.hypot(vx, vz) } };
     this.syncCards();
     return true;
