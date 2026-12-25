@@ -41,7 +41,7 @@
   --bg-2: #121416;
   --panel: rgba(19, 21, 23, 0.94);
   --panel-2: rgba(29, 31, 33, 0.96);
-  --panel-grad: linear-gradient(180deg, var(--steel-hi), var(--steel-lo)); /* one opaque steel surface for every dialog and panel */
+  --panel-grad: var(--hud-surface); /* one opaque steel surface for every dialog and panel */
   --line: #2a2d31;
   --line-2: #3e4247;
   --frame: #8a6a3f;
@@ -103,11 +103,10 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --dur-hover: calc(140ms * var(--anim-scale, 1));
   --dur-popover: calc(180ms * var(--anim-scale, 1));
-  /* every overlay on the table: a tray of the table's own wood (the seat plates', seat.css), darkened so text keeps its contrast;
-     dialogs and menus stay steel (--panel-grad) */
+  /* every overlay on the table: blackened metal, not a grey web panel */
   --steel-hi: #181a1c;
   --steel-lo: #0a0b0d;
-  --hud-surface: linear-gradient(180deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.5)), linear-gradient(160deg, rgba(255, 228, 176, 0.16), rgba(255, 228, 176, 0) 38%), repeating-linear-gradient(176deg, rgba(0, 0, 0, 0.13) 0 1px, rgba(0, 0, 0, 0) 1px 4px, rgba(255, 214, 160, 0.05) 4px 5px, rgba(0, 0, 0, 0) 5px 9px), linear-gradient(90deg, var(--wood-2), var(--wood) 30%, var(--wood) 70%, var(--wood-2));
+  --hud-surface: linear-gradient(180deg, var(--steel-hi), var(--steel-lo));
   --hud-edge: color-mix(in srgb, var(--frame) 70%, black);
 }
 
