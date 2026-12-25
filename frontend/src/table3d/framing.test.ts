@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { depthStep, fitCamera, ndcBox, nearFarFor, offDice, offMat, plateCorners, propSpots, PROP_TOP, seatElevation, seatPoints, tableLens, tablePoints, tableRect, viewDir, type FrameRect } from "./framing";
+import { depthStep, fitCamera, ndcBox, nearFarFor, offDice, offMat, plateCorners, propSpots, PROP_TOP, seatElevation, seatPoints, tableFov, tableLens, tablePoints, tableRect, viewDir, type FrameRect } from "./framing";
 import { FAN_MAX, fanCorners, handFan } from "./handFan";
 import { buttonRow, CARD_H, CARD_W, commandSlot, heartSize, heartSpot, heartTilt, MAT_D, MAT_W, OWN_EDGE, seatCamera, seats, STRIP_X, tableSize, COIN, nameplateSpot, plateDepth, taxSpot, toWorld, type Seat } from "./layout";
 
@@ -36,7 +36,7 @@ function seatView(n: number, w: number, h: number, chrome: Box[] = []) {
   const s = seats(Array.from({ length: n }, (_, i) => `p${i + 1}`), "p1");
   const mine = s[0]!;
   const pts = tablePoints(s, mine, tableSize(s), seatElevation(n, w / h));
-  const cam = tableLens(w, h);
+  const cam = tableLens(w, h, undefined, tableFov(n));
   const rect = tableRect(w, h);
   const keep = chrome.map((b) => ndcBox(b, w, h));
   const f = fitCamera(cam, pts, viewDir(mine.rot, seatElevation(n, w / h)), rect, keep);

@@ -1,7 +1,7 @@
 /* -- player ease -- the turn recap by the dial, the mana readout by the hand and the lands it would tap, the opening hand's check */
 
 /* turn recap: a small steel plaque left of the turn dial, or above it on the 3D table (TurnRecap.tsx places it from the dial's box) */
-.turn-recap { position: fixed; z-index: 54; right: 348px; bottom: 180px; width: min(360px, calc(100vw - 32px)); pointer-events: auto;
+.turn-recap { position: fixed; z-index: 54; right: 304px; bottom: 180px; width: min(360px, calc(100vw - 32px)); pointer-events: auto;
   animation: tr-in calc(180ms * var(--anim-scale, 1)) var(--ease-out) both; }
 @keyframes tr-in { from { opacity: 0; transform: translateY(6px); } }
 .tr-plaque { --cut: 8px; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; font-size: 12.5px; max-height: min(42vh, var(--tr-max, 42vh)); overflow: auto; }
@@ -24,6 +24,9 @@
 /* mana readout: under the Hand button, what my untapped sources make now */
 .mana-ready { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 5px; font: 600 12px var(--font-ui, inherit);
   color: var(--text); background: var(--hud-surface, rgba(16, 14, 12, 0.92)); border: 1px solid var(--frame, #6b5a3a); max-width: 260px; flex-wrap: wrap; }
+.mana-ready .mr-part { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.mana-ready .mr-part + .mr-part { flex-basis: 100%; } /* pool and sources: a line each */
+.mana-ready .mr-count { display: inline-flex; align-items: center; gap: 3px; font-variant-numeric: tabular-nums; }
 .mana-ready b { font: 700 14px var(--font-display, inherit); color: var(--accent-2, #e0b860); }
 .mana-ready .mana { width: 15px; height: 15px; font-size: 10px; }
 .mana-ready .mr-any { display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px; border-radius: 50%; font-size: 9px;

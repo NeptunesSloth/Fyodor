@@ -18,7 +18,7 @@ import { useGame } from "../state/gameStore";
 import { usePrefs } from "../state/prefs";
 import { isVisible, type CardStats, type GameCard, type GameView, type LibraryView, type ZoneName } from "../types/game";
 import { counterShort, isKeyword } from "../game/counters";
-import { changeLife, draw, send, tapCards, targetsFor } from "../game/actions";
+import { changeLife, draw, moveCards, send, tapCards, targetsFor } from "../game/actions";
 import { Batcher, runSeatAction, TypedCount, type SeatActionId } from "../game/seatActions";
 import { isOut } from "../game/outOfGame";
 import { cardMenu } from "../game/cardMenu";
@@ -50,7 +50,7 @@ import { DiceTray, prewarmDice } from "./dice";
 import { DiceHud } from "./diceHud";
 import { CannonRig, fireCannon } from "./cannon3d";
 import { rollerEnv } from "./diceEnv";
-import { slide, SLIDE_FPS, type SlideCard } from "./cardPhysics";
+import { slide, SLIDE_FPS, throwLanding, tossPose, type SlideCard } from "./cardPhysics";
 import { SeatProps } from "./seatProps";
 import { CARD_BACK_URL, checkCardBack, onCardBack } from "../cards/cardBack";
 import { TableMotion } from "./motion3d";
@@ -74,7 +74,7 @@ import { ArrangedBoards, AU, orderFromRest, reorderMat, TILE_SQUASH, tileScale, 
 import { freeCovers, pileBadgeSpot } from "./covers";
 import { litCards } from "../game/combatFilter";
 import { FLAT_LOOK, nameScreenEm, tileLook, tileOverlayCanvas, tileTexture, TILE_PX, zoomStep, type TileLook } from "./tiles";
-import { fitCamera, type FitPoint, FOCUS_ELEVATION, LENS_REACH, ndcBox, nearFarFor, offMat, OVERVIEW_ELEVATION, propSpots, seatElevation, seatPoints, TABLE_FOV, tableLens, tablePoints, tableRect, viewDir } from "./framing";
+import { fitCamera, type FitPoint, FOCUS_ELEVATION, lensReach, ndcBox, nearFarFor, offMat, OVERVIEW_ELEVATION, propSpots, seatElevation, seatPoints, TABLE_FOV, tableFov, tableLens, tablePoints, tableRect, viewDir } from "./framing";
 import { boardOrder, saveBoardOrder } from "../game/arrange";
 import { useBoardOrderTick } from "../game/arrangeDrop";
 import { tokenArtFace, tokenArtId } from "../game/tokenArt";
@@ -353,6 +353,8 @@ export class TableScene {
   private camGoalPos = new THREE.Vector3(0, 30, 30);
   /** -- camera -- the lens the camera is going to (wider when orbited below the view's pitch). */
   private camGoalFov = TABLE_FOV;
+  /** This table's lens (by its seat count: framing.tableFov). */
+  private get fov(): number { return tableFov(this.seatList.length); }
   private camGoalLook = new THREE.Vector3();
   private preset: CameraPreset = "seat";
   /** -- camera -- the player's move of the view (table3d/cameraControls.ts), and the one kept for each view left behind. */
@@ -363,7 +365,11 @@ export class TableScene {
   private goalCam = new THREE.PerspectiveCamera();
   private drag: { ids: string[]; anchor: string; start: [number, number]; grab: THREE.Vector3; offsets: Map<string, THREE.Vector3>; active: boolean; trail: { t: number; x: number; z: number }[] } | null = null;
   /** A flicked card sliding across its mat (and anything it knocked), played back from table3d/cardPhysics.ts. */
-  private sliding: { seat: Seat; start: number; frames: number; tracks: Map<string, Float32Array>; done?: () => void } | null = null;
+  private sliding: {
+    seat: Seat; start: number; frames: number; tracks: Map<string, Float32Array>; done?: () => void;
+    /** The cards thrown (not the ones they knock) and how fast: drawn in the air first (cardPhysics.ts tossPose). */
+    toss?: { ids: string[]; speed: number; rest?: Map<string, { y: number; rot: number }> };
+  } | null = null;
   /** -- camera -- a right press (an orbit once it moves; a menu if it never does) and a middle-drag pan. */
   private rightPress: { id: number; x: number; y: number; adj: CamAdjust; moved: boolean } | null = null;
   private lastRightUp = 0;
@@ -617,7 +623,7 @@ export class TableScene {
   /** The arrow keys: pan the view a step (Shift: three steps). */
   panView(dir: "left" | "right" | "up" | "down", fast: boolean): void {
     if (!this.camBase) return;
-    this.moveView(panKey(this.adj, this.camBase, dir, fast, this.panBounds(), 1 / LENS_REACH));
+    this.moveView(panKey(this.adj, this.camBase, dir, fast, this.panBounds(), 1 / lensReach(this.fov)));
   }
 
   /** -- camera -- the player moved the view. */
@@ -653,8 +659,8 @@ export class TableScene {
     this.post?.setSize(w, h);
     // frame the table above the hand: render the lower part of a taller frame, which lifts what the camera looks at by
     // half the hand band (picking and projection use the same matrices); the aspect is that whole frame's
-    const fov = this.camGoalFov === TABLE_FOV ? TABLE_FOV : this.camera.fov; // (the lens of an orbit below the view's pitch, kept)
-    tableLens(w, h, this.camera);
+    const fov = this.camGoalFov === this.fov ? this.fov : this.camera.fov; // (the lens of an orbit below the view's pitch, kept)
+    tableLens(w, h, this.camera, this.fov);
     this.camera.fov = fov;
     this.camera.updateProjectionMatrix();
     this.updateCameraGoal();
@@ -925,7 +931,7 @@ export class TableScene {
     if (this.viewW < 2 || this.viewH < 2 || !this.seatList.length) return;
     const cam = this.goalCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     cam.fov = this.camGoalFov;
     cam.updateProjectionMatrix();
     cam.position.copy(this.camGoalPos);
@@ -1441,7 +1447,7 @@ export class TableScene {
     if (!f) return null;
     const cam = this.fitCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     cam.position.copy(f.pos);
     cam.lookAt(f.look);
     cam.updateMatrixWorld(true);
@@ -2313,21 +2319,21 @@ export class TableScene {
       const [dx, dz] = toWorld({ ...mine, x: 0, z: 0 }, 0, 1);
       const f = frameBox(box, [dx, dz], typeof preset === "object" && "stack" in preset ? { y: 1, elevation: 0.8 } : {});
       look = new THREE.Vector3(...f.look);
-      pos = new THREE.Vector3(...f.pos).sub(look).multiplyScalar(LENS_REACH).add(look); // (framed for a 42° lens)
+      pos = new THREE.Vector3(...f.pos).sub(look).multiplyScalar(lensReach(this.fov)).add(look); // (framed for a 42° lens)
     } else if (typeof preset === "object" && "card" in preset) {
       // close up on one card, seen from my side of the table
       const c = this.cards.get(preset.card);
       look = c ? c.target.clone().setY(0) : new THREE.Vector3();
       const [dx, dz] = toWorld({ ...mine, x: 0, z: 0 }, 0, 1);
-      pos = look.clone().add(new THREE.Vector3(dx * 2.6, 5.2, dz * 2.6).multiplyScalar(LENS_REACH)); // (framed for a 42° lens)
+      pos = look.clone().add(new THREE.Vector3(dx * 2.6, 5.2, dz * 2.6).multiplyScalar(lensReach(this.fov))); // (framed for a 42° lens)
     } else {
       // a close-up with nothing left to show: my seat
       ({ pos, look } = this.fitView("seat", mine)!);
     }
     // -- camera -- the player's move of this view, on top of how the view frames it
     this.camBase = { pos: pos.clone(), look: look.clone() };
-    const moved = adjustCamera(this.camBase, this.adj, TABLE_FOV);
-    this.camGoalFov = moved.fov ?? TABLE_FOV;
+    const moved = adjustCamera(this.camBase, this.adj, this.fov);
+    this.camGoalFov = moved.fov ?? this.fov;
     const off = moved.pos.clone().sub(moved.look);
     this.camGoalPos.copy(moved.pos);
     this.camGoalLook.copy(moved.look);
@@ -2354,7 +2360,7 @@ export class TableScene {
     if (this.fitKey === key && this.fitted) return { pos: this.fitted.pos.clone(), look: this.fitted.look.clone() };
     const cam = this.fitCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     let pts: FitPoint[];
     let dir: THREE.Vector3;
     if (typeof preset === "object") {
@@ -2411,7 +2417,7 @@ export class TableScene {
     if (!f) return null;
     const cam = this.fitCam;
     cam.copy(this.camera);
-    tableLens(this.viewW, this.viewH, cam);
+    tableLens(this.viewW, this.viewH, cam, this.fov);
     cam.position.copy(f.pos);
     cam.lookAt(f.look);
     cam.updateMatrixWorld(true);
@@ -2806,6 +2812,7 @@ export class TableScene {
     const seat = this.seatList.find((s) => s.player === this.me);
     if (!view || !seat || !ids.length) return false;
     if (ids.some((id) => guests(view).has(id))) return false; // -- attached elsewhere -- it lies on another mat: an exact drop (game/drop.ts)
+    if (ids.length === 1 && this.throwAcross(ids[0]!, vx, vz)) return true;
     if (this.arranged) return this.flickArranged(ids, vx, vz);
     const now = performance.now();
     const d = { ids };
@@ -2843,7 +2850,38 @@ export class TableScene {
     if (!moves.length) return false;
     useGame.getState().setPending(final);
     void send({ type: "set_position", moves });
-    this.sliding = { seat, start: now, frames: result.frames, tracks: result.tracks };
+    this.sliding = { seat, start: now, frames: result.frames, tracks: result.tracks, toss: { ids, speed: Math.hypot(lv[0]!, lv[1]!) } };
+    this.syncCards();
+    return true;
+  }
+
+  /**
+   * One card of mine thrown hard at another player's mat lands there: the same move as dropping it on their
+   * battlefield by hand (it becomes theirs; Undo takes it back), flown there instead of placed. A dragged group, an
+   * attachment and a slower flick stay on my mat (table3d/cardPhysics.ts throwLanding).
+   */
+  private throwAcross(id: string, vx: number, vz: number): boolean {
+    const view = this.view;
+    const c = this.cards.get(id);
+    const card = view?.cards[id];
+    const mine = this.seatList.find((s) => s.player === this.me);
+    if (!view || !c || !card || !mine || card.zone !== `${this.me}:battlefield` || ("attached_to" in card && card.attached_to)) return false;
+    const land = throwLanding([c.target.x, c.target.z], [vx, vz], this.seatList.filter((s) => s.player !== this.me));
+    if (!land) return false;
+    const [fx, fz] = toLocal(mine, c.target.x, c.target.z);
+    const [tx, tz] = toLocal(mine, ...toWorld(land.seat, land.at[0], land.at[1]));
+    const frames = Math.round(0.9 * SLIDE_FPS);
+    const track = new Float32Array((frames + 1) * 2);
+    for (let i = 0; i <= frames; i++) {
+      const k = 1 - (1 - i / frames) ** 2; // fast off the hand, slowing as it comes down
+      track[i * 2] = fx + (tx - fx) * k;
+      track[i * 2 + 1] = fz + (tz - fz) * k;
+    }
+    const [x, y] = localToVirtual(land.at[0], land.at[1]);
+    void moveCards([id], "battlefield", { player: land.seat.player, x: Math.round(x), y: Math.round(y) });
+    const to = view.players.find((p) => p.id === land.seat.player)?.name ?? "another player";
+    toast(`${isVisible(card) ? card.name : "Card"} thrown to ${to}'s battlefield (Undo takes it back)`, "info");
+    this.sliding = { seat: mine, start: performance.now(), frames, tracks: new Map([[id, track]]), toss: { ids: [id], speed: Math.hypot(vx, vz) } };
     this.syncCards();
     return true;
   }
@@ -2921,7 +2959,7 @@ export class TableScene {
     });
     const gameId = view.game.id;
     this.sliding = {
-      seat: mat.frame, start: performance.now(), frames: result.frames, tracks,
+      seat: mat.frame, start: performance.now(), frames: result.frames, tracks, toss: { ids, speed: Math.hypot(ux - ox, uz - oz) },
       done: () => {
         saveBoardOrder(gameId, zone, order);
         useBoardOrderTick.getState().bump();
@@ -3083,9 +3121,22 @@ export class TableScene {
         c.target.x = wx;
         c.target.z = wz;
       }
+      if (sl.toss) {
+        // (a move landing mid-flight puts them back on the felt: every frame lifts them again from where they rest)
+        const rest = sl.toss.rest ??= new Map(sl.toss.ids.flatMap((id) => { const c = this.cards.get(id); return c ? [[id, { y: c.target.y, rot: c.rot }]] : []; }));
+        const pose = tossPose(sl.toss.speed, FLICK_SPEED, Math.min(f, sl.frames), sl.frames);
+        for (const [id, at] of rest) {
+          const c = this.cards.get(id);
+          if (!c) continue;
+          c.target.y = at.y + pose.lift;
+          c.tilt = pose.tilt;
+          c.rot = at.rot + pose.spin;
+        }
+      }
       if (f >= sl.frames) {
         this.sliding = null;
         sl.done?.();
+        if (sl.toss) this.syncCards(); // back to where (and how) the table has them: a card thrown to another mat faces its new owner
       }
     }
     let n = 0;

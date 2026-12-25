@@ -8,6 +8,7 @@
  * Coordinates are the mat's own (world units, x to the owner's right, z toward the owner): table3d/layout.ts.
  */
 import * as CANNON from "cannon-es";
+import { CARD_H, CARD_W, MAT_D, MAT_W, toLocal, type Seat } from "./layout";
 
 export interface SlideCard {
   id: string;
@@ -97,4 +98,47 @@ export function slide(cards: SlideCard[], halfW: number, halfD: number, maxSecon
     rest.set(c.id, [x, z]);
   }
   return { tracks, frames, rest };
+}
+
+/** A thrown card's time in the air, as a share of its whole slide: it lands, then slides the rest on the felt. */
+const AIR = 0.55;
+
+/**
+ * How a flicked card is drawn while it travels, at `frame` of `frames`: off the felt in an arc, nose up, and a hard
+ * throw turns once flat before it lands. Drawing only: where it goes and stops is the slide above. `speed` is the
+ * release speed (world units a second); `from` the slowest speed that counts as a flick.
+ */
+export function tossPose(speed: number, from: number, frame: number, frames: number): { lift: number; tilt: number; spin: number } {
+  const air = frames > 0 ? Math.min(1, frame / (frames * AIR)) : 1;
+  if (air >= 1) return { lift: 0, tilt: 0, spin: 0 };
+  const power = Math.min(1, Math.max(0, (speed - from) / 12));
+  const arc = Math.sin(Math.PI * air);
+  return { lift: (0.25 + 1.1 * power) * arc, tilt: -(0.15 + 0.45 * power) * arc, spin: power > 0.6 ? 2 * Math.PI * air : 0 };
+}
+
+/** The slowest release that can leave your own mat (world units a second): well above an ordinary flick. */
+export const THROW_SPEED = 12;
+
+/**
+ * A hard throw aimed at another player's mat: whose, and where on it the card comes down (that mat's own
+ * coordinates). Null: it stays on the mat it was thrown from (too slow, or nothing that way within reach).
+ * `from` and `v` are in world units; `mats` are the other players' mats.
+ */
+export function throwLanding(from: [number, number], v: [number, number], mats: Seat[]): { seat: Seat; at: [number, number] } | null {
+  const speed = Math.hypot(v[0], v[1]);
+  if (speed < THROW_SPEED) return null;
+  const reach = speed * 1.2;
+  const ux = v[0] / speed, uz = v[1] / speed;
+  const clamp = (n: number, half: number) => Math.max(-half, Math.min(half, n));
+  for (let d = 0.5; d <= reach; d += 0.5) {
+    for (const seat of mats) {
+      const [lx, lz] = toLocal(seat, from[0] + ux * d, from[1] + uz * d);
+      if (Math.abs(lx) > MAT_W / 2 || Math.abs(lz) > MAT_D / 2) continue;
+      // a little further in than the edge it crossed, if the throw has that in it, and never past the far edge
+      const e = Math.min(reach, d + 2.5);
+      const [ex, ez] = toLocal(seat, from[0] + ux * e, from[1] + uz * e);
+      return { seat, at: [clamp(ex, MAT_W / 2 - CARD_W / 2), clamp(ez, MAT_D / 2 - CARD_H / 2)] };
+    }
+  }
+  return null;
 }

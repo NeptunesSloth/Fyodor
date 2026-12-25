@@ -69,7 +69,7 @@ details.auto-pill { height: auto; min-height: 30px; }
 .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--text); cursor: pointer; }
 
 /* The turn & priority dial: a brass-edged plaque, bottom right (Arena / Moxgate). */
-.turn-dial-wrap { position: fixed; z-index: 55; right: 16px; bottom: calc(var(--hand-h, 150px) + 16px); width: 316px; }
+.turn-dial-wrap { position: fixed; z-index: 55; right: 16px; bottom: calc(var(--hand-h, 150px) + 16px); width: 272px; }
 .game-screen:has(main.table.is-3d) .turn-dial-wrap { bottom: 58px; }
 /* the open log drawer (bottom right, 340px wide: game.css) stays readable: the dial moves to its left, both tables */
 .game-screen:has(.log-drawer.open) .turn-dial-wrap { right: calc(12px + 340px + 12px); }
@@ -77,7 +77,7 @@ details.auto-pill { height: auto; min-height: 30px; }
 /* the brass phase dial (PhaseDial.tsx) beside what it says: whose turn, the step, who the game waits for */
 .td-top { display: flex; align-items: center; gap: 10px; }
 .td-read { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.phase-dial { width: 128px; height: 128px; flex: none; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6)); }
+.phase-dial { width: 104px; height: 104px; flex: none; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.6)); }
 .phase-dial .pd-arc { fill: none; stroke: rgba(201, 154, 74, 0.32); stroke-width: 4; stroke-linecap: round; }
 .phase-dial .pd-arc.done { stroke: rgba(201, 154, 74, 0.62); }
 .phase-dial .pd-arc.here { stroke: #e9c27a; stroke-width: 5; }
@@ -105,7 +105,7 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-fold:hover { color: var(--text); background: rgba(255, 236, 200, 0.08); }
 .td-fold:focus-visible { outline: 2px solid var(--select); outline-offset: 1px; }
 /* folded: the step, whose priority and the pass button, in a strip a third of the full dial's height */
-.turn-dial-wrap.folded { width: 272px; }
+.turn-dial-wrap.folded { width: 248px; }
 .turn-dial.folded { gap: 5px; padding: 7px 10px 9px 8px; }
 .turn-dial.folded .phase-dial { width: 52px; height: 52px; }
 .turn-dial.folded .phase-dial :is(.pd-label, .pd-turn) { display: none; }
@@ -117,7 +117,7 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-steps { display: flex; gap: 2px; }
 .td-step { min-height: 22px; padding: 1px 8px; font-size: 11.5px; }
 .td-phase {
-  all: unset; cursor: pointer; font: 700 23px/1.05 var(--font-display); color: #f6e7c4; letter-spacing: 0.03em;
+  all: unset; cursor: pointer; font: 700 20px/1.05 var(--font-display); color: #f6e7c4; letter-spacing: 0.03em;
   text-shadow: 0 1px 0 #000, 0 0 14px rgba(255, 190, 90, 0.25);
 }
 .td-phase:disabled { cursor: default; }
@@ -163,6 +163,15 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 .td-toggle.on { color: var(--text); }
 .td-toggle.on::before { content: "●"; color: var(--frame-hi); }
 .td-toggle:focus-visible { outline: 2px solid var(--select); outline-offset: 2px; }
+/* -- your turn -- (game/TurnBanner.tsx) one line at the top of the table as my turn starts, in my seat colour; never takes a click; below where toasts open, under the top bar */
+.turn-banner {
+  position: fixed; z-index: 70; top: 116px; left: 50%; translate: -50% 0; margin: 0; padding: 9px 26px; border-radius: 5px; pointer-events: none;
+  font: 700 19px/1 var(--font-ui); white-space: nowrap; color: #14110b; background: var(--seat, var(--text)); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.55);
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:not(.reduced-motion) .turn-banner { animation: turn-banner 900ms var(--ease-out) both; }
+}
+@keyframes turn-banner { 0% { opacity: 0; translate: -50% -8px; } 16%, 80% { opacity: 1; translate: -50% 0; } 100% { opacity: 0; translate: -50% 0; } }
 
 /* The stack as a chain (shared with the manual stack panel; styles in game.css) */
 /* top right, clear of the turn dial below; on the 2D table the opponents give up this column while it shows (game.css) */
@@ -359,8 +368,8 @@ body.reduced-motion .phase-dial .pd-needle { transition: none; }
 }
 
 /* an open zone browser stops short of the turn dial, so its close button (top right) is never under it */
-.game-screen:has(.turn-dial-wrap) main.table > .zone-browser { right: calc(16px + 316px + 12px); }
-.game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: calc(12px + 340px + 12px + 316px + 12px); }
+.game-screen:has(.turn-dial-wrap) main.table > .zone-browser { right: calc(16px + 272px + 12px); }
+.game-screen:has(.turn-dial-wrap):has(.log-drawer.open) main.table > .zone-browser { right: calc(12px + 340px + 12px + 272px + 12px); }
 @media (max-width: 720px) {
   /* no room beside the full-width dial at the bottom: the browser opens at the top of the table instead, under the Stack pill
      (.stack-widget: fixed in that corner 8px below the bar, 27px tall, painted over the table and so over the browser's Close) */
